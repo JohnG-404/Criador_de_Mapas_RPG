@@ -58,8 +58,7 @@ body { background: var(--bg); }
 button, input, select, textarea { font-family: inherit; }
 
 /* ---------- escala da interface (o mapa não muda) */
-.topbar, .panel, .statusbar, .dialog, .notice, .view3d-bar, .view3d-help { zoom: var(--ui-scale); }
-.workspace { grid-template-columns: calc(var(--panel-w) * var(--ui-scale)) minmax(0, 1fr); }
+.topbar, .statusbar, .dialog, .notice, .view3d-bar, .view3d-help { zoom: var(--ui-scale); }
 
 /* ---------- barras e painel */
 .topbar, .statusbar, .panel {
@@ -543,34 +542,6 @@ kbd, .help-list kbd, .panel .help kbd {
 [data-layout='phone'] .toolbar .sep { display: none; }
 [data-layout='phone'] .toolbar .zoom { min-width: 40px; }
 [data-layout='phone'] .toggle { margin-left: 2px; }
-
-[data-layout='phone'] .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-[data-layout='phone'] .panel {
-  flex-direction: row; align-items: flex-start; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
-  max-height: 34vh; padding: 8px 10px; gap: 14px;
-  border-right: 0; border-bottom: 1px solid #000; box-shadow: inset 0 -1px 0 rgba(224, 173, 74, 0.3);
-}
-[data-layout='phone'] .panel section { flex: none; max-width: min(300px, 82vw); }
-[data-layout='phone'] .panel h2 { margin-bottom: 6px; }
-[data-layout='phone'] .tools { grid-template-columns: repeat(5, 40px); gap: 4px; }
-[data-layout='phone'] .tools button { justify-content: center; padding: 0; height: 40px; }
-[data-layout='phone'] .tools button span,
-[data-layout='phone'] .objects button span,
-[data-layout='phone'] .help-list,
-[data-layout='phone'] .panel .help { display: none; }
-[data-layout='phone'] .terrains {
-  display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, 40px); grid-template-columns: none;
-  grid-auto-columns: 40px; gap: 4px; max-width: none;
-}
-[data-layout='phone'] .panel section:has(> .terrains) { max-width: none; }
-[data-layout='phone'] .terrains button { min-height: 0; height: 40px; padding: 0; justify-content: center; }
-[data-layout='phone'] .terrains .terrain-name,
-[data-layout='phone'] .terrains .swatch kbd { display: none; }
-[data-layout='phone'] .layers { display: grid; grid-template-columns: repeat(2, 150px); }
-[data-layout='phone'] .panel section:has(> .layers) { max-width: none; }
-[data-layout='phone'] .objects { grid-template-columns: repeat(4, 52px); }
-[data-layout='phone'] .objects button img { width: 36px; height: 36px; }
-[data-layout='phone'] .panel input[type=range] { width: 140px; }
 
 [data-layout='phone'] .statusbar { padding: 4px 10px; }
 [data-layout='phone'] .statusbar :is([data-testid='content-counts'], [data-testid='hover-cell'], .hint) { display: none; }

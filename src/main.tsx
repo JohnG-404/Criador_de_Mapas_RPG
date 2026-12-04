@@ -10,6 +10,7 @@ import '@fontsource/cinzel/latin-700.css';
 import '@fontsource/atkinson-hyperlegible/latin-400.css';
 import '@fontsource/atkinson-hyperlegible/latin-700.css';
 import './ui/theme.css';
+import './ui/shell.css';
 import { applyA11y, syncA11yAcrossWindows } from './ui/a11y/settings';
 import { installResponsiveLayout } from './ui/layout';
 

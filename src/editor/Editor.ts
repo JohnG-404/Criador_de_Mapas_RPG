@@ -1,7 +1,7 @@
 import { ItemsCommand, newId } from '../core/doc/ItemLayer';
 import { FOG_CLEAR, FOG_HIDDEN, MapDocument, type NewMapOptions } from '../core/doc/MapDocument';
 import { CUSTOM_ASSET_PREFIX, DEFAULT_VISION, hitLink, hitNote, hitObject, hitToken, OBJECT_ASSETS, TOKEN_COLORS, type MapLink, type MapObject, type Note, type Token } from '../core/doc/objects';
-import type { Campaign } from '../core/doc/serialize';
+import { parseMap, serializeDoc, type Campaign } from '../core/doc/serialize';
 import { visibleCells } from '../core/doc/vision';
 import type { ItemLayer } from '../core/doc/ItemLayer';
 import { EMPTY, TERRAINS } from '../core/doc/terrain';
@@ -406,6 +406,30 @@ export class Editor {
     this.set({ campaignVersion: this.state.campaignVersion + 1 });
   }
 
+  /** Muda a ordem do mapa na lista da campanha (-1 sobe, +1 desce). */
+  moveMap(id: string, delta: -1 | 1) {
+    const i = this.mapList.findIndex((m) => m.id === id);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= this.mapList.length) return;
+    [this.mapList[i], this.mapList[j]] = [this.mapList[j], this.mapList[i]];
+    this.set({ campaignVersion: this.state.campaignVersion + 1 });
+  }
+
+  /** Copia um mapa (com outro id) logo abaixo dele na lista e abre a cópia. */
+  duplicateMap(id: string): MapDocument | null {
+    const src = this.findMap(id);
+    if (!src) return null;
+    const file = serializeDoc(src);
+    delete (file as { id?: string }).id;
+    const copy = parseMap(file);
+    copy.options.name = `${src.options.name} (cópia)`.slice(0, 80);
+    this.mapList.splice(this.mapList.indexOf(src) + 1, 0, copy);
+    this.set({ campaignVersion: this.state.campaignVersion + 1 });
+    this.focus = null;
+    this.showMap(copy);
+    return copy;
+  }
+
   /** Tira um mapa da campanha. As passagens que levavam a ele ficam sem destino. */
   removeMap(id: string) {
     const doc = this.findMap(id);
@@ -500,6 +524,14 @@ export class Editor {
   selectedLink() {
     const sel = this.state.selection;
     return sel?.layer === 'links' ? this.doc.links.get(sel.id) ?? null : null;
+  }
+
+  /** Seleciona uma passagem do mapa aberto (pela lista da aba Campanha). */
+  selectLink(id: string) {
+    if (!this.doc.links.get(id)) return;
+    this.endGestures();
+    this.set({ tool: 'select', selection: { layer: 'links', id } });
+    this.refreshOverlay();
   }
 
   /** Escolhe o destino da passagem selecionada (o nome do mapa vira o rótulo, se ele estiver vazio ou for o nome antigo). */

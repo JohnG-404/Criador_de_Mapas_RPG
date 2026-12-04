@@ -4,72 +4,52 @@ import { readImageAsset } from './importImage';
 import { SYSTEMS, TOKEN_TEMPLATES, tokenTemplate, type TokenSystem } from '../core/doc/tokenTemplates';
 import { TOKEN_ART_URLS } from '../render/tokenArt';
 import { TERRAINS } from '../core/doc/terrain';
-import { LAYERS, MAX_BRUSH, MIN_BRUSH, TOOLS, type Editor, type EditorState, type ToolId } from '../editor/Editor';
+import { LAYERS, MAX_BRUSH, MIN_BRUSH, TOOLS, type Editor, type EditorState } from '../editor/Editor';
 import { OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures';
 import { WALL_STYLES } from '../core/doc/walls';
-import { LinkPanel, MapsPanel } from './CampaignPanel';
+import { LinkPanel } from './CampaignPanel';
+import { EYE, EYE_OFF, LOCK, TOOL_ICONS, ToolIcon as Icon, UNLOCK } from './toolIcons';
+import { CatalogSearch } from './shell/CatalogSearch';
+import { matches } from './shell/search';
 import { TERRAIN_TEXTURE_URLS } from '../render/terrainTextures';
 
-const TOOL_ICONS: Record<ToolId, string> = {
-  pan: 'M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3',
-  select: 'M5 3l13 8-6 1.5L9 19z',
-  brush: 'M4 20c3 0 5-1.5 5-4 0-1.6-1.4-3-3-3-2.2 0-3 2-3 4 0 1.2-.5 2.3-1 3h2zM9.5 13.5 20 3l1 1-10.5 10.5',
-  eraser: 'M4 16l9-9 6 6-7 7H7zM9 20h11',
-  elevation: 'M2 20l6-10 4 6 3-4 7 8zM8 10l2.2 3.6M15 12l1.6 2',
-  bucket: 'M5 11l7-7 7 7-7 7zM5 11h14M20 15c0 1.5 1 2.5 1 3.5a1 1 0 1 1-2 0c0-1 1-2 1-3.5z',
-  wall: 'M3 6h18v12H3zM3 12h18M9 6v6M15 12v6',
-  door: 'M5 21V4h10v17M15 4l4 2v15M3 21h18M12 12.5v.5',
-  object: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
-  fog: 'M4 10h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M6 18h5',
-  ruler: 'M3 17 17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2',
-  note: 'M5 3h10l4 4v14H5zM15 3v4h4M8 11h8M8 15h6',
-  link: 'M3 20h5v-5h5v-5h5V5h3M14 4l4 1-1 4',
-  token: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM7.5 17.5c1-2 2.6-3 4.5-3s3.5 1 4.5 3',
-};
-
-const EYE = 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z';
-const EYE_OFF = 'M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3 3.5M6.6 6.6C3.7 8.4 2 12 2 12s3.5 6 10 6c1.7 0 3.2-.4 4.4-1';
-const LOCK = 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3';
-const UNLOCK = 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1.2';
-
-function Icon({ d, size = 20 }: { d: string; size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-export function ToolPanel({ editor, state, onOpenSheet }: { editor: Editor; state: EditorState; onOpenSheet?: () => void }) {
+/**
+ * Opções da ferramenta escolhida (e da seleção). Fica à esquerda, ao lado do
+ * trilho de ferramentas; no tablet vira gaveta e no celular, folha.
+ */
+export function ToolOptions({ editor, state, onOpenSheet, onCollapse }: {
+  editor: Editor;
+  state: EditorState;
+  onOpenSheet?: () => void;
+  /** Recolher o painel (ou fechar a gaveta/folha). */
+  onCollapse?: () => void;
+}) {
   const { tool } = state;
   const terrainTool = tool === 'brush' || tool === 'eraser' || tool === 'bucket';
   const usesBrush = tool === 'brush' || tool === 'eraser' || tool === 'fog' || tool === 'elevation';
+  const info = TOOLS.find((t) => t.id === tool)!;
+  const [terrainQuery, setTerrainQuery] = useState('');
+  const [objectQuery, setObjectQuery] = useState('');
+  const terrains = TERRAINS.map((t, i) => ({ t, i })).filter(({ t }) => matches(t.name, terrainQuery));
   return (
-    <aside className="panel" aria-label="Ferramentas">
-      <section>
-        <h2>Ferramenta</h2>
-        <div className="tools" role="radiogroup" aria-label="Ferramenta">
-          {TOOLS.map((t) => (
-            <button
-              key={t.id}
-              role="radio"
-              aria-checked={tool === t.id}
-              className={tool === t.id ? 'active' : ''}
-              onClick={() => editor.setTool(t.id)}
-              title={`${t.name} (${t.key.toUpperCase()})`}
-            >
-              <Icon d={TOOL_ICONS[t.id]} />
-              <span>{t.name}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
+    <div className="options-inner">
+      <header className="pane-header">
+        <Icon d={TOOL_ICONS[tool]} size={18} />
+        <h2 id="options-title">{info.name}</h2>
+        <kbd aria-label={`atalho ${info.key.toUpperCase()}`}>{info.key.toUpperCase()}</kbd>
+        {onCollapse && (
+          <button className="pane-close" onClick={onCollapse} aria-label="Recolher opções da ferramenta" title="Recolher (Ctrl+[)">
+            <svg viewBox="0 0 24 24" width={18} height={18} aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+        )}
+      </header>
+      <div className="pane-body panel">
       {terrainTool && (
         <section>
           <h2>Terreno</h2>
+          <CatalogSearch label="Buscar terreno" value={terrainQuery} onChange={setTerrainQuery} />
           <div className="terrains" role="radiogroup" aria-label="Terreno">
-            {TERRAINS.map((t, i) => (
+            {terrains.map(({ t, i }) => (
               <button
                 key={t.id}
                 role="radio"
@@ -85,6 +65,7 @@ export function ToolPanel({ editor, state, onOpenSheet }: { editor: Editor; stat
               </button>
             ))}
           </div>
+          {!terrains.length && <p className="help">Nenhum terreno com esse nome.</p>}
         </section>
       )}
 
@@ -218,8 +199,9 @@ export function ToolPanel({ editor, state, onOpenSheet }: { editor: Editor; stat
       {tool === 'object' && (
         <section>
           <h2>Objeto</h2>
+          <CatalogSearch label="Buscar objeto" value={objectQuery} onChange={setObjectQuery} />
           <div className="objects" role="radiogroup" aria-label="Objeto">
-            {OBJECT_ASSETS.map((a) => (
+            {OBJECT_ASSETS.filter((a) => matches(a.name, objectQuery)).map((a) => (
               <button
                 key={a.key}
                 role="radio"
@@ -248,38 +230,44 @@ export function ToolPanel({ editor, state, onOpenSheet }: { editor: Editor; stat
 
       {tool === 'select' && !editor.selectedNote() && !editor.selectedLink() && <SelectionPanel editor={editor} state={state} onOpenSheet={onOpenSheet} />}
 
-      <MapsPanel editor={editor} state={state} />
+      </div>
+    </div>
+  );
+}
 
-      <section>
-        <h2>Camadas</h2>
-        <ul className="layers">
-          {LAYERS.map((l) => {
-            const ls = state.layers[l.id];
-            return (
-              <li key={l.id} className={ls.visible ? '' : 'hidden-layer'}>
-                <span>{l.name}</span>
-                <button
-                  aria-pressed={!ls.visible}
-                  aria-label={`${ls.visible ? 'Ocultar' : 'Mostrar'} ${l.name}`}
-                  title={ls.visible ? 'Ocultar' : 'Mostrar'}
-                  onClick={() => editor.setLayer(l.id, { visible: !ls.visible })}
-                >
-                  <Icon d={ls.visible ? EYE : EYE_OFF} size={16} />
-                </button>
-                <button
-                  aria-pressed={ls.locked}
-                  aria-label={`${ls.locked ? 'Destravar' : 'Travar'} ${l.name}`}
-                  title={ls.locked ? 'Destravar' : 'Travar'}
-                  onClick={() => editor.setLayer(l.id, { locked: !ls.locked })}
-                >
-                  <Icon d={ls.locked ? LOCK : UNLOCK} size={16} />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    </aside>
+/** Camadas: mostrar, ocultar, travar e destravar (aba Camadas da barra direita). */
+export function LayersPanel({ editor, state }: { editor: Editor; state: EditorState }) {
+  return (
+    <section className="panel-section" data-testid="layers-panel">
+      <h3>Camadas</h3>
+      <ul className="layers">
+        {LAYERS.map((l) => {
+          const ls = state.layers[l.id];
+          return (
+            <li key={l.id} className={ls.visible ? '' : 'hidden-layer'}>
+              <span>{l.name}</span>
+              <button
+                aria-pressed={!ls.visible}
+                aria-label={`${ls.visible ? 'Ocultar' : 'Mostrar'} ${l.name}`}
+                title={ls.visible ? 'Ocultar' : 'Mostrar'}
+                onClick={() => editor.setLayer(l.id, { visible: !ls.visible })}
+              >
+                <Icon d={ls.visible ? EYE : EYE_OFF} size={16} />
+              </button>
+              <button
+                aria-pressed={ls.locked}
+                aria-label={`${ls.locked ? 'Destravar' : 'Travar'} ${l.name}`}
+                title={ls.locked ? 'Destravar' : 'Travar'}
+                onClick={() => editor.setLayer(l.id, { locked: !ls.locked })}
+              >
+                <Icon d={ls.locked ? LOCK : UNLOCK} size={16} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="help">Camada oculta some do mapa só para você. Camada travada não aceita edição.</p>
+    </section>
   );
 }
 
@@ -376,7 +364,8 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
 function TokenTemplates({ editor, state }: { editor: Editor; state: EditorState }) {
   const current = tokenTemplate(state.tokenTemplate ?? undefined);
   const [system, setSystem] = useState<TokenSystem>(current?.system ?? 'dnd');
-  const list = TOKEN_TEMPLATES.filter((t) => t.system === system);
+  const [query, setQuery] = useState('');
+  const list = TOKEN_TEMPLATES.filter((t) => t.system === system && matches(t.name, query));
   const group = (kind: 'pc' | 'enemy') => (
     <div className="token-templates" role="radiogroup" aria-label={kind === 'pc' ? 'Personagens' : 'Inimigos'}>
       {list.filter((t) => t.kind === kind).map((t) => (
@@ -408,6 +397,8 @@ function TokenTemplates({ editor, state }: { editor: Editor; state: EditorState 
         Token simples (letra e cor)
       </button>
       {state.tokenTemplate === null && <ColorPicker value={state.tokenColor} onChange={(c) => editor.setTokenColor(c)} />}
+      <CatalogSearch label="Buscar modelo" value={query} onChange={setQuery} />
+      {!list.length && <p className="help">Nenhum modelo com esse nome em {system === 'dnd' ? 'D&D 5e' : 'Horror'}.</p>}
       <h3>Personagens</h3>
       {group('pc')}
       <h3>Inimigos</h3>
