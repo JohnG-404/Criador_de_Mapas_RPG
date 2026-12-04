@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { fileAction } from './ui';
 
 type Win = { atlas: { editor: { setTool(t: string): void; pointerDown(p: { x: number; y: number }): void; pointerUp(): void; doc: { tokens: { size: number } } } } };
 
@@ -32,7 +33,7 @@ test('conta: meus mapas, convite por e-mail, link desligado e link aberto', asyn
   await page.getByTestId('account-button').click();
   await login(page, 'ana@exemplo.com', true);
   await expect(page.getByTestId('account-button')).toHaveText('ana');
-  await page.getByRole('button', { name: 'Nuvem' }).click();
+  await fileAction(page, 'Nuvem');
   await page.getByRole('button', { name: 'Salvar na nuvem' }).click();
   await expect(page.getByText('Mapa salvo na nuvem')).toBeVisible();
   await expect(page.getByTestId('link-access')).toHaveValue('none');
@@ -62,7 +63,7 @@ test('conta: meus mapas, convite por e-mail, link desligado e link aberto', asyn
   await ready(anon);
   await expect(anon.getByText(/Aberto da nuvem/)).toBeVisible();
   expect(await anon.evaluate(() => (window as unknown as Win).atlas.editor.doc.tokens.size)).toBe(1);
-  await anon.getByRole('button', { name: 'Nuvem' }).click();
+  await fileAction(anon, 'Nuvem');
   await expect(anon.getByTestId('cloud-shared-info')).toContainText('só pode ver');
   await expect(anon.getByRole('button', { name: 'Atualizar na nuvem' })).toBeDisabled();
   await anon.close();
@@ -84,7 +85,7 @@ test('conta: meus mapas, convite por e-mail, link desligado e link aberto', asyn
   await login(bia, 'bia@exemplo.com');
   await expect(bia.getByText(/Aberto da nuvem/)).toBeVisible();
   expect(await bia.evaluate(() => (window as unknown as Win).atlas.editor.doc.tokens.size)).toBe(1);
-  await bia.getByRole('button', { name: 'Nuvem' }).click();
+  await fileAction(bia, 'Nuvem');
   await expect(bia.getByTestId('cloud-shared-info')).toContainText('compartilhado por ana@exemplo.com');
   await expect(bia.getByRole('button', { name: 'Atualizar na nuvem' })).toBeDisabled();
   await bia.getByRole('button', { name: 'Fechar' }).click();
@@ -94,7 +95,7 @@ test('conta: meus mapas, convite por e-mail, link desligado e link aberto', asyn
   await bia.getByRole('button', { name: 'Sair da conta' }).click();
   await bia.getByTestId('account-button').click();
   await login(bia, 'ana@exemplo.com');
-  await bia.getByRole('button', { name: 'Nuvem' }).click();
+  await fileAction(bia, 'Nuvem');
   // O mapa aberto é o mesmo; com a lista da conta, o papel vira "dono".
   await expect(bia.getByTestId('link-access')).toHaveValue('view');
   await bia.getByTestId('link-access').selectOption('none');
@@ -117,7 +118,7 @@ test('conta: meus mapas, convite por e-mail, link desligado e link aberto', asyn
   await ready(bia);
   await expect(bia.getByText(/Aberto da nuvem/)).toBeVisible();
   await addToken(bia, 200);
-  await bia.getByRole('button', { name: 'Nuvem' }).click();
+  await fileAction(bia, 'Nuvem');
   await expect(bia.getByTestId('cloud-shared-info')).toContainText('pode editar');
   await bia.getByRole('button', { name: 'Atualizar na nuvem' }).click();
   await expect(bia.getByText('Mapa salvo na nuvem')).toBeVisible();
@@ -128,12 +129,12 @@ test('conta: mapa antigo salvo sem conta passa para a conta e o link continua', 
   const page = await context.newPage();
   await page.goto('/');
   await ready(page);
-  await page.getByRole('button', { name: 'Nuvem' }).click();
+  await fileAction(page, 'Nuvem');
   await page.getByRole('button', { name: 'Salvar na nuvem' }).click();
   const link = await page.getByTestId('cloud-link').inputValue();
   await page.getByRole('button', { name: 'Entrar ou criar conta' }).click();
   await login(page, 'caio@exemplo.com', true);
-  await page.getByRole('button', { name: 'Nuvem' }).click();
+  await fileAction(page, 'Nuvem');
   await page.getByRole('button', { name: 'Guardar na minha conta' }).click();
   await expect(page.getByText('Mapa guardado na sua conta')).toBeVisible();
   await expect(page.getByTestId('link-access')).toHaveValue('edit');

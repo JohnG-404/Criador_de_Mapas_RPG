@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { fileAction, liveAction } from './ui';
 
 type Atlas = {
   editor: {
@@ -55,7 +56,7 @@ test('salvar e abrir um arquivo .rpgmap', async ({ page }, info) => {
   await expect(page.getByTestId('content-counts')).toContainText('2 tokens');
 
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await fileAction(page, 'Salvar');
   const file = await download;
   expect(file.suggestedFilename()).toBe('mapa-sem-titulo.rpgmap');
   const path = info.outputPath('mapa.rpgmap');
@@ -64,7 +65,7 @@ test('salvar e abrir um arquivo .rpgmap', async ({ page }, info) => {
   expect(json.format).toBe('atlas-board-map');
   expect(json.tokens).toHaveLength(2);
 
-  await page.getByRole('button', { name: 'Novo mapa' }).click();
+  await fileAction(page, 'Novo mapa');
   await page.getByRole('button', { name: 'Criar mapa' }).click();
   await expect(page.getByTestId('content-counts')).toContainText('0 tokens');
 
@@ -91,7 +92,7 @@ test('salvamento automático recupera o mapa ao recarregar', async ({ page }) =>
 
 test('exporta PNG do mapa', async ({ page }) => {
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Exportar', exact: true }).click();
+  await fileAction(page, 'Exportar');
   await page.getByRole('dialog').getByRole('button', { name: 'Exportar' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('mapa-sem-titulo.png');
@@ -104,7 +105,7 @@ test('exporta PNG do mapa', async ({ page }) => {
 
 test('janela dos jogadores recebe o mapa e as edições', async ({ page }) => {
   const popup = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Janela dos jogadores' }).click();
+  await liveAction(page, 'Janela dos jogadores');
   const player = await popup;
   await ready(player);
   const playerTokens = () => player.evaluate(() => (window as unknown as { atlas: Atlas }).atlas.editor.doc.tokens.size);
@@ -117,7 +118,7 @@ test('janela dos jogadores recebe o mapa e as edições', async ({ page }) => {
 });
 
 test('gera uma masmorra com semente e desfaz', async ({ page }) => {
-  await page.getByRole('button', { name: 'Gerar', exact: true }).click();
+  await fileAction(page, 'Gerar');
   await page.getByLabel('Masmorra').check();
   await page.getByLabel('Semente').fill('dragao');
   await page.getByRole('button', { name: 'Gerar', exact: true }).last().click();
@@ -129,7 +130,7 @@ test('gera uma masmorra com semente e desfaz', async ({ page }) => {
   // Mesma semente, mesmo resultado.
   await page.keyboard.press('Control+z');
   await expect(counts).toContainText('0 paredes · 0 objetos');
-  await page.getByRole('button', { name: 'Gerar', exact: true }).click();
+  await fileAction(page, 'Gerar');
   await page.getByLabel('Semente').fill('dragao');
   await page.getByRole('button', { name: 'Gerar', exact: true }).last().click();
   await expect(counts).toHaveText(first!);
@@ -140,7 +141,7 @@ test('exporta para mesa virtual (.dd2vtt) com paredes e imagem', async ({ page }
     const { editor } = (window as unknown as { atlas: { editor: { generate(k: string, s: number): void } } }).atlas;
     editor.generate('dungeon', 42);
   });
-  await page.getByRole('button', { name: 'Exportar', exact: true }).click();
+  await fileAction(page, 'Exportar');
   await page.getByLabel('Mesa virtual (.dd2vtt)').check();
   const download = page.waitForEvent('download');
   await page.getByRole('dialog').getByRole('button', { name: 'Exportar' }).click();
@@ -157,7 +158,7 @@ test('exporta para mesa virtual (.dd2vtt) com paredes e imagem', async ({ page }
 });
 
 test('exporta PDF em escala real dividido em folhas', async ({ page }) => {
-  await page.getByRole('button', { name: 'Exportar', exact: true }).click();
+  await fileAction(page, 'Exportar');
   await page.getByLabel('PDF para imprimir').check();
   await expect(page.getByRole('dialog')).toContainText('36 folhas A4');
   const download = page.waitForEvent('download');
@@ -193,7 +194,7 @@ test('importa imagem própria, coloca no mapa e salva junto', async ({ page }, i
   await expect(page.getByTestId('content-counts')).toContainText('1 objeto');
 
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await fileAction(page, 'Salvar');
   const path = info.outputPath('img.rpgmap');
   await (await download).saveAs(path);
   const json = JSON.parse(readFileSync(path, 'utf8'));
@@ -202,7 +203,7 @@ test('importa imagem própria, coloca no mapa e salva junto', async ({ page }, i
   expect(json.assets[0].data).toMatch(/^data:image\/(webp|png);base64,/);
   expect(json.objects[0].asset).toBe(json.assets[0].key);
 
-  await page.getByRole('button', { name: 'Novo mapa' }).click();
+  await fileAction(page, 'Novo mapa');
   await page.getByRole('button', { name: 'Criar mapa' }).click();
   await expect(page.getByTestId('content-counts')).toContainText('0 objetos');
   await page.getByTestId('open-file').setInputFiles({ name: 'img.rpgmap', mimeType: 'application/json', buffer: readFileSync(path) });

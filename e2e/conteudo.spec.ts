@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { sideTab } from './ui';
 
 type Pt = { x: number; y: number };
 
@@ -115,6 +116,7 @@ test('tokens: colocar e renomear', async ({ page }) => {
 });
 
 test('camada travada não aceita edição e camada oculta some', async ({ page }) => {
+  await sideTab(page, 'Camadas');
   await page.getByRole('button', { name: 'Travar Paredes e portas' }).click();
   await page.keyboard.press('w');
   await drag(page, corner(28, 18), corner(32, 18));

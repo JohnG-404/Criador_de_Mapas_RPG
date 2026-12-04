@@ -35,3 +35,29 @@ export function installResponsiveLayout() {
     frame = requestAnimationFrame(() => applyLayout());
   });
 }
+
+/** Layout atual (lido de data-layout em <html>), atualizado quando a janela muda. */
+export function currentLayout(root: HTMLElement = document.documentElement): Layout {
+  const v = root.dataset.layout;
+  return v === 'phone' || v === 'compact' || v === 'medium' || v === 'wide' ? v : layoutFor(window.innerWidth);
+}
+
+export function subscribeLayout(fn: () => void, root: HTMLElement = document.documentElement) {
+  const obs = new MutationObserver(fn);
+  obs.observe(root, { attributes: true, attributeFilter: ['data-layout'] });
+  return () => obs.disconnect();
+}
+
+/**
+ * Regiões da tela na ordem do F6: barra de cima, ferramentas, opções, mapa,
+ * painel lateral e barra de status (as que estiverem visíveis).
+ */
+export const REGION_ORDER = ['banner', 'tools', 'options', 'map', 'side', 'status', 'bottom'] as const;
+
+export function nextRegion(current: string | null, visible: readonly string[], back = false): string | null {
+  const list = REGION_ORDER.filter((r) => visible.includes(r));
+  if (!list.length) return null;
+  const i = current ? list.indexOf(current as (typeof REGION_ORDER)[number]) : -1;
+  if (i < 0) return back ? list[list.length - 1] : list[0];
+  return list[(i + (back ? -1 : 1) + list.length) % list.length];
+}

@@ -19,12 +19,22 @@ import { newRoomCode } from '../online/protocol';
 import type { HostedRoom } from '../online/room';
 import { GenerateDialog } from './GenerateDialog';
 import { NewMapDialog } from './NewMapDialog';
-import { ToolPanel } from './ToolPanel';
+import { ToolOptions } from './ToolOptions';
 import { useShortcuts } from './useShortcuts';
 import { AccessibilityDialog } from './a11y/AccessibilityDialog';
 import { UiIcon } from './icons';
 import { DiceTable } from '../table/DiceTable';
-import { DiceFlash, TableDock, type DockTab } from './table/TableDock';
+import { DiceFlash } from './table/TableDock';
+import { TOOLS, type ToolId } from '../editor/Editor';
+import { currentLayout, nextRegion, subscribeLayout } from './layout';
+import { MenuButton, type MenuItem } from './shell/Menu';
+import { MapSwitcher } from './shell/MapSwitcher';
+import { ToolRail } from './shell/ToolRail';
+import { SIDE_TABS, SidePanel, type SideTab } from './shell/SidePanel';
+import { CommandPalette, type Command } from './shell/CommandPalette';
+import { useMapThumbs } from './shell/useMapThumbs';
+import { loadPanelPrefs, savePanelPrefs, type PanelPrefs } from './shell/panelPrefs';
+import { TOOL_ICONS, ToolIcon } from './toolIcons';
 import { SheetDialog } from './SheetDialog';
 
 const View3DPanel = lazy(() => import('./View3DPanel').then((m) => ({ default: m.View3DPanel })));
@@ -40,7 +50,36 @@ export function App() {
   });
   const state = useSyncExternalStore(editor.subscribe, editor.getState);
   const [dice] = useState(() => new DiceTable('mestre'));
-  const [dock, setDock] = useState<DockTab | null>(null);
+  const layout = useSyncExternalStore(subscribeLayout, currentLayout);
+  const desk = layout === 'wide' || layout === 'medium';
+  const phone = layout === 'phone';
+  const [prefs, setPrefs] = useState<PanelPrefs>(loadPanelPrefs);
+  /** Tablet e celular: um painel aberto por vez (gaveta ou folha). */
+  const [overlay, setOverlay] = useState<'options' | 'side' | 'tools' | null>(null);
+  useEffect(() => { setOverlay(null); }, [layout]);
+  const updatePrefs = useCallback((patch: Partial<PanelPrefs>) => {
+    setPrefs((p) => { const next = { ...p, ...patch }; savePanelPrefs(next); return next; });
+  }, []);
+  const optionsVisible = desk ? prefs.options : overlay === 'options';
+  const sideVisible = desk ? prefs.side : overlay === 'side';
+  const setOptionsVisible = useCallback((v: boolean) => {
+    if (desk) updatePrefs({ options: v }); else setOverlay(v ? 'options' : null);
+  }, [desk, updatePrefs]);
+  const setSideVisible = useCallback((v: boolean) => {
+    if (desk) updatePrefs({ side: v }); else setOverlay(v ? 'side' : null);
+  }, [desk, updatePrefs]);
+  const openSideTab = useCallback((tab: SideTab) => {
+    updatePrefs({ sideTab: tab });
+    if (desk) updatePrefs({ side: true }); else setOverlay('side');
+    window.setTimeout(() => document.getElementById(`side-tab-${tab}`)?.focus(), 0);
+  }, [desk, updatePrefs]);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
+  const [addMapOpen, setAddMapOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const [saveState, setSaveState] = useState<{ at: number | null; pending: boolean; failed: boolean }>({ at: null, pending: false, failed: false });
+  const [, setTick] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
   const [hover, setHover] = useState<Cell | null>(null);
@@ -83,7 +122,7 @@ export function App() {
   useEffect(() => () => roomRef.current?.stop(), []);
   const close3d = useCallback(() => setShow3d(false), []);
   const [lastGen, setLastGen] = useState<{ kind: GeneratorKind; seed: string } | null>(null);
-  const dialogOpen = newMapOpen || genOpen || exportOpen || onlineOpen || cloudOpen || a11yOpen || !!accountOpen;
+  const dialogOpen = newMapOpen || genOpen || exportOpen || onlineOpen || cloudOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const broadcastRef = useRef<ReturnType<typeof startPlayerBroadcast> | null>(null);
@@ -97,7 +136,9 @@ export function App() {
 
   useEffect(() => {
     let warned = false;
+    const offPending = editor.onDocChange(() => setSaveState((st) => (st.pending ? st : { ...st, pending: true })));
     const stopAutosave = startAutosave(editor, (ok) => {
+      setSaveState(ok ? { at: Date.now(), pending: false, failed: false } : (st) => ({ ...st, pending: false, failed: true }));
       if (!ok && !warned) {
         warned = true;
         notify('Não foi possível salvar automaticamente no navegador. Use Salvar para guardar o arquivo.', true);
@@ -105,7 +146,7 @@ export function App() {
     });
     const broadcast = startPlayerBroadcast(editor, dice);
     broadcastRef.current = broadcast;
-    return () => { stopAutosave(); broadcast.stop(); broadcastRef.current = null; };
+    return () => { offPending(); stopAutosave(); broadcast.stop(); broadcastRef.current = null; };
   }, [editor, notify, dice]);
 
   const save = useCallback(async () => {
@@ -176,20 +217,91 @@ export function App() {
     window.open(`${location.pathname}?${PLAYER_QUERY}`, 'atlas-board-jogadores', 'popup,width=1280,height=800');
   };
 
+  const showArea = useCallback(() => {
+    const rect = viewRef.current?.visibleRect();
+    if (editor.doc !== editor.playerDoc) {
+      notify(`Os jogadores estão em ${editor.playerDoc.options.name}. Use "Levar os jogadores para este mapa" primeiro.`, true);
+    } else if (rect && broadcastRef.current) {
+      broadcastRef.current.showView(rect);
+      roomRef.current?.showView(rect);
+      notify('Os jogadores agora veem esta área');
+    }
+  }, [editor, notify]);
+
+  /** F6 / Shift+F6: pula entre as regiões da tela. */
+  const cycleRegion = useCallback((back: boolean) => {
+    const els = [...document.querySelectorAll<HTMLElement>('[data-region]')].filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
+    const visible = els.map((el) => el.dataset.region!);
+    const cur = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-region]')?.dataset.region ?? null;
+    const next = nextRegion(cur, visible, back);
+    const el = els.find((e) => e.dataset.region === next);
+    if (!el) return;
+    const target = next === 'map'
+      ? el.querySelector<HTMLElement>('canvas')
+      : el.querySelector<HTMLElement>('[role="radio"][tabindex="0"], [role="tab"][tabindex="0"]')
+        ?? el.querySelector<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), select, textarea, [tabindex="0"]');
+    (target ?? el).focus();
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || dialogOpen) return;
+      if (dialogOpen) return;
+      if (e.key === 'F6') { e.preventDefault(); cycleRegion(e.shiftKey); return; }
+      // Alt+1…9: vai direto ao mapa da campanha.
+      if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-9]$/.test(e.code)) {
+        const m = editor.maps[Number(e.code.slice(5)) - 1];
+        if (m) { e.preventDefault(); editor.switchMap(m.id); }
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
       const k = e.key.toLowerCase();
       if (e.altKey) {
+        const tab = SIDE_TABS.find((t) => e.code === `Key${t.key}`);
         if (e.code === 'KeyA') { e.preventDefault(); setA11yOpen(true); }
+        else if (e.code === 'KeyM') { e.preventDefault(); setSwitcherOpen(true); }
+        else if (tab) { e.preventDefault(); openSideTab(tab.id); }
         return;
       }
       if (k === 's') { e.preventDefault(); void save(); }
       else if (k === 'o') { e.preventDefault(); open(); }
+      else if (k === 'k') { e.preventDefault(); setPaletteOpen(true); }
+      else if (e.key === '[') { e.preventDefault(); setOptionsVisible(!optionsVisible); }
+      else if (e.key === ']') { e.preventDefault(); setSideVisible(!sideVisible); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [save, open, dialogOpen]);
+  }, [save, open, dialogOpen, cycleRegion, editor, openSideTab, optionsVisible, sideVisible, setOptionsVisible, setSideVisible]);
+
+  // Tablet e celular: Esc fecha a gaveta ou a folha aberta.
+  useEffect(() => {
+    if (!overlay) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || dialogOpen) return;
+      const inside = (document.activeElement as HTMLElement | null)?.closest('[data-region]');
+      if (inside && inside.getAttribute('data-region') === 'map') return;
+      setOverlay(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [overlay, dialogOpen]);
+
+  // Anuncia a troca de mapa e onde estão os jogadores (leitor de tela).
+  const announced = useRef<string | null>(null);
+  useEffect(() => {
+    const key = `${editor.doc.id}|${editor.playerDoc.id}`;
+    if (announced.current === null) { announced.current = key; return; }
+    if (announced.current === key) return;
+    announced.current = key;
+    const here = editor.doc.options.name;
+    const players = editor.playerDoc.options.name;
+    setAnnouncement(`Mapa aberto: ${here}. ${editor.doc === editor.playerDoc ? 'Os jogadores estão neste mapa.' : `Os jogadores estão em ${players}.`}`);
+  }, [editor, state.campaignVersion, state.docVersion]);
+
+  // "Salvo há 20 s" se atualiza sozinho.
+  useEffect(() => {
+    const t = window.setInterval(() => setTick((n) => n + 1), 10_000);
+    return () => window.clearInterval(t);
+  }, []);
 
   useEffect(() => {
     const view = new MapView(editor, { onHoverCell: setHover, onZoomChange: setZoom });
@@ -204,114 +316,128 @@ export function App() {
   }, [editor]);
 
   useShortcuts(editor, !dialogOpen);
+  const thumbs = useMapThumbs(viewRef, editor, state);
 
   const doc = editor.doc;
   const opts = doc.options;
   const hoverLevel = hover ? doc.elevation.getCell(hover) - ELEV_ZERO : 0;
   const hoverTerrain = hover ? TERRAINS.find((t) => t.id === doc.terrain.getCell(hover))?.name ?? 'Vazio' : null;
+  const focusPoint = useCallback((p: { x: number; y: number }) => viewRef.current?.centerOn(p), []);
+  const openCloud = useCallback(() => { void startAuth(); setCloudOpen(true); }, []);
+
+  const fileItems: MenuItem[] = [
+    { id: 'new', label: 'Novo mapa', icon: 'scroll', title: 'Começa uma campanha nova (substitui a atual)', onSelect: () => setNewMapOpen(true) },
+    { id: 'gen', label: 'Gerar', icon: 'dice', title: 'Gerar masmorra, caverna ou região a partir de uma semente', onSelect: () => setGenOpen(true) },
+    { id: 'open', label: 'Abrir', icon: 'chest', hint: 'Ctrl+O', separatorBefore: true, title: 'Abrir arquivo .rpgmap', onSelect: open },
+    { id: 'save', label: 'Salvar', icon: 'quill', hint: 'Ctrl+S', title: 'Salvar arquivo .rpgmap', onSelect: () => void save() },
+    { id: 'cloud', label: 'Nuvem', icon: 'cloud', title: 'Salvar e abrir mapas na nuvem, para continuar em outro computador', onSelect: openCloud },
+    { id: 'export', label: 'Exportar', icon: 'export', separatorBefore: true, title: 'Imagem PNG, arquivo para mesa virtual ou PDF para imprimir', onSelect: () => setExportOpen(true) },
+  ];
+  const liveItems: MenuItem[] = [
+    { id: 'window', label: 'Janela dos jogadores', icon: 'players', title: 'Abre uma janela só com o mapa e a névoa opaca, para mostrar aos jogadores', onSelect: openPlayerWindow },
+    { id: 'area', label: 'Mostrar esta área', icon: 'eye', title: 'A janela dos jogadores passa a mostrar exatamente a área que você está vendo', onSelect: showArea },
+    { id: 'room', label: 'Sala online', icon: 'portal', hint: room ? `${room.peers} online` : undefined, title: 'Sala online: os jogadores abrem um link e veem o mapa ao vivo', onSelect: () => setOnlineOpen(true) },
+    { id: 'players', label: 'Levar os jogadores para este mapa', icon: 'maps', separatorBefore: true, disabled: doc === editor.playerDoc, onSelect: () => editor.showMapToPlayers() },
+  ];
+  const accountName = auth.account ? auth.account.email.split('@')[0] : 'Entrar';
+  const phoneMenu: MenuItem[] = [
+    ...fileItems,
+    { id: 'undo', label: 'Desfazer', icon: 'undo', hint: 'Ctrl+Z', separatorBefore: true, disabled: !state.canUndo, onSelect: () => editor.undo() },
+    { id: 'redo', label: 'Refazer', icon: 'redo', disabled: !state.canRedo, onSelect: () => editor.redo() },
+    ...liveItems.map((it, i) => ({ ...it, separatorBefore: i === 0 })),
+    { id: 'search', label: 'Buscar ação', icon: 'search', separatorBefore: true, onSelect: () => setPaletteOpen(true) },
+    { id: 'account', label: auth.account ? `Conta: ${accountName}` : 'Entrar ou criar conta', icon: 'user', onSelect: () => setAccountOpen({}) },
+    { id: 'a11y', label: 'Acessibilidade e atalhos', icon: 'access', onSelect: () => setA11yOpen(true) },
+  ];
+
+  const commands: Command[] = [
+    ...TOOLS.map((t): Command => ({ id: `tool-${t.id}`, label: t.name, group: 'Ferramenta', hint: t.key.toUpperCase(), run: () => editor.setTool(t.id) })),
+    ...editor.maps.map((m, i): Command => ({ id: `map-${m.id}`, label: `Abrir ${m.options.name}`, group: 'Mapa', hint: i < 9 ? `Alt+${i + 1}` : undefined, keywords: 'trocar mapa campanha', run: () => editor.switchMap(m.id) })),
+    ...TERRAINS.map((t, i): Command => ({
+      id: `terrain-${t.id}`, label: t.name, group: 'Terreno', hint: i < 9 ? String(i + 1) : undefined, keywords: 'pintar pincel',
+      run: () => { const tl = editor.getState().tool; if (tl !== 'brush' && tl !== 'bucket') editor.setTool('brush'); editor.setTerrain(t.id); },
+    })),
+    ...fileItems.map((it): Command => ({ id: `file-${it.id}`, label: it.label, group: 'Arquivo', hint: it.hint, keywords: it.title, run: it.onSelect })),
+    ...liveItems.filter((it) => !it.disabled).map((it): Command => ({ id: `live-${it.id}`, label: it.label, group: 'Mesa ao vivo', keywords: it.title, run: it.onSelect })),
+    { id: 'add-map', label: 'Adicionar mapa à campanha', group: 'Campanha', keywords: 'novo criar', run: () => setAddMapOpen(true) },
+    ...SIDE_TABS.map((t): Command => ({ id: `tab-${t.id}`, label: `Abrir ${t.name}`, group: 'Painel', hint: `Ctrl+Alt+${t.key}`, keywords: t.id === 'dados' ? 'rolar rolagem' : t.id === 'iniciativa' ? 'combate turno' : '', run: () => openSideTab(t.id) })),
+    { id: 'fit', label: 'Enquadrar o mapa', group: 'Ver', hint: '0', run: () => viewRef.current?.fitToMap() },
+    { id: 'grid', label: state.showGrid ? 'Ocultar grid' : 'Mostrar grid', group: 'Ver', run: () => editor.setShowGrid(!state.showGrid) },
+    { id: '3d', label: show3d ? 'Voltar ao 2D' : 'Ver em 3D', group: 'Ver', run: () => setShow3d((v) => !v) },
+    { id: 'a11y', label: 'Acessibilidade e atalhos', group: 'Ajuda', hint: 'Ctrl+Alt+A', run: () => setA11yOpen(true) },
+    { id: 'account', label: auth.account ? 'Minha conta' : 'Entrar ou criar conta', group: 'Conta', run: () => setAccountOpen({}) },
+  ];
+
+  const toolInfo = TOOLS.find((t) => t.id === state.tool)!;
+  const onPickTool = (_t: ToolId, same: boolean) => {
+    if (phone) setOverlay(null);
+    else if (layout === 'compact' && same) setOverlay((o) => (o === 'options' ? null : 'options'));
+  };
+  const savedLabel = saveState.failed
+    ? 'Não foi possível salvar no navegador'
+    : saveState.pending
+      ? 'Salvando…'
+      : saveState.at
+        ? `Salvo há ${ago(saveState.at)}`
+        : 'Salvo no navegador';
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <img src="./favicon.svg" alt="" width={22} height={22} />
-          <span>Atlas Board</span>
-          <span className="tag">fase 8</span>
+    <div className="app shell" data-options={optionsVisible ? 'open' : 'closed'} data-side={sideVisible ? 'open' : 'closed'} data-overlay={overlay ?? undefined}>
+      <header className="topbar" data-region="banner">
+        <div className="tb-start">
+          <div className="toolbar only-phone">
+            <MenuButton className="icon-only" label="Menu" title="Arquivo, mesa ao vivo, conta e acessibilidade" items={phoneMenu}>
+              <UiIcon name="menu" size={20} />
+            </MenuButton>
+          </div>
+          <div className="brand">
+            <img src="./favicon.svg" alt="" width={22} height={22} />
+            <span>Atlas Board</span>
+          </div>
+          <div className="toolbar hide-phone" role="toolbar" aria-label="Arquivo e histórico">
+            <MenuButton items={fileItems} title="Novo, gerar, abrir, salvar, nuvem e exportar">
+              <UiIcon name="scroll" /><span className="btn-label">Arquivo</span><UiIcon name="chevronDown" size={14} />
+            </MenuButton>
+            <button onClick={() => editor.undo()} disabled={!state.canUndo} title="Desfazer (Ctrl+Z)" aria-label="Desfazer"><UiIcon name="undo" /></button>
+            <button onClick={() => editor.redo()} disabled={!state.canRedo} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer"><UiIcon name="redo" /></button>
+          </div>
         </div>
-        <div className="toolbar" role="toolbar" aria-label="Arquivo e histórico">
-          <button onClick={() => setNewMapOpen(true)}><UiIcon name="scroll" /><span className="btn-label">Novo mapa</span></button>
-          <button onClick={() => setGenOpen(true)} title="Gerar masmorra, caverna ou região a partir de uma semente"><UiIcon name="dice" /><span className="btn-label">Gerar</span></button>
-          <button onClick={open} title="Abrir arquivo .rpgmap (Ctrl+O)"><UiIcon name="chest" /><span className="btn-label">Abrir</span></button>
-          <button onClick={() => void save()} title="Salvar arquivo .rpgmap (Ctrl+S)"><UiIcon name="quill" /><span className="btn-label">Salvar</span></button>
-          <button onClick={() => { void startAuth(); setCloudOpen(true); }} title="Salvar e abrir mapas na nuvem, para continuar em outro computador"><UiIcon name="cloud" /><span className="btn-label">Nuvem</span></button>
-          <button onClick={() => setExportOpen(true)} title="Imagem PNG, arquivo para mesa virtual ou PDF para imprimir"><UiIcon name="export" /><span className="btn-label">Exportar</span></button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".rpgmap,application/json"
-            hidden
-            data-testid="open-file"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (!file) return;
-              try {
-                editor.loadCampaign(await readMapFile(file));
-                setCurrentCloudMap(null);
-                notify(`Aberto: ${file.name}`);
-              } catch (err) {
-                notify((err as Error).message || 'Não foi possível abrir o arquivo.', true);
-              }
-            }}
-          />
-          <span className="sep" />
-          <button onClick={() => editor.undo()} disabled={!state.canUndo} title="Desfazer (Ctrl+Z)" aria-label="Desfazer"><UiIcon name="undo" /></button>
-          <button onClick={() => editor.redo()} disabled={!state.canRedo} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer"><UiIcon name="redo" /></button>
-        </div>
-        <div className="toolbar" role="toolbar" aria-label="Visualização">
-          <button onClick={() => viewRef.current?.zoomOut()} title="Diminuir zoom (−)" aria-label="Diminuir zoom">−</button>
-          <span className="zoom" data-testid="zoom-label">{Math.round(zoom * 100)}%</span>
-          <button onClick={() => viewRef.current?.zoomIn()} title="Aumentar zoom (+)" aria-label="Aumentar zoom">+</button>
-          <button className="collapse-md" onClick={() => viewRef.current?.fitToMap()} title="Enquadrar mapa (0)"><UiIcon name="frame" /><span className="btn-label">Enquadrar</span></button>
-          <span className="sep" />
-          <button className="collapse-md" onClick={openPlayerWindow} title="Abre uma janela só com o mapa e a névoa opaca, para mostrar aos jogadores">
-            <UiIcon name="players" /><span className="btn-label">Janela dos jogadores</span>
+        <MapSwitcher editor={editor} state={state} thumbs={thumbs} open={switcherOpen} onOpenChange={setSwitcherOpen} onAddMap={() => setAddMapOpen(true)} />
+        <div className="tb-end toolbar" role="toolbar" aria-label="Mesa e visualização">
+          <button className="search-btn hide-phone" onClick={() => setPaletteOpen(true)} title="Buscar qualquer ação, ferramenta, terreno ou mapa (Ctrl+K)" aria-keyshortcuts="Control+K">
+            <UiIcon name="search" /><span className="btn-label">Buscar ação</span><kbd className="btn-label" aria-hidden="true">Ctrl K</kbd>
           </button>
-          <button
-            onClick={() => {
-              const rect = viewRef.current?.visibleRect();
-              if (editor.doc !== editor.playerDoc) {
-                notify(`Os jogadores estão em ${editor.playerDoc.options.name}. Use "Levar os jogadores para este mapa" primeiro.`, true);
-              } else if (rect && broadcastRef.current) {
-                broadcastRef.current.showView(rect);
-                roomRef.current?.showView(rect);
-                notify('Os jogadores agora veem esta área');
-              }
-            }}
-            className="collapse-md"
-            title="A janela dos jogadores passa a mostrar exatamente a área que você está vendo"
+          <MenuButton
+            className={`hide-phone${room ? ' active live' : ''}`}
+            items={liveItems}
+            align="end"
+            label={room ? `Mesa ao vivo, sala online com ${room.peers} ${room.peers === 1 ? 'jogador' : 'jogadores'}` : 'Mesa ao vivo'}
+            title="Janela dos jogadores, mostrar área e sala online"
           >
-            <UiIcon name="eye" /><span className="btn-label">Mostrar esta área</span>
-          </button>
-          <button
-            onClick={() => setOnlineOpen(true)}
-            className={room ? 'active' : ''}
-            title="Sala online: os jogadores abrem um link e veem o mapa ao vivo"
-          >
-            <UiIcon name="portal" /><span className="btn-label">{room ? `Sala online · ${room.peers}` : 'Sala online'}</span>
-          </button>
-          <button
-            onClick={() => setDock((d) => (d ? null : 'dados'))}
-            aria-pressed={!!dock}
-            className={dock ? 'active' : ''}
-            title="Rolador de dados e ordem de iniciativa (as rolagens aparecem para a mesa)"
-          >
-            <UiIcon name="dice" /><span className="btn-label">Mesa</span>
-          </button>
+            <UiIcon name="players" /><span className="btn-label">Mesa ao vivo</span>
+            {room && <span className="chip chip-live">{room.peers} online</span>}
+            <UiIcon name="chevronDown" size={14} />
+          </MenuButton>
           <button
             onClick={() => setShow3d((v) => !v)}
             aria-pressed={show3d}
             className={show3d ? 'active' : ''}
+            aria-label="Ver em 3D"
             title="Ver o mapa em 3D (paredes com altura, objetos em volume e miniaturas)"
           >
-            <UiIcon name="cube" /><span className="btn-label">Ver em 3D</span>
+            <UiIcon name="cube" /><span className="btn-label">3D</span>
           </button>
-          <span className="sep" />
+          <span className="sep hide-phone" />
           <button
             onClick={() => setAccountOpen({})}
-            className="account-btn"
+            className="account-btn hide-phone"
             data-testid="account-button"
             title={auth.account ? `Conta: ${auth.account.email}` : 'Entrar ou criar conta (opcional)'}
           >
-            <UiIcon name="user" /><span className="btn-label">{auth.account ? auth.account.email.split('@')[0] : 'Entrar'}</span>
+            <UiIcon name="user" /><span className="btn-label">{accountName}</span>
           </button>
-          <label className="toggle">
-            <input type="checkbox" checked={state.showGrid} onChange={(e) => editor.setShowGrid(e.target.checked)} />
-            Grid
-          </label>
-          <span className="sep" />
           <button
-            className="icon-only"
+            className="icon-only hide-phone"
             onClick={() => setA11yOpen(true)}
             aria-label="Acessibilidade"
             title="Acessibilidade: tamanho, fonte, contraste, cores e atalhos (Ctrl+Alt+A)"
@@ -319,43 +445,136 @@ export function App() {
             <UiIcon name="access" size={20} />
           </button>
         </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".rpgmap,application/json"
+          hidden
+          data-testid="open-file"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            try {
+              editor.loadCampaign(await readMapFile(file));
+              setCurrentCloudMap(null);
+              notify(`Aberto: ${file.name}`);
+            } catch (err) {
+              notify((err as Error).message || 'Não foi possível abrir o arquivo.', true);
+            }
+          }}
+        />
       </header>
-      <div className="workspace">
-        <ToolPanel editor={editor} state={state} onOpenSheet={() => setSheetOpen(true)} />
-        <div className="stage-area">
-          <main className="stage" ref={hostRef} />
-          {dock && (
-            <TableDock
-              editor={editor}
-              docVersion={state.docVersion}
-              dice={dice}
-              gm
-              tab={dock}
-              onTab={setDock}
-              onClose={() => setDock(null)}
-              onFocus={(t) => viewRef.current?.centerOn(t)}
-            />
-          )}
-          {show3d && viewRef.current && (
-            <Suspense fallback={null}>
-              <View3DPanel editor={editor} view={viewRef.current} showGrid={state.showGrid} docVersion={state.docVersion} onClose={close3d} />
-            </Suspense>
-          )}
+
+      <nav className="rail" aria-label="Ferramentas" data-region="tools" data-open={overlay === 'tools' || undefined}>
+        {phone && (
+          <header className="pane-header">
+            <h2>Ferramentas</h2>
+            <button className="pane-close" onClick={() => setOverlay(null)} aria-label="Fechar ferramentas"><UiIcon name="close" /></button>
+          </header>
+        )}
+        <ToolRail
+          editor={editor}
+          tool={state.tool}
+          onPick={onPickTool}
+          onToggleOptions={phone ? undefined : () => setOptionsVisible(!optionsVisible)}
+          optionsOpen={optionsVisible}
+        />
+      </nav>
+
+      <aside className="options" aria-labelledby="options-title" data-region="options" hidden={!optionsVisible}>
+        <ToolOptions editor={editor} state={state} onOpenSheet={() => setSheetOpen(true)} onCollapse={() => setOptionsVisible(false)} />
+      </aside>
+
+      <div className="stage-area">
+        <main className="stage" ref={hostRef} aria-label="Mapa" data-region="map" />
+        <div className="stage-controls" role="toolbar" aria-label="Zoom e grid">
+          <button onClick={() => viewRef.current?.zoomOut()} title="Diminuir zoom (−)" aria-label="Diminuir zoom"><span aria-hidden="true">−</span></button>
+          <span className="zoom" data-testid="zoom-label" aria-live="off">{Math.round(zoom * 100)}%</span>
+          <button onClick={() => viewRef.current?.zoomIn()} title="Aumentar zoom (+)" aria-label="Aumentar zoom"><span aria-hidden="true">+</span></button>
+          <button onClick={() => viewRef.current?.fitToMap()} title="Enquadrar mapa (0)" aria-label="Enquadrar"><UiIcon name="frame" /></button>
+          <button onClick={() => editor.setShowGrid(!state.showGrid)} aria-pressed={state.showGrid} className={state.showGrid ? 'active' : ''} title="Mostrar ou ocultar o grid" aria-label="Grid">
+            <UiIcon name="grid" />
+          </button>
         </div>
+        {show3d && viewRef.current && (
+          <Suspense fallback={null}>
+            <View3DPanel editor={editor} view={viewRef.current} showGrid={state.showGrid} docVersion={state.docVersion} onClose={close3d} />
+          </Suspense>
+        )}
       </div>
-      <footer className="statusbar">
+
+      <aside className="side" aria-label="Campanha e mesa" data-region="side">
+        <SidePanel
+          editor={editor}
+          state={state}
+          dice={dice}
+          thumbs={thumbs}
+          tab={prefs.sideTab}
+          open={sideVisible}
+          onTab={(t) => updatePrefs({ sideTab: t })}
+          onToggle={setSideVisible}
+          onFocusPoint={focusPoint}
+          onFocusToken={focusPoint}
+          mode={desk ? 'panel' : phone ? 'sheet' : 'drawer'}
+        />
+      </aside>
+
+      <footer className="statusbar" data-region="status">
         <span data-testid="map-info">
           {opts.name} · {opts.cols}×{opts.rows} · grid {opts.gridKind === 'hex' ? 'hexagonal' : 'quadrado'} · 1 célula ={' '}
           {opts.cellMeters.toLocaleString('pt-BR')} m
         </span>
-        <span data-testid="content-counts">
-          {plural(doc.walls.size, 'parede', 'paredes')} · {plural(doc.objects.size, 'objeto', 'objetos')} · {plural(doc.tokens.size, 'token', 'tokens')}
-        </span>
         <span data-testid="hover-cell">
           {hover ? `Célula ${hover.col + 1}, ${hover.row + 1} · ${hoverTerrain}${hoverLevel ? ` · altura ${hoverLevel > 0 ? '+' : ''}${hoverLevel}` : ''}` : 'Passe o mouse sobre o mapa'}
         </span>
-        <span className="hint">Botão direito ou Espaço + arrastar move o mapa · roda do mouse dá zoom</span>
+        {saveState.failed ? (
+          <button className="save-state failed" onClick={() => void save()} title="Salve o arquivo para não perder o mapa" data-testid="save-state">
+            <span className="dot" aria-hidden="true" />{savedLabel}: salvar arquivo
+          </button>
+        ) : (
+          <span className={`save-state${saveState.pending ? ' pending' : ''}`} data-testid="save-state" title="O mapa é guardado neste navegador a cada mudança">
+            <span className="dot" aria-hidden="true" />{savedLabel}
+          </span>
+        )}
+        <span className="spacer" />
+        <span data-testid="content-counts" className="hide-compact">
+          {plural(doc.walls.size, 'parede', 'paredes')} · {plural(doc.objects.size, 'objeto', 'objetos')} · {plural(doc.tokens.size, 'token', 'tokens')}
+        </span>
+        <button className="status-link" onClick={() => setA11yOpen(true)} title="Lista de atalhos de teclado">Atalhos</button>
       </footer>
+
+      {phone && (
+        <nav className="bottombar" aria-label="Painéis" data-region="bottom">
+          <button aria-expanded={overlay === 'tools'} className={overlay === 'tools' ? 'active' : ''} onClick={() => setOverlay(overlay === 'tools' ? null : 'tools')} aria-label={`Ferramenta: ${toolInfo.name}`}>
+            <ToolIcon d={TOOL_ICONS[state.tool]} /><span aria-hidden="true">{toolInfo.name}</span>
+          </button>
+          <button aria-expanded={overlay === 'options'} className={overlay === 'options' ? 'active' : ''} onClick={() => setOverlay(overlay === 'options' ? null : 'options')}>
+            <UiIcon name="sliders" /><span>Opções</span>
+          </button>
+          {(['campanha', 'dados', 'camadas'] as const).map((t) => {
+            const info = SIDE_TABS.find((x) => x.id === t)!;
+            const on = overlay === 'side' && prefs.sideTab === t;
+            return (
+              <button key={t} aria-expanded={on} className={on ? 'active' : ''} onClick={() => (on ? setOverlay(null) : openSideTab(t))}>
+                <UiIcon name={info.icon} /><span>{t === 'dados' ? 'Mesa' : info.name}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
+      <div className="sr-only" role="status" aria-live="polite" data-testid="announcer">{announcement}</div>
+      {paletteOpen && <CommandPalette commands={commands} onClose={closePalette} />}
+      {addMapOpen && (
+        <NewMapDialog
+          title="Novo mapa na campanha"
+          warning={null}
+          defaultName={`Mapa ${editor.maps.length + 1}`}
+          onCancel={() => setAddMapOpen(false)}
+          onCreate={(o) => { setAddMapOpen(false); editor.addMap(o); }}
+        />
+      )}
       <DiceFlash dice={dice} />
       {sheetOpen && <SheetDialog editor={editor} dice={dice} onClose={closeSheet} notify={notify} />}
       {notice && (
@@ -428,6 +647,14 @@ export function App() {
       )}
     </div>
   );
+}
+
+/** "5 s", "3 min", "2 h": quanto tempo passou desde o último salvamento. */
+function ago(at: number) {
+  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
+  if (s < 60) return `${Math.max(1, Math.round(s / 5) * 5 || s)} s`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min` : `${Math.round(m / 60)} h`;
 }
 
 function plural(n: number, one: string, many: string) {

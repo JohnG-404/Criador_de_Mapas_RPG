@@ -196,6 +196,18 @@ export class MapView {
     return this.renderRegion(b, scale, { grid, tokens: false, content: false, relief: false });
   }
 
+  /** Miniatura do mapa aberto (chão, paredes e objetos), em data URL, para a lista de mapas da campanha. */
+  renderThumbnail(maxSide = 160): string | null {
+    const b = this.doc.grid.worldBounds();
+    if (!b.width || !b.height) return null;
+    try {
+      const canvas = this.renderRegion(b, Math.min(1, maxSide / b.width, maxSide / b.height), { grid: false, tokens: false });
+      return canvas.toDataURL('image/webp', 0.7);
+    } catch {
+      return null;
+    }
+  }
+
   /** Maior escala de exportação possível para o mapa inteiro, sem passar do limite. */
   maxExportScale(wanted: number) {
     const b = this.doc.grid.worldBounds();
