@@ -19,6 +19,7 @@ import { newRoomCode } from '../online/protocol';
 import type { HostedRoom } from '../online/room';
 import { GenerateDialog } from './GenerateDialog';
 import { NewMapDialog } from './NewMapDialog';
+import { ExampleMapDialog } from './ExampleMapDialog';
 import { ToolOptions } from './ToolOptions';
 import { useShortcuts } from './useShortcuts';
 import { AccessibilityDialog } from './a11y/AccessibilityDialog';
@@ -85,6 +86,8 @@ export function App() {
   const [hover, setHover] = useState<Cell | null>(null);
   const [zoom, setZoom] = useState(1);
   const [newMapOpen, setNewMapOpen] = useState(false);
+  const [exampleOpen, setExampleOpen] = useState(false);
+  const closeExample = useCallback(() => setExampleOpen(false), []);
   const [genOpen, setGenOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [show3d, setShow3d] = useState(false);
@@ -122,7 +125,7 @@ export function App() {
   useEffect(() => () => roomRef.current?.stop(), []);
   const close3d = useCallback(() => setShow3d(false), []);
   const [lastGen, setLastGen] = useState<{ kind: GeneratorKind; seed: string } | null>(null);
-  const dialogOpen = newMapOpen || genOpen || exportOpen || onlineOpen || cloudOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
+  const dialogOpen = newMapOpen || exampleOpen || genOpen || exportOpen || onlineOpen || cloudOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const broadcastRef = useRef<ReturnType<typeof startPlayerBroadcast> | null>(null);
@@ -207,6 +210,18 @@ export function App() {
       })
       .catch((e: Error) => notify(e.message || 'Não foi possível abrir o arquivo.', true));
   }, [editor, notify]);
+
+  const openExample = async () => {
+    setExampleOpen(false);
+    try {
+      const { exampleCampaign } = await import('../core/doc/exampleMap');
+      editor.loadCampaign(exampleCampaign());
+      setCurrentCloudMap(null);
+      notify(`Aberto: ${editor.doc.options.name}`);
+    } catch {
+      notify('Não foi possível abrir o mapa de exemplo.', true);
+    }
+  };
 
   const openPlayerWindow = () => {
     if (isDesktop()) {
@@ -328,6 +343,7 @@ export function App() {
   const fileItems: MenuItem[] = [
     { id: 'new', label: 'Novo mapa', icon: 'scroll', title: 'Começa uma campanha nova (substitui a atual)', onSelect: () => setNewMapOpen(true) },
     { id: 'gen', label: 'Gerar', icon: 'dice', title: 'Gerar masmorra, caverna ou região a partir de uma semente', onSelect: () => setGenOpen(true) },
+    { id: 'example', label: 'Abrir mapa de exemplo', icon: 'maps', title: 'Uma estalagem com adega, personagens e névoa para testar o app (substitui o mapa atual)', onSelect: () => setExampleOpen(true) },
     { id: 'open', label: 'Abrir', icon: 'chest', hint: 'Ctrl+O', separatorBefore: true, title: 'Abrir arquivo .rpgmap', onSelect: open },
     { id: 'save', label: 'Salvar', icon: 'quill', hint: 'Ctrl+S', title: 'Salvar arquivo .rpgmap', onSelect: () => void save() },
     { id: 'cloud', label: 'Nuvem', icon: 'cloud', title: 'Salvar e abrir mapas na nuvem, para continuar em outro computador', onSelect: openCloud },
@@ -395,7 +411,7 @@ export function App() {
             <span>Atlas Board</span>
           </div>
           <div className="toolbar hide-phone" role="toolbar" aria-label="Arquivo e histórico">
-            <MenuButton items={fileItems} title="Novo, gerar, abrir, salvar, nuvem e exportar">
+            <MenuButton items={fileItems} title="Novo, gerar, exemplo, abrir, salvar, nuvem e exportar">
               <UiIcon name="scroll" /><span className="btn-label">Arquivo</span><UiIcon name="chevronDown" size={14} />
             </MenuButton>
             <button onClick={() => editor.undo()} disabled={!state.canUndo} title="Desfazer (Ctrl+Z)" aria-label="Desfazer"><UiIcon name="undo" /></button>
@@ -632,6 +648,7 @@ export function App() {
           }}
         />
       )}
+      {exampleOpen && <ExampleMapDialog mapCount={editor.maps.length} onCancel={closeExample} onOpen={() => void openExample()} />}
       {newMapOpen && (
         <NewMapDialog
           warning={editor.maps.length > 1
