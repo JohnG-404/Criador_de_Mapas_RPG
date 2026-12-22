@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-/** Item do menu Arquivo (Novo mapa, Gerar, Abrir, Salvar, Nuvem, Exportar). */
+/** Item do menu Arquivo (Novo mapa, Gerar, Abrir mapa de exemplo, Abrir, Salvar, Nuvem, Exportar). */
 export async function fileAction(page: Page, name: string) {
   await page.getByRole('button', { name: 'Arquivo' }).click();
   await page.getByRole('menuitem', { name, exact: true }).click();
