@@ -110,3 +110,7 @@ A arte vem do SpriteCook e do [Poly Haven](https://polyhaven.com) (CC0). A orige
 - [Arte original do SpriteCook](assets/spritecook/CREDITOS.md)
 
 As fontes Cinzel e Atkinson Hyperlegible usam a SIL Open Font License 1.1.
+
+## Licença
+
+O código usa a [licença MIT](LICENSE). A arte, as fichas e as fontes seguem as licenças indicadas nos créditos acima.
