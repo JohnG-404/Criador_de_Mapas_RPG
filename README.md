@@ -1,8 +1,34 @@
 # Atlas Board
 
-Atlas Board é um editor de mapas para RPG de mesa, no navegador. Primeiro em 2D (grid quadrado e hexagonal), com uma vista 3D do mesmo mapa.
+**Editor de mapas para RPG de mesa, no navegador: desenhe em 2D, veja o mesmo mapa em 3D e mostre aos jogadores só o que os personagens enxergam.**
 
-O planejamento completo está em [docs/planejamento.md](docs/planejamento.md).
+### [Abrir o Atlas Board](https://johng-404.github.io/Criador_de_Mapas_RPG/)
+
+Sem instalar e sem criar conta. Para testar rápido, use **Arquivo → Abrir mapa de exemplo**.
+
+![Um personagem entra na estalagem, a névoa se abre com a visão dele e o mesmo mapa aparece em 3D](docs/imagens/demo.gif)
+
+| Editor 2D | Vista 3D |
+|---|---|
+| ![Editor com o mapa da estalagem, a ficha de um personagem e a ordem de iniciativa](docs/imagens/editor-2d.webp) | ![O mesmo mapa em 3D, com paredes, objetos e miniaturas](docs/imagens/vista-3d.webp) |
+| **Névoa de guerra (tela do mestre)** | **Janela dos jogadores** |
+| ![Tela do mestre com a parte ainda não vista escurecida](docs/imagens/nevoa.webp) | ![Tela dos jogadores, só com a área que os personagens enxergam](docs/imagens/jogadores.webp) |
+
+## O que dá para fazer
+
+- **Desenhar** em grid quadrado ou hexagonal: terrenos, relevo, paredes, portas, objetos e imagens suas. Também dá para gerar masmorras, cavernas e regiões.
+- **Ver em 3D** o mesmo mapa, sem refazer nada.
+- **Controlar a névoa**: ela se abre conforme a visão dos personagens, e paredes e portas fechadas bloqueiam.
+- **Jogar** com tokens e fichas prontas (D&D 5e e horror investigativo), dados 3D e ordem de iniciativa.
+- **Mostrar aos jogadores** numa segunda janela ou por uma sala online, sem as notas do mestre e os inimigos escondidos.
+- **Ligar vários mapas** numa campanha, com escadas e portais.
+- **Salvar e exportar**: arquivo `.rpgmap`, nuvem opcional, PNG, PDF em escala real e `.dd2vtt` para mesas virtuais.
+
+A lista completa de comandos e atalhos está em [docs/controles.md](docs/controles.md).
+
+## Baixar o app
+
+Há instaladores para Windows, Linux e macOS na [versão mais recente](https://github.com/JohnG-404/Criador_de_Mapas_RPG/releases/latest). No Windows, baixe o arquivo que termina em `x64-setup.exe`. O site é atualizado com mais frequência, então pode ter novidades que o app instalado ainda não tem. Mais detalhes em [App de desktop](#app-de-desktop-windows-linux-e-macos).
 
 ## Rodando localmente
 
@@ -16,43 +42,6 @@ npm run test:e2e   # testes no navegador (Playwright)
 npm run build      # gera a versão final em dist/
 ```
 
-### Controles
-
-| Ação | Como |
-|---|---|
-| Pintar | Botão esquerdo com Pincel (B), Borracha (E) ou Balde (G) |
-| Escolher terreno | Painel à esquerda ou teclas 1 a 4 |
-| Tamanho do pincel | Controle deslizante ou `[` e `]` |
-| Paredes | Parede (W): arraste entre cantos de células; com Shift cria uma sala |
-| Portas | Porta (D): clique numa borda de célula; clicar de novo volta a ser parede |
-| Apagar parede ou porta | Alt + clique com Parede ou Porta |
-| Objetos | Objeto (O): escolha no painel e clique; Shift solta sem encaixe |
-| Tokens | Token (T): clique numa célula; nome e cor no painel com Selecionar |
-| Selecionar | Selecionar (V): clique e arraste para mover; R gira (Shift+R ao contrário), `[` `]` mudam o tamanho, Delete apaga, Esc solta |
-| Abrir e fechar portas | Selecionar (V): clique na porta |
-| Personagens de jogador | Selecione um token e marque "Personagem de jogador": o que ele enxerga é revelado na névoa (paredes e portas fechadas bloqueiam) |
-| Régua | Régua (M): arraste de uma célula a outra; Esc apaga |
-| Mapas ligados | Painel **Mapas da campanha**: **+ Adicionar mapa** cria outro mapa na mesma campanha. Clicar num mapa da lista abre só para você (os jogadores continuam onde estão); **Levar os jogadores para este mapa** muda a janela e a sala online deles |
-| Passagens | Passagem (`P`): clique numa célula para criar uma escada, porta ou portal que leva a outro mapa. No painel escolha o destino (ou **+ Novo mapa…**, que já cria a passagem de volta) e use **Atravessar**: o mestre, a janela dos jogadores e a sala online vão para o outro mapa, enquadrando a passagem de volta, e os personagens de jogador vão junto. Só o mestre vê o marcador. A campanha inteira fica num `.rpgmap` só (com um mapa, o arquivo é igual ao de antes) |
-| Notas do mestre | Nota (A): clique no mapa e escreva; só o mestre vê |
-| Camadas | Painel Camadas: olho oculta, cadeado trava |
-| Névoa de guerra | Névoa (N): Cobrir ou Revelar com o pincel, Alt inverte; botões Cobrir tudo e Revelar tudo |
-| Salvar / abrir | Botões Salvar e Abrir (Ctrl+S / Ctrl+O), arquivo `.rpgmap`. O mapa também é salvo sozinho no navegador |
-| Exportar | Botão **Exportar**: imagem PNG, arquivo de mesa virtual `.dd2vtt` (Universal VTT, com paredes, portas e luzes, abre no Foundry, Roll20, Owlbear Rodeo e outros) ou PDF em escala real dividido em folhas A4 (imprima em 100%) |
-| Relevo | Ferramenta Relevo (`L`): subir, baixar, aplainar e suavizar com o pincel (`Alt` inverte subir e baixar). Aparece sombreado no 2D e com altura de verdade no 3D |
-| Modelos de token | Ferramenta Token (`T`): personagens e inimigos prontos de D&D 5e (criaturas do SRD 5.1) e de horror investigativo, com retrato, tamanho e ficha (PV, CA ou Defesa, Sanidade). Dano e cura rápidos no painel |
-| Sala online | Botão **Sala online**: abre uma sala e gera um link. Os jogadores abrem o link em qualquer computador ou celular e veem o mapa ao vivo, com a névoa opaca. Notas do mestre e inimigos escondidos pela névoa não são enviados. Usa o Realtime do Supabase |
-| Nuvem | Botão **Nuvem**: salva o mapa no Supabase. Sem conta, funciona por link (a chave vai depois do `#`) e quem tem o link edita. Com conta, o mapa fica em seu nome, aparece em **Meus mapas** em qualquer computador e você escolhe quem abre: convidados por e-mail (só ver ou editar) e o acesso por link (desligado, ver ou editar; dá para gerar um link novo e matar o antigo). Mapas antigos continuam abrindo pelo link e podem ser guardados na conta. Limite de 8 MB por mapa. Tabelas e funções em `supabase/migrations` |
-| Conta | Botão **Entrar** (opcional): e-mail e senha, ou entrar sem senha por um link enviado ao e-mail (Supabase Auth). O link de mapa sem chave (`?mapa=id`) pede login e vale para o dono e os convidados |
-| Ver em 3D | Botão **Ver em 3D**: paredes com altura (baixa, média ou alta), portas, objetos em volume, água afundada e tokens como miniaturas. Arraste para girar, botão direito move, roda aproxima. `Esc` ou **Voltar ao 2D** fecha |
-| Imagem própria | Ferramenta Objeto (`O`) e **Importar imagem…** (PNG, WebP ou JPEG). A imagem fica guardada dentro do arquivo `.rpgmap` |
-| Enquadrar os jogadores | Mostrar esta área: a janela dos jogadores passa a mostrar o que você está vendo |
-| Gerar mapa | Botão Gerar: masmorra (só grid quadrado), caverna ou região, a partir de uma semente. Substitui terreno, paredes e objetos (os tokens ficam) e dá para desfazer |
-| Mostrar aos jogadores | Janela dos jogadores: abre uma janela só com o mapa e a névoa opaca, atualizada a cada edição (arraste para outro monitor ou TV) |
-| Desfazer / refazer | Ctrl+Z / Ctrl+Shift+Z (ou Ctrl+Y) |
-| Mover o mapa | Botão direito ou do meio, Espaço + arrastar, ferramenta Mover (H) ou setas |
-| Zoom | Roda do mouse, pinça no trackpad, `+` e `-`; `0` enquadra o mapa |
-
 ## Estrutura
 
 ```
@@ -65,9 +54,11 @@ src/desktop.ts  integração com o app de desktop (só é usada dentro do app)
 src-tauri/    app de desktop (Tauri 2): janela, ícones e instaladores
 e2e/          testes no navegador
 assets/       texturas e objetos (estilo escolhido: realista diurno)
-docs/         planejamento e propostas de estilo
-tools/        scripts auxiliares (ex.: gerar as propostas de estilo)
+docs/         controles, planejamento, imagens do README e propostas de estilo
+tools/        scripts auxiliares (ex.: refazer as imagens do README)
 ```
+
+O planejamento completo está em [docs/planejamento.md](docs/planejamento.md).
 
 ## Prévia online (GitHub Pages)
 
@@ -85,9 +76,11 @@ O que muda no app:
 - **Links de sala online e de nuvem** apontam para a versão web, para os jogadores abrirem no navegador.
 - O salvamento automático continua funcionando, guardado no próprio app.
 
-### Baixar os instaladores
+### Instaladores
 
-O workflow `App de desktop` gera os instaladores a cada push na `main` (e em PRs que mexem no app). Em **Actions → App de desktop → a execução mais recente → Artifacts**:
+As versões publicadas ficam em [Releases](https://github.com/JohnG-404/Criador_de_Mapas_RPG/releases).
+
+Para testar algo que ainda não foi publicado, o workflow `App de desktop` gera os instaladores a cada push na `main` (e em PRs que mexem no app). Em **Actions → App de desktop → a execução mais recente → Artifacts**:
 
 - `atlas-board-windows`: `Atlas Board_x.y.z_x64-setup.exe` (recomendado) e o `.msi`
 - `atlas-board-linux`: `.AppImage`, `.deb` e `.rpm`
@@ -95,7 +88,7 @@ O workflow `App de desktop` gera os instaladores a cada push na `main` (e em PRs
 
 Os instaladores não têm assinatura digital, então o Windows SmartScreen pode avisar na primeira vez ("Mais informações → Executar assim mesmo"). No macOS, abra com o botão direito → Abrir.
 
-As versões publicadas ficam em [Releases](https://github.com/JohnG-404/Criador_de_Mapas_RPG/releases). Enviar uma tag `v*` (por exemplo `v0.5.0`) publica uma release nova com os instaladores dos três sistemas. O mesmo vale para **Actions → App de desktop → Run workflow** com "Publicar uma release" marcado, que cria a tag sozinho. A versão vem do `package.json` (e do `src-tauri/Cargo.toml`).
+Enviar uma tag `v*` (por exemplo `v0.5.0`) publica uma release nova com os instaladores dos três sistemas. O mesmo vale para **Actions → App de desktop → Run workflow** com "Publicar uma release" marcado, que cria a tag sozinho. A versão vem do `package.json` (e do `src-tauri/Cargo.toml`).
 
 ### Rodar o app localmente
 
@@ -105,3 +98,15 @@ Requer Node.js 22+ e [Rust](https://rustup.rs) (no Linux, também as bibliotecas
 npm run desktop:dev     # abre o app em modo de desenvolvimento
 npm run desktop:build   # gera os instaladores em src-tauri/target/release/bundle/
 ```
+
+## Créditos
+
+A arte vem do SpriteCook e do [Poly Haven](https://polyhaven.com) (CC0). A origem de cada arquivo está em:
+
+- [Terrenos](assets/terreno/realista/CREDITOS.md)
+- [Paredes](assets/paredes/realista/CREDITOS.md)
+- [Objetos](assets/objetos/realista/CREDITOS.md)
+- [Tokens e fichas](assets/tokens/CREDITOS.md), com valores do SRD 5.1 (CC BY 4.0)
+- [Arte original do SpriteCook](assets/spritecook/CREDITOS.md)
+
+As fontes Cinzel e Atkinson Hyperlegible usam a SIL Open Font License 1.1.
