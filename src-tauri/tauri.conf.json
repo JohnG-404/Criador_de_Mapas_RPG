@@ -58,5 +58,14 @@
         "language": "pt-BR"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERERTM3QUMwRUI1NEVDOTQKUldTVTdGVHJ3SHJqM1lybVNHNENDa09GQStJaDRMcGk4WnNOMFl1MitRYWVsUUpWSGZEWGUvTUEK",
+      "endpoints": ["https://github.com/JohnG-404/Criador_de_Mapas_RPG/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

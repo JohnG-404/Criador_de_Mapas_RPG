@@ -85,3 +85,70 @@ export async function initialDesktopMap(): Promise<{ name: string; text: string 
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<{ name: string; text: string } | null>('initial_map_file');
 }
+
+/** Versão de onde saiu a atualização em andamento, para reconhecer a primeira abertura depois dela. */
+const UPDATING_KEY = 'atlas-board:atualizando-de';
+
+export interface DesktopUpdate {
+  version: string;
+  /** Baixa a versão nova. `onProgress` recebe de 0 a 1, ou null se o tamanho não for conhecido. */
+  download(onProgress: (done: number | null) => void): Promise<void>;
+  /** Instala o que foi baixado e abre o app de novo. `flush` roda antes de o app fechar. */
+  install(flush: () => Promise<unknown>): Promise<void>;
+}
+
+/** Procura uma versão mais nova do app. Retorna null se já for a mais recente. */
+export async function checkDesktopUpdate(): Promise<DesktopUpdate | null> {
+  if (!isDesktop()) return null;
+  const { check } = await import('@tauri-apps/plugin-updater');
+  const update = await check({ timeout: 30_000 });
+  if (!update) return null;
+  return {
+    version: update.version,
+    async download(onProgress) {
+      let total = 0;
+      let done = 0;
+      await update.download((e) => {
+        if (e.event === 'Started') total = e.data.contentLength ?? 0;
+        else if (e.event === 'Progress') done += e.data.chunkLength;
+        onProgress(total ? Math.min(1, done / total) : null);
+      });
+    },
+    async install(flush) {
+      await flush();
+      localStorage.setItem(UPDATING_KEY, update.currentVersion);
+      try {
+        // No Windows o app fecha aqui e o instalador o abre de novo.
+        await update.install();
+      } catch (e) {
+        localStorage.removeItem(UPDATING_KEY);
+        throw e;
+      }
+      // Instalar pode demorar (no Linux, até a senha): guarda o que mudou enquanto isso.
+      await flush().catch(() => {});
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('restart_app');
+    },
+  };
+}
+
+/** Versão instalada do app de desktop. */
+export async function desktopVersion(): Promise<string | null> {
+  if (!isDesktop()) return null;
+  const { getVersion } = await import('@tauri-apps/api/app');
+  return getVersion();
+}
+
+/**
+ * Se esta é a primeira abertura depois de uma atualização, retorna a versão nova.
+ * O app reaberto recebe os mesmos argumentos de antes, então quem chama não deve
+ * abrir de novo o arquivo inicial: ele apagaria o que foi editado depois.
+ */
+export async function finishDesktopUpdate(): Promise<string | null> {
+  if (!isDesktop()) return null;
+  const from = localStorage.getItem(UPDATING_KEY);
+  if (from === null) return null;
+  localStorage.removeItem(UPDATING_KEY);
+  const now = await desktopVersion();
+  return now !== from ? now : null;
+}

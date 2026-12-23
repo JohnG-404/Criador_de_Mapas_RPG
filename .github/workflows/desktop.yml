@@ -6,6 +6,11 @@ name: App de desktop
 # Ao enviar uma tag v* (por exemplo v0.5.0), publica uma release com os instaladores.
 # Só envie a tag quando quiser publicar. Também dá para publicar pela aba Actions:
 # Run workflow → marque "Publicar uma release".
+#
+# O app instalado se atualiza sozinho pelo arquivo latest.json da release mais recente.
+# As atualizações são assinadas com o segredo TAURI_SIGNING_PRIVATE_KEY (Settings →
+# Secrets and variables → Actions). Sem ele, os instaladores de teste saem sem
+# assinatura e publicar uma release falha.
 on:
   push:
     branches: [main]
@@ -47,8 +52,25 @@ jobs:
             name: macos
             args: '--target universal-apple-darwin'
     runs-on: ${{ matrix.platform }}
+    env:
+      PUBLICAR: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publicar || false }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Conferir a chave de assinatura
+        id: assinatura
+        shell: bash
+        env:
+          CHAVE: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+        run: |
+          if [ -n "$CHAVE" ]; then
+            echo "args=--config src-tauri/tauri.assinado.conf.json" >> "$GITHUB_OUTPUT"
+          elif [ "$PUBLICAR" = "true" ]; then
+            echo "::error::Falta o segredo TAURI_SIGNING_PRIVATE_KEY. Sem ele, os apps instalados não recebem esta versão."
+            exit 1
+          else
+            echo "Sem chave de assinatura: instaladores só para teste."
+          fi
 
       - name: Dependências do Linux
         if: matrix.name == 'linux'
@@ -76,8 +98,11 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.assinatura.outputs.args && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} ${{ steps.assinatura.outputs.args }}
+          updaterJsonPreferNsis: true
           tagName: ${{ (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || (inputs.publicar && 'v__VERSION__') || '' }}
           releaseName: 'Atlas Board v__VERSION__'
           releaseBody: |
@@ -96,3 +121,21 @@ jobs:
           name: atlas-board-${{ matrix.name }}
           path: ${{ join(fromJSON(steps.tauri.outputs.artifactPaths), fromJSON('"\n"')) }}
           if-no-files-found: error
+
+  # Cada sistema acrescenta a sua parte ao latest.json. Se faltar algum,
+  # os apps daquele sistema não recebem a versão nova.
+  conferir-atualizacao:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publicar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir o latest.json da release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          versao=$(jq -r .version package.json)
+          gh release download "v$versao" --pattern latest.json
+          jq '{version, plataformas: (.platforms | keys)}' latest.json
+          jq -e --arg v "$versao" '.version == $v and (.platforms | has("windows-x86_64") and has("linux-x86_64") and has("darwin-aarch64") and has("darwin-x86_64"))' latest.json > /dev/null \
+            || { echo "::error::O latest.json está incompleto. Rode de novo esta execução inteira (Re-run all jobs)."; exit 1; }
