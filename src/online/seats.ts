@@ -5,6 +5,7 @@ import type { Token } from '../core/doc/objects';
 import type { Editor } from '../editor/Editor';
 import { cleanName } from '../table/rolls';
 import { newRoomCode, type RoomMessage } from './protocol';
+import { Store } from './store';
 
 /** Como os jogadores movem o próprio token: direto, com o mestre aprovando, ou de jeito nenhum. */
 export type MoveMode = 'livre' | 'aprovar' | 'travado';
@@ -48,17 +49,6 @@ const MAX_SEATS = 40;
 const isMode = (v: unknown): v is MoveMode => MOVE_MODES.some((m) => m.id === v);
 const validId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{8,32}$/.test(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-
-abstract class Store {
-  private version = 0;
-  private listeners = new Set<() => void>();
-  getVersion = () => this.version;
-  subscribe = (fn: () => void) => {
-    this.listeners.add(fn);
-    return () => { this.listeners.delete(fn); };
-  };
-  protected emit() { this.version++; this.listeners.forEach((fn) => fn()); }
-}
 
 /**
  * Lado do mestre: quem está na sala, de quem é cada personagem e os pedidos de
@@ -131,6 +121,13 @@ export class SeatTable extends Store {
     const kept = this.seatList.filter((s) => s.online || s.token);
     if (!changed && kept.length === this.seatList.length) return;
     this.seatList = kept;
+    this.publish();
+  }
+
+  /** O mestre tirou o jogador da sala: o personagem dele fica livre. */
+  remove(id: string) {
+    this.requestList = this.requestList.filter((r) => r.seat !== id);
+    this.seatList = this.seatList.filter((s) => s.id !== id);
     this.publish();
   }
 

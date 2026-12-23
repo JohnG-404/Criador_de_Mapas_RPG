@@ -16,3 +16,10 @@ export async function liveAction(page: Page, name: string) {
 export async function sideTab(page: Page, name: 'Campanha' | 'Camadas' | 'Dados' | 'Iniciativa') {
   await page.getByRole('tab', { name }).click();
 }
+
+/** Jogador diz o nome e pede; o mestre aceita (no aviso do mapa ou na janela Sala online, a que estiver aberta). */
+export async function enterRoom(gm: Page, player: Page, name: string) {
+  await player.getByTestId('join-card').getByLabel('Seu nome').fill(name);
+  await player.getByRole('button', { name: 'Pedir para entrar' }).click();
+  await gm.getByRole('button', { name: `Aceitar ${name} na sala` }).last().click();
+}
