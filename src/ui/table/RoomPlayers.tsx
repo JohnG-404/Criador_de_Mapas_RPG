@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
-import { MOVE_MODES, type SeatTable } from '../../online/seats';
+import type { HostedRoom } from '../../online/room';
+import { MOVE_MODES } from '../../online/seats';
 
 /** Dentro da janela Sala online: como os jogadores se movem e quem é quem. */
-export function RoomPlayers({ seats }: { seats: SeatTable }) {
+export function RoomPlayers({ room: { seats, door } }: { room: HostedRoom }) {
   useSyncExternalStore(seats.subscribe, seats.getVersion);
   const characters = seats.characters();
   return (
@@ -26,6 +27,7 @@ export function RoomPlayers({ seats }: { seats: SeatTable }) {
                 {s.token && !characters.some((t) => t.id === s.token) && <option value={s.token}>Em outro mapa</option>}
                 {characters.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
+              <button type="button" onClick={() => door.remove(s.id)} aria-label={`Remover ${s.name} da sala`}>Remover</button>
             </li>
           ))}
         </ul>

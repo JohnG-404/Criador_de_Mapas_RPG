@@ -431,17 +431,40 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 .dialog .move-mode .segmented { margin: 0; }
 .dialog .move-mode .help { margin-top: 6px; }
 .room-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow-y: auto; }
-.room-players li { display: grid; grid-template-columns: 1fr minmax(0, 1fr); gap: 10px; align-items: center; font-size: 13px; }
+.room-players li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; }
 .room-players li > span { overflow: hidden; text-overflow: ellipsis; }
+.room-players button { font: inherit; font-size: 12px; cursor: pointer; color: var(--text); background: var(--panel-2); border: 1px solid var(--panel-border); border-radius: 6px; padding: 6px 8px; }
 .room-players select { font: inherit; color: var(--text); background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 6px; padding: 6px 8px; min-width: 0; }
 .move-requests { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 19; display: flex; flex-direction: column; gap: 6px; max-width: calc(100vw - 24px); zoom: var(--ui-scale); }
+.move-requests > div, .dialog [aria-label='Pedidos para entrar'] { display: flex; flex-direction: column; gap: 6px; }
+.dialog [aria-label='Pedidos para entrar']:empty { margin-bottom: -12px; }
+.dialog .move-request { box-shadow: none; }
 .move-request {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px; color: var(--text);
   background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 6px 24px #0008;
 }
 .move-request span { flex: 1 1 200px; }
+[data-testid='door-request'] span { flex-basis: 120px; }
 .move-request button { font: inherit; cursor: pointer; color: var(--text); background: var(--panel-2); border: 1px solid var(--panel-border); border-radius: 6px; padding: 6px 12px; }
 .move-request button.primary { background: var(--accent); color: #1b1e26; border-color: var(--accent); font-weight: 600; }
-.move-request button:focus-visible, .room-players select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.move-request button:focus-visible, .room-players :is(select, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 [data-contrast='alto'] .move-request, [data-contrast='alto'] .move-request button { background: #000; color: #fff; border: 2px solid #fff; }
 [data-contrast='alto'] .move-request button.primary { background: #ffd400; color: #000; border-color: #ffd400; }
+
+/* Convite da sala online e a porta do jogador */
+.room-invite { display: flex; align-items: center; gap: 14px; }
+.room-invite .dialog-text { flex: 1; min-width: 0; }
+.qr-code { flex: none; width: 200px; height: 200px; border-radius: 6px; background: #fff; }
+.join-screen { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: var(--bg); overflow-y: auto; }
+.join-card {
+  width: min(360px, 100%); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 22px;
+  color: var(--text); background: var(--panel); border: 1px solid var(--panel-border); border-radius: 12px; zoom: var(--ui-scale);
+}
+.join-card h1 { margin: 0; font-size: 20px; }
+.join-card p { margin: 0; font-size: 15px; line-height: 1.45; }
+.join-card label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.join-card .text-input { margin: 0; padding: 10px; font-size: 16px; }
+.join-card button { min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; color: #1b1e26; background: var(--accent); border: 1px solid var(--accent); border-radius: 8px; }
+.join-card button:disabled { opacity: .5; cursor: default; }
+.join-card button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@media (max-width: 480px) { .room-invite { flex-direction: column; } }

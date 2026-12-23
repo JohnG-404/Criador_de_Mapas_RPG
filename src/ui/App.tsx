@@ -12,13 +12,11 @@ import { MapView } from '../render/MapView';
 import type { GeneratorKind } from '../core/procgen';
 import { ExportDialog } from './ExportDialog';
 import { OnlineDialog } from './OnlineDialog';
-import { MoveRequests } from './table/MoveRequests';
-import type { SeatTable } from '../online/seats';
+import { DoorRequests, MoveRequests } from './table/MoveRequests';
 import { CloudDialog } from './CloudDialog';
 import { AccountDialog } from './AccountDialog';
 import { CLOUD_QUERY, CloudError, cloudRefFromUrl, loadFromCloud, setCurrentCloudMap } from '../online/cloud';
 import { authErrorFromUrl, authStore, shouldStartAuth, startAuth } from '../online/auth';
-import { newRoomCode } from '../online/protocol';
 import type { HostedRoom } from '../online/room';
 import { GenerateDialog } from './GenerateDialog';
 import { NewMapDialog } from './NewMapDialog';
@@ -111,27 +109,36 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   /** Mapa do link que espera o login para abrir. */
   const pendingMapRef = useRef<string | null>(null);
   const [room, setRoom] = useState<{ code: string; peers: number; status: 'connecting' | 'online' | 'error' } | null>(null);
-  const [seats, setSeats] = useState<SeatTable | null>(null);
+  const [hosted, setHosted] = useState<HostedRoom | null>(null);
   const roomRef = useRef<HostedRoom | null>(null);
+  const openingRoom = useRef(false);
   const closeOnline = useCallback(() => setOnlineOpen(false), []);
   const openRoom = useCallback(async () => {
-    const code = newRoomCode();
-    setRoom({ code, peers: 0, status: 'connecting' });
+    if (openingRoom.current || roomRef.current) return;
+    openingRoom.current = true;
     try {
       const { hostRoom } = await import('../online/room');
-      roomRef.current = await hostRoom(editor, code, {
-        onPeers: (peers) => setRoom((r) => (r && r.code === code ? { ...r, peers } : r)),
-        onStatus: (status) => setRoom((r) => (r && r.code === code ? { ...r, status } : r)),
-      }, dice);
-      setSeats(roomRef.current.seats);
+      let status: 'connecting' | 'online' | 'error' = 'connecting';
+      const h = await hostRoom(editor, { onStatus: (s) => { status = s; setRoom((r) => (r ? { ...r, status: s } : r)); } }, dice);
+      roomRef.current = h;
+      // Conta só quem entrou, não quem espera na porta.
+      h.seats.subscribe(() => {
+        const peers = h.seats.seats.filter((s) => s.online).length;
+        setRoom((r) => (r && r.code === h.code && r.peers !== peers ? { ...r, peers } : r));
+      });
+      setRoom({ code: h.code, peers: 0, status });
+      setHosted(h);
     } catch {
-      setRoom((r) => (r ? { ...r, status: 'error' } : r));
+      setNotice({ text: 'Não foi possível abrir a sala. Confira a internet e tente de novo.', error: true });
+      setOnlineOpen(false);
+    } finally {
+      openingRoom.current = false;
     }
   }, [editor, dice]);
   const stopRoom = useCallback(() => {
     roomRef.current?.stop();
     roomRef.current = null;
-    setSeats(null);
+    setHosted(null);
     setRoom(null);
   }, []);
   useEffect(() => () => roomRef.current?.stop(), []);
@@ -632,7 +639,12 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         />
       )}
       <DiceFlash dice={dice} />
-      {seats && <MoveRequests seats={seats} editor={editor} />}
+      {hosted && (
+        <div className="move-requests">
+          <DoorRequests door={hosted.door} />
+          <MoveRequests seats={hosted.seats} editor={editor} />
+        </div>
+      )}
       {sheetOpen && <SheetDialog editor={editor} dice={dice} onClose={closeSheet} notify={notify} />}
       {notice && (
         <div className={`notice${notice.error ? ' error' : ''}`} role={notice.error ? 'alert' : 'status'} data-testid="notice">
@@ -689,7 +701,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       )}
       {onlineOpen && (
         <OnlineDialog
-          seats={seats}
+          hosted={hosted}
           code={room?.code ?? null}
           peers={room?.peers ?? 0}
           status={room?.status ?? null}

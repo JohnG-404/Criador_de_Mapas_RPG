@@ -1,15 +1,20 @@
 import type { MapFile } from '../core/doc/serialize';
 import type { Editor } from '../editor/Editor';
 import type { ViewRect } from '../editor/playerSync';
-import { ChunkAssembler, forPlayers, newRoomCode, toChunks, validRoomCode, type RoomMessage } from './protocol';
+import { ChunkAssembler, forPlayers, isOldRoomCode, newRoomCode, toChunks, type RoomMessage } from './protocol';
 import { openRoomChannel, type RoomChannel } from './transport';
 import type { DiceTable } from '../table/DiceTable';
+import { GuestDoor, HostDoor, type Wire } from './door';
+import { keyFromBase32, newKeys, toBase32, topicOf, type Keys } from './seal';
 import { PlayerSeat, SeatTable } from './seats';
 
 const SEND_DELAY_MS = 400;
 
 export interface HostedRoom {
+  /** Vai no link: é a chave pública do mestre, que os jogadores usam para pedir para entrar. */
   code: string;
+  /** Quem está pedindo para entrar. */
+  door: HostDoor;
   /** Jogadores, personagens e pedidos de movimento. */
   seats: SeatTable;
   showView(rect: ViewRect): void;
@@ -19,65 +24,87 @@ export interface HostedRoom {
 /** Mestre: abre a sala e manda o mapa (sem notas) a cada edição e para quem entra. */
 export async function hostRoom(
   editor: Editor,
-  code: string,
-  events: { onPeers?: (n: number) => void; onStatus?: (s: 'connecting' | 'online' | 'error') => void } = {},
+  events: { onStatus?: (s: 'connecting' | 'online' | 'error') => void } = {},
   dice?: DiceTable,
 ): Promise<HostedRoom> {
-  const ch: RoomChannel = await openRoomChannel(code, 'gm');
+  const keys = newKeys();
+  const ch: RoomChannel<Wire> = await openRoomChannel<Wire>(topicOf(keys.pub), 'gm');
   let version = Date.now();
   let timer = 0;
   let lastView: ViewRect | null = null;
   let lastMap = editor.playerDoc.id;
-  const seats = new SeatTable(editor, (m) => ch.send(m));
+  const door: HostDoor = new HostDoor(keys, (m) => ch.send(m), {
+    message: (id, m) => {
+      if (m.type === 'hello') {
+        schedule();
+        if (dice) door.broadcast({ type: 'rolls', list: dice.log.publicHistory() });
+      } else if (m.type === 'roll') {
+        dice?.receive(m.roll);
+        // Os jogadores só falam com o mestre; ele repassa a rolagem para os outros.
+        if (m.roll && typeof m.roll === 'object') door.broadcast({ type: 'roll', roll: { ...m.roll, papel: 'jogador' } });
+      } else if ((m.type === 'join' || m.type === 'claim' || m.type === 'move') && m.id === id) seats.receive(m);
+    },
+    removed: (id) => seats.remove(id),
+  });
+  const seats = new SeatTable(editor, (m) => door.broadcast(m));
   const send = () => {
     timer = 0;
     version += 1;
     const doc = editor.playerDoc;
     // Mapa novo (passagem): o enquadramento antigo não vale mais.
     if (doc.id !== lastMap) { lastMap = doc.id; lastView = null; }
-    for (const m of toChunks(JSON.stringify(forPlayers(doc)), version)) ch.send(m);
-    if (lastView) ch.send({ type: 'view', rect: lastView });
+    for (const m of toChunks(JSON.stringify(forPlayers(doc)), version)) door.broadcast(m);
+    if (lastView) door.broadcast({ type: 'view', rect: lastView });
   };
   const schedule = () => { if (!timer) timer = window.setTimeout(send, SEND_DELAY_MS); };
-  ch.onMessage((m) => {
-    if (m?.type === 'hello') {
-      schedule();
-      if (dice) ch.send({ type: 'rolls', list: dice.log.publicHistory() });
-    } else if (m?.type === 'roll') dice?.receive(m.roll);
-    else seats.receive(m);
-  });
-  const offDice = dice?.addSender((roll) => ch.send({ type: 'roll', roll }));
-  ch.onPeers((n, players) => { events.onPeers?.(n); seats.setOnline(players); });
+  ch.onMessage((m) => door.receive(m));
+  const offDice = dice?.addSender((roll) => door.broadcast({ type: 'roll', roll }));
+  ch.onPeers((_n, players) => { door.setOnline(players); seats.setOnline(players); });
   ch.onStatus((s) => { events.onStatus?.(s); if (s === 'online') schedule(); });
   const offChange = editor.onDocChange(() => { schedule(); seats.refresh(); });
   return {
-    code,
+    code: toBase32(keys.pub),
+    door,
     seats,
-    showView: (rect) => { lastView = rect; lastMap = editor.playerDoc.id; ch.send({ type: 'view', rect }); },
+    showView: (rect) => { lastView = rect; lastMap = editor.playerDoc.id; door.broadcast({ type: 'view', rect }); },
     stop: () => { offDice?.(); offChange(); window.clearTimeout(timer); editor.setGuides([]); ch.close(); },
   };
 }
 
 export interface JoinedRoom {
   seat: PlayerSeat;
+  /** A porta da sala. Null nas salas de versões antigas, que não têm. */
+  door: GuestDoor | null;
   stop(): void;
 }
 
-/** O id do jogador fica na aba: recarregar a página devolve o mesmo personagem. */
-function rememberedSeat(code: string): string {
-  const key = `atlas-board:lugar:${code}`;
+function remember(key: string, value: string | null) {
   try {
-    const saved = sessionStorage.getItem(key);
-    if (validRoomCode(saved)) return saved;
-    const id = newRoomCode();
-    sessionStorage.setItem(key, id);
-    return id;
-  } catch {
-    return newRoomCode();
-  }
+    if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value);
+  } catch { /* sem armazenamento: só não lembra */ }
+}
+function recall(key: string): string | null {
+  try { return sessionStorage.getItem(key); } catch { return null; }
 }
 
-/** Jogador: entra na sala, recebe o mapa e o enquadramento do mestre e pode mover o próprio personagem. */
+/** O lugar do jogador fica na aba: recarregar a página devolve o mesmo personagem, sem pedir de novo. */
+function rememberedKeys(code: string): Keys {
+  const key = `atlas-board:chave:${code}`;
+  const saved = keyFromBase32(recall(key));
+  const keys = newKeys(saved ?? undefined);
+  if (!saved) remember(key, toBase32(keys.secret));
+  return keys;
+}
+function rememberedSeat(code: string): string {
+  const key = `atlas-board:lugar:${code}`;
+  const saved = recall(key);
+  if (isOldRoomCode(saved)) return saved;
+  const id = newRoomCode();
+  remember(key, id);
+  return id;
+}
+
+/** Jogador: pede para entrar, recebe o mapa e o enquadramento do mestre e pode mover o próprio personagem. */
 export function joinRoom(
   editor: Editor,
   code: string,
@@ -86,35 +113,47 @@ export function joinRoom(
   onStatus?: (s: 'connecting' | 'online' | 'error') => void,
   dice?: DiceTable,
 ): JoinedRoom {
-  let ch: RoomChannel | null = null;
+  let ch: RoomChannel<Wire | RoomMessage> | null = null;
   let closed = false;
-  let offDice: (() => void) | undefined;
-  let offName: (() => void) | undefined;
   const asm = new ChunkAssembler();
-  const seat = new PlayerSeat(editor, (m) => ch?.send(m), rememberedSeat(code));
   let name = dice?.name ?? '';
-  const hello = () => { ch?.send({ type: 'hello' }); seat.join(name); };
-  void openRoomChannel(code, 'player', seat.id).then((c) => {
+  const receive = (m: RoomMessage) => {
+    if (m?.type === 'chunk') {
+      const json = asm.push(m);
+      if (json) { try { onMap(JSON.parse(json)); } catch { /* mapa inválido: ignora */ } }
+    } else if (m?.type === 'view' && m.rect) onView(m.rect);
+    else if (m?.type === 'roll') dice?.receive(m.roll);
+    else if (m?.type === 'rolls') dice?.receiveHistory(m.list);
+    else seat.receive(m);
+  };
+  const hello = () => { send({ type: 'hello' }); seat.join(name); };
+
+  const roomPub = keyFromBase32(code);
+  const askedKey = `atlas-board:pediu:${code}`;
+  const door = roomPub && new GuestDoor(rememberedKeys(code), roomPub, (m) => ch?.send(m), { enter: hello, message: receive });
+  const offDoor = door?.subscribe(() => {
+    const { status } = door;
+    remember(askedKey, status === 'no' || status === 'out' ? null : '1');
+  });
+  const send = (m: RoomMessage) => { if (door) door.message(m); else ch?.send(m); };
+  const seat = new PlayerSeat(editor, send, door ? door.id : rememberedSeat(code));
+  // Quem já tinha pedido e recarregou a página não precisa pedir de novo.
+  if (door && recall(askedKey) && name) door.knock(name);
+
+  const offDice = dice?.addSender((roll) => send({ type: 'roll', roll }));
+  const offName = dice?.subscribe(() => {
+    if (dice.name === name) return;
+    name = dice.name;
+    seat.join(name);
+  });
+  const again = () => { if (door) door.retry(); else hello(); };
+  void openRoomChannel<Wire | RoomMessage>(roomPub ? topicOf(roomPub) : code, 'player', seat.id).then((c) => {
     if (closed) { c.close(); return; }
     ch = c;
-    c.onMessage((m: RoomMessage) => {
-      if (m?.type === 'chunk') {
-        const json = asm.push(m);
-        if (json) { try { onMap(JSON.parse(json)); } catch { /* mapa inválido: ignora */ } }
-      } else if (m?.type === 'view' && m.rect) onView(m.rect);
-      else if (m?.type === 'roll') dice?.receive(m.roll);
-      else if (m?.type === 'rolls') dice?.receiveHistory(m.list);
-      else seat.receive(m);
-    });
-    offDice = dice?.addSender((roll) => c.send({ type: 'roll', roll }));
-    offName = dice?.subscribe(() => {
-      if (dice.name === name) return;
-      name = dice.name;
-      seat.join(name);
-    });
-    c.onStatus((s) => { onStatus?.(s); if (s === 'online') hello(); });
+    c.onMessage((m) => { if (door) door.receive(m as Wire); else receive(m as RoomMessage); });
+    c.onStatus((s) => { onStatus?.(s); if (s === 'online') again(); });
     // Quando o mestre entra depois do jogador, a presença avisa e pedimos o mapa de novo.
-    c.onPeers(hello);
+    c.onPeers(again);
   }).catch(() => onStatus?.('error'));
-  return { seat, stop: () => { closed = true; offDice?.(); offName?.(); seat.stop(); ch?.close(); } };
+  return { seat, door, stop: () => { closed = true; offDice?.(); offName?.(); offDoor?.(); seat.stop(); ch?.close(); } };
 }

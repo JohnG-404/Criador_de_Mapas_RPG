@@ -7,8 +7,13 @@ import { validRoomCode } from '../online/protocol';
 import { MapView } from '../render/MapView';
 import { DiceTable } from '../table/DiceTable';
 import type { PlayerSeat } from '../online/seats';
+import type { GuestDoor } from '../online/door';
+import { JoinCard } from './table/JoinCard';
 import { currentLayout } from './layout';
 import { DiceFlash, TableDock, type DockTab } from './table/TableDock';
+
+const noSubscribe = () => () => {};
+const zero = () => 0;
 
 /**
  * Janela dos jogadores: mostra o mapa que o mestre está editando, com a névoa
@@ -27,6 +32,15 @@ export function PlayerApp() {
   // Janela no mesmo navegador (TV, 2º monitor): começa fechado e mostra as rolagens do mestre em 3D.
   const [dock, setDock] = useState<DockTab | null>(room !== null ? 'personagem' : null);
   const [seat, setSeat] = useState<PlayerSeat | null>(null);
+  const [door, setDoor] = useState<GuestDoor | null>(null);
+  useSyncExternalStore(door?.subscribe ?? noSubscribe, door?.getVersion ?? zero);
+  const outside = !!door && door.status !== 'in';
+  // Removido pelo mestre: o mapa sai da tela.
+  useEffect(() => {
+    if (!outside) return;
+    setConnected(false);
+    editor.loadDocument(new Editor().doc);
+  }, [outside, editor]);
 
   useEffect(() => {
     document.title = 'Atlas Board · Jogadores';
@@ -53,6 +67,7 @@ export function PlayerApp() {
       stop = joined.stop;
       view.mover = joined.seat;
       setSeat(joined.seat);
+      setDoor(joined.door);
     } else setStatus('error');
     return () => {
       stop();
@@ -64,7 +79,7 @@ export function PlayerApp() {
   return (
     <div className="player-app">
       <main className="stage" ref={hostRef} />
-      {dock ? (
+      {outside ? null : dock ? (
         <TableDock editor={editor} docVersion={state.docVersion} dice={dice} gm={false} tab={dock} onTab={setDock} onClose={() => setDock(null)}
           onFocus={(t) => (dock === 'personagem' ? viewRef.current?.goToToken(t) : viewRef.current?.centerOn(t))} seat={seat}
           // No celular o painel cobre o mapa: sai da frente depois da escolha.
@@ -74,7 +89,8 @@ export function PlayerApp() {
       )}
       <DiceFlash dice={dice} />
       {seat && connected && <SeatNotice seat={seat} />}
-      {!connected && (
+      {outside && <JoinCard door={door} dice={dice} offline={status === 'error'} />}
+      {!connected && !outside && (
         <div className="player-wait" role="status">
           {room === null
             ? 'Aguardando o mapa do mestre. Deixe a janela do editor aberta neste navegador.'

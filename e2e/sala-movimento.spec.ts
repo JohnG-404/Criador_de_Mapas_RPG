@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { liveAction } from './ui';
+import { enterRoom, liveAction } from './ui';
 
 type P = { x: number; y: number };
 type Win = {
@@ -54,7 +54,7 @@ test('sala online: jogador escolhe o personagem e o move; o mestre aprova ou blo
   const player = await context.newPage();
   await player.goto(link.replace(/^https?:\/\/[^/]+/, ''));
   await ready(player);
-  await player.getByLabel('Seu nome').fill('Ana');
+  await enterRoom(gm, player, 'Ana');
   // Só personagens de jogador aparecem na escolha.
   await expect(player.getByTestId('character-panel').getByRole('listitem')).toHaveCount(1);
   await player.getByRole('button', { name: 'Guerreiro' }).click();
@@ -118,6 +118,7 @@ test('sala online no celular: escolhe o personagem e move com o dedo', async ({ 
   const player = await context.newPage();
   await player.goto(link.replace(/^https?:\/\/[^/]+/, ''));
   await ready(player);
+  await enterRoom(gm, player, 'Ana');
   await player.getByRole('button', { name: 'Guerreiro' }).tap();
   // O painel sai da frente do mapa.
   await expect(player.getByTestId('table-dock')).toHaveCount(0);

@@ -1,13 +1,30 @@
 import { useSyncExternalStore } from 'react';
+import type { HostDoor } from '../../online/door';
 import type { SeatTable } from '../../online/seats';
 import type { Editor } from '../../editor/Editor';
+
+/** Quem está pedindo para entrar na sala (no mapa e dentro da janela Sala online). */
+export function DoorRequests({ door }: { door: HostDoor }) {
+  useSyncExternalStore(door.subscribe, door.getVersion);
+  return (
+    <div role="region" aria-label="Pedidos para entrar" aria-live="polite">
+      {door.waiting.map((p) => (
+        <div className="move-request" key={p.id} data-testid="door-request">
+          <span><strong>{p.name}</strong> quer entrar na sala</span>
+          <button type="button" className="primary" onClick={() => door.accept(p.id)} aria-label={`Aceitar ${p.name} na sala`}>Aceitar</button>
+          <button type="button" onClick={() => door.refuse(p.id)} aria-label={`Recusar ${p.name}`}>Recusar</button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** Pedidos de movimento esperando o mestre (modo "Com aprovação"). */
 export function MoveRequests({ seats, editor }: { seats: SeatTable; editor: Editor }) {
   useSyncExternalStore(seats.subscribe, seats.getVersion);
   const doc = editor.playerDoc;
   return (
-    <div className="move-requests" role="region" aria-label="Pedidos de movimento" aria-live="polite">
+    <div role="region" aria-label="Pedidos de movimento" aria-live="polite">
       {seats.requests.map((r) => {
         const t = doc.tokens.get(r.token);
         const who = seats.seats.find((s) => s.id === r.seat)?.name ?? 'Jogador';
