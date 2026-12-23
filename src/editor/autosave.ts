@@ -224,7 +224,8 @@ export function browserAutosave(): Autosave {
 /**
  * Salva pouco depois de cada edição e ao fechar ou esconder a aba, e guarda
  * nas versões a campanha que for trocada por outra. `onSaved` diz se deu certo e
- * se já há mudança nova esperando. Retorna a função que desliga tudo.
+ * se já há mudança nova esperando. `flush` salva já o que estiver pendente e
+ * termina quando estiver gravado; `stop` desliga tudo.
  */
 export function startAutosave(editor: Editor, autosave: Autosave, onSaved?: (ok: boolean, pending: boolean) => void) {
   let timer = 0;
@@ -243,23 +244,27 @@ export function startAutosave(editor: Editor, autosave: Autosave, onSaved?: (ok:
     timer = window.setTimeout(save, Math.max(0, Math.min(AUTOSAVE_DELAY_MS, since + AUTOSAVE_MAX_WAIT_MS - Date.now())));
   };
   const flush = () => {
-    if (!timer) return;
-    clear();
-    report(autosave.saveNow(editor.campaign()));
+    if (timer) {
+      clear();
+      report(autosave.saveNow(editor.campaign()));
+    }
+    return autosave.settled();
   };
+  const onHide = () => { void flush(); };
   // No celular a aba escondida pode ser encerrada sem "pagehide".
-  const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
+  const onVisibility = () => { if (document.visibilityState === 'hidden') void flush(); };
   const offChange = editor.onDocChange(schedule);
   const offReplace = editor.onBeforeReplace((c) => { autosave.archive(c).catch(() => {}); });
-  window.addEventListener('pagehide', flush);
+  window.addEventListener('pagehide', onHide);
   document.addEventListener('visibilitychange', onVisibility);
-  return () => {
+  const stop = () => {
     offChange();
     offReplace();
-    window.removeEventListener('pagehide', flush);
+    window.removeEventListener('pagehide', onHide);
     document.removeEventListener('visibilitychange', onVisibility);
-    flush();
+    void flush();
   };
+  return { flush, stop };
 }
 
 function snapshot(c: Campaign, savedAt: number, session: string): Snapshot {
