@@ -1,10 +1,9 @@
-import type { RoomMessage } from './protocol';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
 
 /** Canal de uma sala: manda e recebe mensagens e conta quem está presente. */
-export interface RoomChannel {
-  send(m: RoomMessage): void;
-  onMessage(fn: (m: RoomMessage) => void): void;
+export interface RoomChannel<M> {
+  send(m: M): void;
+  onMessage(fn: (m: M) => void): void;
   /** Avisado com o número de pessoas na sala (sem contar quem chama) e os ids dos jogadores. */
   onPeers(fn: (n: number, players: string[]) => void): void;
   onStatus(fn: (s: 'connecting' | 'online' | 'error') => void): void;
@@ -17,16 +16,16 @@ type FakeWindow = { __atlasFakeRealtime?: boolean };
  * Abre o canal da sala. Nos testes (window.__atlasFakeRealtime) usa um
  * BroadcastChannel do navegador no lugar do Supabase.
  */
-export async function openRoomChannel(code: string, role: 'gm' | 'player', id = Math.random().toString(36).slice(2, 10)): Promise<RoomChannel> {
+export async function openRoomChannel<M>(code: string, role: 'gm' | 'player', id = Math.random().toString(36).slice(2, 10)): Promise<RoomChannel<M>> {
   if ((window as unknown as FakeWindow).__atlasFakeRealtime) return fakeChannel(code, `${role}-${id}`);
   const { createClient } = await import('@supabase/supabase-js');
   const client = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const me = `${role}-${id}`;
   const ch = client.channel(`atlas-room-${code}`, { config: { broadcast: { self: false, ack: false }, presence: { key: me } } });
-  let onMsg: (m: RoomMessage) => void = () => {};
+  let onMsg: (m: M) => void = () => {};
   let onPeers: (n: number, players: string[]) => void = () => {};
   let onStatus: (s: 'connecting' | 'online' | 'error') => void = () => {};
-  ch.on('broadcast', { event: 'm' }, ({ payload }) => onMsg(payload as RoomMessage));
+  ch.on('broadcast', { event: 'm' }, ({ payload }) => onMsg(payload as M));
   ch.on('presence', { event: 'sync' }, () => {
     const keys = Object.keys(ch.presenceState());
     onPeers(Math.max(0, keys.length - 1), playerIds(keys));
@@ -50,10 +49,10 @@ function playerIds(keys: string[]) {
   return keys.filter((k) => k.startsWith('player-')).map((k) => k.slice('player-'.length));
 }
 
-function fakeChannel(code: string, id: string): RoomChannel {
+function fakeChannel<M>(code: string, id: string): RoomChannel<M> {
   const bc = new BroadcastChannel(`atlas-fake-room-${code}`);
   const peers = new Map<string, number>();
-  let onMsg: (m: RoomMessage) => void = () => {};
+  let onMsg: (m: M) => void = () => {};
   let onPeers: (n: number, players: string[]) => void = () => {};
   const ping = () => bc.postMessage({ kind: 'presence', id });
   bc.onmessage = (e) => {
