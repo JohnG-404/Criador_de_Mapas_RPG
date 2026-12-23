@@ -106,3 +106,47 @@ test('vista 3D abre mesmo se o modelo não baixar', async ({ page }) => {
   await openProps(page);
   await expect(page.locator('canvas[data-testid="map-3d"]')).toHaveAttribute('data-layers', /props/);
 });
+
+/** Mapa com um mago, dois goblins e uma ficha simples, aberto na vista 3D. */
+async function openTokens(page: Page) {
+  await page.goto('/');
+  await ready(page);
+  await page.evaluate(() => {
+    const { doc } = (window as unknown as { atlas: { editor: { doc: { tokens: { put(id: string, o: unknown): void; emit(): void } } } } }).atlas.editor;
+    const put = (id: string, x: number, template?: string) => doc.tokens.put(id, { id, name: id, x, y: 400, size: 1, color: '#2c6fb8', ...(template ? { template } : {}) });
+    put('m', 400, 'mago'); put('g1', 464, 'goblin'); put('g2', 528, 'goblin'); put('s', 592);
+    doc.tokens.emit();
+  });
+  await page.getByRole('button', { name: 'Ver em 3D' }).click();
+  const canvas = page.locator('canvas[data-testid="map-3d"]');
+  await expect(canvas).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  return canvas;
+}
+
+test('miniaturas com corpo baixam uma vez por modelo e o peão fica como opção', async ({ page }) => {
+  test.setTimeout(90_000);
+  const models: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('.glb')) models.push(new URL(r.url()).pathname); });
+  const canvas = await openTokens(page);
+  await expect(canvas).toHaveAttribute('data-bodies', '3');
+  expect(models.sort()).toEqual([expect.stringMatching(/goblin.*\.glb$/), expect.stringMatching(/mago.*\.glb$/)]);
+
+  await page.getByRole('radio', { name: 'Peão' }).click();
+  await expect(canvas).toHaveAttribute('data-bodies', '0', { timeout: 15_000 });
+
+  // A escolha é lembrada: ao abrir de novo, nenhum corpo é baixado.
+  models.length = 0;
+  const again = await openTokens(page);
+  await expect(page.getByRole('radio', { name: 'Peão' })).toHaveAttribute('aria-checked', 'true');
+  await expect(again).toHaveAttribute('data-bodies', '0');
+  expect(models).toEqual([]);
+
+  await page.getByRole('radio', { name: 'Com corpo' }).click();
+  await expect(again).toHaveAttribute('data-bodies', '3', { timeout: 15_000 });
+});
+
+test('miniatura que não baixar vira peão', async ({ page }) => {
+  await page.route('**/goblin*.glb', (r) => r.abort());
+  const canvas = await openTokens(page);
+  await expect(canvas).toHaveAttribute('data-bodies', '1');
+});

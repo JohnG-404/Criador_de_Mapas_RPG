@@ -12,8 +12,9 @@ import { OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures
 import { TOKEN_ART_URLS } from '../render/tokenArt';
 import { SceneLightmap } from './lightmap';
 import { ModelLibrary, type ModelPart } from './models3d';
+import { MINI_URLS, type MiniStyle } from './miniModels';
 import { PropBuilder } from './props3d';
-import { buildSceneData, groundHeights, type Box, type SceneData, type WallHeight } from './sceneData';
+import { buildSceneData, groundHeights, type Box, type Mini, type SceneData, type WallHeight } from './sceneData';
 
 export interface View3DOptions {
   /** Imagem do chão (terreno + grid) do mapa inteiro. */
@@ -21,6 +22,7 @@ export interface View3DOptions {
   /** Mapa de luz do mapa (null = claro). */
   lightmap?: (doc: MapDocument) => HTMLCanvasElement | null;
   wallHeight: WallHeight;
+  minis: MiniStyle;
   onReady?: () => void;
 }
 
@@ -36,6 +38,9 @@ const SKY = { claro: 0xb9cfe0, penumbra: 0x5a6680, escuro: 0x0b0e16 } as const;
 
 /** Maior densidade de pixels usada na vista 3D (telas 4K/retina pesam muito acima disso). */
 const MAX_PIXEL_RATIO = 1.5;
+
+/** Altura da base das miniaturas com corpo. */
+const STAND = 0.06;
 
 /**
  * Vista 3D do mapa (three.js): chão com a textura do 2D e a água afundada,
@@ -60,6 +65,7 @@ export class View3D {
   private layers: Record<Layer, Group> = { ground: new Group(), walls: new Group(), props: new Group(), minis: new Group() };
   private props = new PropBuilder();
   private models = new ModelLibrary();
+  private bodies = new ModelLibrary(MINI_URLS);
   private shared = new SharedMinis();
   private labels = new Map<string, CanvasTexture>();
   private groundTex: CanvasTexture | null = null;
@@ -122,6 +128,13 @@ export class View3D {
     this.schedule(['walls'], 0);
   }
 
+  /** Tokens com corpo ou como peão. */
+  setMinis(style: MiniStyle) {
+    if (style === this.opts.minis) return;
+    this.opts.minis = style;
+    this.schedule(['minis'], 0);
+  }
+
   setDoc(doc: MapDocument) {
     if (doc === this.doc) return;
     this.doc = doc;
@@ -155,6 +168,7 @@ export class View3D {
     for (const k of ALL_LAYERS) this.clearLayer(k);
     this.props.dispose();
     this.models.dispose();
+    this.bodies.dispose();
     this.light.dispose();
     this.shared.dispose();
     this.labels.forEach((t) => t.dispose());
@@ -281,6 +295,8 @@ export class View3D {
     const propTex = new Map<string, Texture>();
     const tokenTex = new Map<string, Texture>();
     const models = new Map<string, ModelPart[]>();
+    const bodies = new Map<string, ModelPart[]>();
+    const withBody = this.opts.minis === 'corpo';
     await Promise.all([
       ...(layers.has('walls') ? [...new Set(s.boxes.map((b) => b.style)), 'madeira'] : []).map(async (k) => {
         const url = WALL_TEXTURE_URLS[k];
@@ -293,7 +309,11 @@ export class View3D {
         const tex = t && await t.catch(() => null);
         if (tex) propTex.set(k, tex);
       }),
-      ...(layers.has('minis') ? [...new Set(s.minis.map((m) => m.art).filter((k): k is string => !!k))] : []).map(async (k) => {
+      // O retrato só é preciso para quem não tem corpo (ou quando o corpo não baixou).
+      ...(layers.has('minis') ? [...new Map(s.minis.map((t) => [`${t.body}|${t.art}`, t])).values()] : []).map(async ({ body, art: k }) => {
+        const model = withBody && body ? await this.bodies.load(body) : null;
+        if (model) { bodies.set(body!, model); return; }
+        if (!k) return;
         const t = TOKEN_ART_URLS[k] ? this.texture(`token:${k}`, TOKEN_ART_URLS[k]) : this.propTexture(k);
         const tex = t && await t.catch(() => null);
         if (tex) tokenTex.set(k, tex);
@@ -312,7 +332,7 @@ export class View3D {
     }
     if (layers.has('walls')) { this.clearLayer('walls'); this.addWalls(s.boxes, wallTex); }
     if (layers.has('props')) { this.clearLayer('props'); this.add('props', this.props.build(s.props, propTex, models)); }
-    if (layers.has('minis')) { this.clearLayer('minis'); this.addMinis(s, tokenTex); }
+    if (layers.has('minis')) { this.clearLayer('minis'); this.addMinis(s, tokenTex, bodies); }
     this.frame(s);
     this.applyLight(s);
     this.renderer.shadowMap.needsUpdate = true;
@@ -453,14 +473,18 @@ export class View3D {
   }
 
   /**
-   * Miniaturas, instanciadas: as fichas sem retrato (base + corpo) e as com
-   * retrato (disco na cor do token + a arte deitada no topo, um grupo por
-   * modelo). A cor de cada token vai por instância. Os nomes são sprites.
+   * Miniaturas, instanciadas: as com corpo (personagem em pé numa base na cor
+   * do token, um grupo por modelo), as fichas sem retrato (base + pino) e as
+   * com retrato (disco na cor do token + a arte deitada no topo). A cor de
+   * cada token vai por instância. Os nomes são sprites.
    */
-  private addMinis(s: SceneData, art: Map<string, Texture>) {
+  private addMinis(s: SceneData, art: Map<string, Texture>, bodies: Map<string, ModelPart[]>) {
+    this.renderer.domElement.dataset.bodies = String(s.minis.filter((t) => t.body && bodies.has(t.body)).length);
     if (!s.minis.length) return;
-    const plain = s.minis.filter((t) => !(t.art && art.get(t.art)));
-    const portrait = s.minis.filter((t) => t.art && art.get(t.art));
+    const kind = (t: Mini) => (t.body && bodies.has(t.body) ? 'body' : t.art && art.has(t.art) ? 'portrait' : 'plain');
+    const figures = s.minis.filter((t) => kind(t) === 'body');
+    const plain = s.minis.filter((t) => kind(t) === 'plain');
+    const portrait = s.minis.filter((t) => kind(t) === 'portrait');
     const m = new Matrix4(), q = new Quaternion(), pos = new Vector3(), sc = new Vector3(), color = new Color();
     const finish = (im: InstancedMesh, shadows: boolean) => {
       im.instanceMatrix.needsUpdate = true;
@@ -469,6 +493,23 @@ export class View3D {
       im.castShadow = im.receiveShadow = shadows;
       this.layers.minis.add(im);
     };
+    if (figures.length) {
+      const stand = new InstancedMesh(this.shared.discGeo, this.shared.discMat, figures.length);
+      figures.forEach((t, i) => {
+        stand.setMatrixAt(i, m.compose(pos.set(t.x, t.ground, t.z), q, sc.set(t.size, STAND / 0.12, t.size)));
+        stand.setColorAt(i, color.set(t.color));
+      });
+      finish(stand, true);
+      for (const [key, parts] of bodies) {
+        const list = figures.filter((t) => t.body === key);
+        for (const p of parts) {
+          const im = new InstancedMesh(p.geometry, p.material, list.length);
+          list.forEach((t, i) => im.setMatrixAt(i, m.compose(pos.set(t.x, t.ground + STAND, t.z), q, sc.setScalar(t.size)).multiply(p.matrix)));
+          // Espectro e sombra são translúcidos: não escurecem o chão.
+          finish(im, !p.material.transparent);
+        }
+      }
+    }
     if (plain.length) {
       const base = new InstancedMesh(this.shared.baseGeo, this.shared.baseMat, plain.length);
       const body = new InstancedMesh(this.shared.bodyGeo, this.shared.bodyMat, plain.length);
@@ -499,9 +540,9 @@ export class View3D {
     const used = new Set<string>();
     for (const t of s.minis) {
       if (!t.name) continue;
-      const withArt = !!(t.art && art.get(t.art));
-      // Topo da ficha: disco de 0,12; ou base de 0,08 + cápsula (0,42 + 2 × 0,192 do tamanho).
-      const top = t.ground + (withArt ? 0.12 + 0.1 : 0.08 + t.size * (0.42 + 0.384));
+      const k = kind(t);
+      // Topo da ficha: base + altura do corpo; disco de 0,12; ou base de 0,08 + cápsula (0,42 + 2 × 0,192 do tamanho).
+      const top = t.ground + (k === 'body' ? STAND + t.size * heightOf(bodies.get(t.body!)!) - 0.1 : k === 'portrait' ? 0.12 + 0.1 : 0.08 + t.size * (0.42 + 0.384));
       const label = this.label(t.name);
       label.position.set(t.x, top + 0.35, t.z);
       this.layers.minis.add(label);
@@ -570,6 +611,14 @@ function scaleBoxUv(g: BoxGeometry, len: number, height: number, thick: number) 
       uv.setXY(i, (uv.getX(i) * u) / 2, (uv.getY(i) * v) / 2);
     }
   }
+}
+
+/** Altura do modelo (os pés ficam em y = 0). */
+function heightOf(parts: ModelPart[]): number {
+  return Math.max(0, ...parts.map((p) => {
+    if (!p.geometry.boundingBox) p.geometry.computeBoundingBox();
+    return p.geometry.boundingBox!.clone().applyMatrix4(p.matrix).max.y;
+  }));
 }
 
 function makeLabelTexture(text: string): CanvasTexture {

@@ -109,12 +109,13 @@ npm run desktop:build   # gera os instaladores em src-tauri/target/release/bundl
 
 ## Créditos
 
-A arte vem do SpriteCook e do [Poly Haven](https://polyhaven.com) (CC0). A origem de cada arquivo está em:
+A arte vem do SpriteCook, do [Poly Haven](https://polyhaven.com) e do [OpenGameArt](https://opengameart.org) (CC0). A origem de cada arquivo está em:
 
 - [Terrenos](assets/terreno/realista/CREDITOS.md)
 - [Paredes](assets/paredes/realista/CREDITOS.md)
 - [Objetos](assets/objetos/realista/CREDITOS.md)
 - [Modelos 3D](assets/modelos/CREDITOS.md)
+- [Miniaturas 3D](assets/miniaturas/CREDITOS.md)
 - [Tokens e fichas](assets/tokens/CREDITOS.md), com valores do SRD 5.1 (CC BY 4.0)
 - [Arte original do SpriteCook](assets/spritecook/CREDITOS.md)
 

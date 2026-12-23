@@ -20,16 +20,19 @@ export interface ModelPart {
 
 export const hasModel = (asset: string) => Object.hasOwn(MODEL_URLS, asset);
 
+/** Baixa e guarda modelos GLB; por padrão os dos objetos, ou os do catálogo dado (chave → endereço). */
 export class ModelLibrary {
   private loader = new GLTFLoader();
   private models = new Map<string, Promise<ModelPart[] | null>>();
 
-  /** O modelo do objeto, ou null se não existe ou não deu para baixar (aí o objeto usa as fatias). */
+  constructor(private urls: Record<string, string> = MODEL_URLS) {}
+
+  /** O modelo, ou null se não existe ou não deu para baixar (aí o objeto usa as fatias e o token, o peão). */
   load(asset: string): Promise<ModelPart[] | null> {
-    if (!hasModel(asset)) return Promise.resolve(null);
+    if (!Object.hasOwn(this.urls, asset)) return Promise.resolve(null);
     let p = this.models.get(asset);
     if (!p) {
-      p = this.loader.loadAsync(MODEL_URLS[asset]).then(({ scene }) => {
+      p = this.loader.loadAsync(this.urls[asset]).then(({ scene }) => {
         scene.updateMatrixWorld(true);
         const parts: ModelPart[] = [];
         scene.traverse((o) => {
