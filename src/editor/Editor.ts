@@ -2,7 +2,7 @@ import { ItemsCommand, newId } from '../core/doc/ItemLayer';
 import { FOG_CLEAR, FOG_HIDDEN, MapDocument, type NewMapOptions } from '../core/doc/MapDocument';
 import { CUSTOM_ASSET_PREFIX, DEFAULT_VISION, hitLink, hitNote, hitObject, hitToken, OBJECT_ASSETS, TOKEN_COLORS, type MapLink, type MapObject, type Note, type Token } from '../core/doc/objects';
 import { parseMap, serializeDoc, type Campaign } from '../core/doc/serialize';
-import { visibleCells } from '../core/doc/vision';
+import { AmbientCommand, cellsSeenByPlayers, clampRadius, objectLight, TORCH_LIGHT, type Ambient, type LightSpec } from '../core/doc/lighting';
 import type { ItemLayer } from '../core/doc/ItemLayer';
 import { EMPTY, TERRAINS } from '../core/doc/terrain';
 import {
@@ -22,8 +22,8 @@ import { initiativeExpr, initiativeTiebreak } from '../core/sheets/systems';
 import type { TerrainLayer } from '../core/doc/TerrainLayer';
 import { brushAmount, clampLevel, distanceToStroke, ELEV_ZERO, smoothedLevel, type ElevMode } from '../core/doc/elevation';
 
-export type ToolId = 'pan' | 'select' | 'brush' | 'eraser' | 'bucket' | 'elevation' | 'wall' | 'door' | 'object' | 'token' | 'fog' | 'ruler' | 'note' | 'link';
-export type LayerId = 'terrain' | 'elevation' | 'walls' | 'objects' | 'tokens' | 'fog' | 'notes' | 'links';
+export type ToolId = 'pan' | 'select' | 'brush' | 'eraser' | 'bucket' | 'elevation' | 'wall' | 'door' | 'object' | 'token' | 'fog' | 'ruler' | 'note' | 'link' | 'light';
+export type LayerId = 'terrain' | 'elevation' | 'walls' | 'objects' | 'tokens' | 'fog' | 'light' | 'notes' | 'links';
 export type FogMode = 'reveal' | 'hide';
 
 export const TOOLS: { id: ToolId; name: string; key: string; layer: LayerId | null }[] = [
@@ -38,6 +38,7 @@ export const TOOLS: { id: ToolId; name: string; key: string; layer: LayerId | nu
   { id: 'object', name: 'Objeto', key: 'o', layer: 'objects' },
   { id: 'token', name: 'Token', key: 't', layer: 'tokens' },
   { id: 'fog', name: 'Névoa', key: 'n', layer: 'fog' },
+  { id: 'light', name: 'Luz', key: 'i', layer: 'light' },
   { id: 'ruler', name: 'Régua', key: 'm', layer: null },
   { id: 'note', name: 'Nota', key: 'a', layer: 'notes' },
   { id: 'link', name: 'Passagem', key: 'p', layer: 'links' },
@@ -47,6 +48,7 @@ export const LAYERS: { id: LayerId; name: string }[] = [
   { id: 'notes', name: 'Notas do mestre' },
   { id: 'links', name: 'Passagens' },
   { id: 'fog', name: 'Névoa de guerra' },
+  { id: 'light', name: 'Luz e escuridão' },
   { id: 'tokens', name: 'Tokens' },
   { id: 'objects', name: 'Objetos' },
   { id: 'walls', name: 'Paredes e portas' },
@@ -204,6 +206,7 @@ export class Editor {
         objects: { visible: true, locked: false },
         tokens: { visible: true, locked: false },
         fog: { visible: true, locked: false },
+        light: { visible: true, locked: false },
         notes: { visible: true, locked: false },
         links: { visible: true, locked: false },
       },
@@ -309,13 +312,8 @@ export class Editor {
   /** Comando que revela a névoa nas células vistas pelos personagens de jogador (null se nada muda). */
   private visionFogCommand(): PaintCommand | null {
     const { doc } = this;
-    const pcs = doc.tokens.all().filter((t) => t.pc);
-    if (!pcs.length) return null;
-    const walls = doc.walls.all();
     const cmd = new PaintCommand(doc.fog, 'Visão');
-    for (const t of pcs) {
-      for (const c of visibleCells(doc.grid, t, t.vision ?? DEFAULT_VISION, walls)) cmd.paint(c.col, c.row, FOG_CLEAR);
-    }
+    for (const i of cellsSeenByPlayers(doc)) cmd.paint(i % doc.grid.cols, Math.floor(i / doc.grid.cols), FOG_CLEAR);
     if (cmd.isEmpty()) return null;
     doc.fog.flush();
     return cmd;
@@ -664,6 +662,7 @@ export class Editor {
     }
     if (tool === 'object') return this.placeObject(p, !!mods.shift);
     if (tool === 'token') return this.placeToken(p);
+    if (tool === 'light') return this.lightAt(p);
     if (tool === 'bucket') {
       const start = grid.worldToCell(p);
       if (!start) return;
@@ -916,7 +915,7 @@ export class Editor {
     if (!t || !!t.pc === pc) return;
     const next: Token = { ...t, pc };
     if (pc) next.vision = t.vision ?? DEFAULT_VISION;
-    else delete next.vision;
+    else { delete next.vision; delete next.darkvision; }
     this.commit(this.doc.tokens, pc ? 'Personagem de jogador' : 'Token comum', [[t.id, next]]);
   }
 
@@ -946,6 +945,68 @@ export class Editor {
     const t = this.selectedToken();
     const vision = Math.min(60, Math.max(1, Math.round(cells)));
     if (t?.pc && t.vision !== vision) this.commit(this.doc.tokens, 'Alcance da visão', [[t.id, { ...t, vision }]]);
+  }
+
+  /** Visão no escuro do personagem selecionado, em células (0 = nenhuma). */
+  setTokenDarkvision(cells: number) {
+    const t = this.selectedToken();
+    const n = Math.min(60, Math.max(0, Math.round(cells)));
+    if (!t?.pc || (t.darkvision ?? 0) === n) return;
+    const next: Token = { ...t, darkvision: n };
+    if (!n) delete next.darkvision;
+    this.commit(this.doc.tokens, 'Visão no escuro', [[t.id, next]]);
+  }
+
+  // ---- luz e escuridão
+  /** Muda a luz ambiente do mapa aberto; clarear pode revelar mais da névoa. */
+  setAmbient(ambient: Ambient) {
+    const { doc } = this;
+    const cmd = new AmbientCommand(doc.ambient, doc.ambient.get(), ambient);
+    if (cmd.isEmpty()) return;
+    cmd.apply();
+    const fog = this.state.autoReveal ? this.visionFogCommand() : null;
+    this.history.push(fog ? new CompositeCommand(cmd.label, [cmd, fog]) : cmd);
+  }
+
+  /** Luz do objeto ou token selecionado (undefined = não ilumina). */
+  selectedLight(): LightSpec | undefined {
+    const o = this.selectedObject();
+    return o ? objectLight(o) : this.selectedToken()?.light;
+  }
+
+  /** Acende, apaga ou ajusta a luz do objeto ou token selecionado. */
+  updateLight(patch: { on?: boolean; radius?: number; color?: string }) {
+    const item = this.selectedObject() ?? this.selectedToken();
+    if (!item) return;
+    const cur = this.selectedLight();
+    const on = patch.on ?? !!(cur && !cur.off);
+    const light: LightSpec = {
+      radius: clampRadius(patch.radius ?? cur?.radius ?? TORCH_LIGHT.radius),
+      color: patch.color ?? cur?.color ?? TORCH_LIGHT.color,
+      ...(on ? {} : { off: true }),
+    };
+    const label = patch.on === undefined ? 'Ajustar luz' : on ? 'Acender luz' : 'Apagar luz';
+    if ('asset' in item) this.commit(this.doc.objects, label, [[item.id, { ...item, light }]]);
+    else this.commit(this.doc.tokens, label, [[item.id, { ...item, light }]]);
+  }
+
+  /** Ferramenta Luz: acende ou apaga o que está sob o clique; no vazio, põe uma tocha. */
+  private lightAt(p: Point) {
+    const cell = this.doc.grid.cellSize;
+    const t = this.layerUsable('tokens') ? this.doc.tokens.all().reverse().find((t) => hitToken(t, cell, p)) : undefined;
+    // Quem já é fonte de luz vale mais que o móvel em volta (tocha em cima da mesa).
+    const objects = this.layerUsable('objects') && !t ? this.doc.objects.all().reverse().filter((o) => hitObject(o, cell, p)) : [];
+    const o = objects.find((o) => objectLight(o));
+    if (t || o) {
+      this.set({ selection: t ? { layer: 'tokens', id: t.id } : { layer: 'objects', id: o!.id } });
+      const cur = this.selectedLight();
+      this.updateLight({ on: !cur || !!cur.off });
+      return;
+    }
+    if (!this.layerUsable('objects') || !this.doc.grid.worldToCell(p)) return;
+    const id = newId('o');
+    this.commit(this.doc.objects, 'Tocha', [[id, { id, asset: 'tocha', ...this.snapCellCenter(p), rot: 0, scale: 1 }]]);
+    this.set({ selection: { layer: 'objects', id } });
   }
 
   selectedToken() {
@@ -1324,6 +1385,7 @@ export class Editor {
   private commitGroup(label: string, groups: { layer: ItemLayer<MapObject | Token | Note | MapLink>; changes: [string, MapObject | Token | Note | MapLink | null][] }[], extra: Command[] = [], walls: [string, WallSegment | null][] = []) {
     const parts: Command[] = [...extra];
     let tokens = false;
+    let lights = false;
     if (walls.length) {
       const cmd = new ItemsCommand(this.doc.walls, label);
       for (const [id, w] of walls) cmd.set(id, w);
@@ -1337,9 +1399,10 @@ export class Editor {
       g.layer.emit();
       parts.push(cmd);
       if ((g.layer as unknown) === this.doc.tokens) tokens = true;
+      if ((g.layer as unknown) === this.doc.objects) lights = true;
     }
-    // Tokens e paredes que saem do lugar podem revelar mais da névoa.
-    if (tokens || walls.length) {
+    // Tokens, paredes e (no escuro) luzes que saem do lugar podem revelar mais da névoa.
+    if (tokens || walls.length || (lights && this.doc.ambient.get() === 'escuro')) {
       const fog = this.state.autoReveal ? this.visionFogCommand() : null;
       if (fog) parts.push(fog);
       const ini = this.doc.initiative.get();
@@ -1458,8 +1521,9 @@ export class Editor {
     const cmd = new ItemsCommand(layer, label);
     for (const [id, item] of changes) cmd.set(id, item);
     layer.emit();
-    // Mexer em tokens ou paredes (ex.: abrir uma porta) pode revelar mais da névoa.
-    const affectsSight = (layer as unknown) === this.doc.tokens || (layer as unknown) === this.doc.walls;
+    // Mexer em tokens ou paredes (ex.: abrir uma porta) pode revelar mais da névoa; no escuro, acender uma tocha também.
+    const affectsSight = (layer as unknown) === this.doc.tokens || (layer as unknown) === this.doc.walls
+      || ((layer as unknown) === this.doc.objects && this.doc.ambient.get() === 'escuro');
     const fog = affectsSight && this.state.autoReveal && !cmd.isEmpty() ? this.visionFogCommand() : null;
     // Token apagado sai da iniciativa no mesmo passo do histórico.
     const ini = this.doc.initiative.get();

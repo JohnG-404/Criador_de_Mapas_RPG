@@ -22,6 +22,7 @@ const CELL_SIZES = [
 export function ExportDialog({ view, doc, showGrid, onDone, onCancel }: Props) {
   const [kind, setKind] = useState<Kind>('png');
   const [grid, setGrid] = useState(showGrid);
+  const [light, setLight] = useState(false);
   const [cellMm, setCellMm] = useState(25.4);
   const [busy, setBusy] = useState<string | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
@@ -39,9 +40,9 @@ export function ExportDialog({ view, doc, showGrid, onDone, onCancel }: Props) {
     setBusy('Gerando…');
     try {
       let ok = false;
-      if (kind === 'png') ok = await exportPngFile(view, doc, grid);
+      if (kind === 'png') ok = await exportPngFile(view, doc, grid, light);
       else if (kind === 'uvtt') ok = await exportUvttFile(view, doc);
-      else ok = await exportPdfFile(view, doc, { grid, cellMm, onProgress: (d, t) => setBusy(`Gerando folha ${d} de ${t}…`) });
+      else ok = await exportPdfFile(view, doc, { grid, light, cellMm, onProgress: (d, t) => setBusy(`Gerando folha ${d} de ${t}…`) });
       if (ok) onDone(kind === 'png' ? 'Imagem exportada' : kind === 'uvtt' ? 'Arquivo para mesa virtual exportado' : 'PDF para impressão exportado');
       else onCancel();
     } catch {
@@ -77,6 +78,11 @@ export function ExportDialog({ view, doc, showGrid, onDone, onCancel }: Props) {
         {kind !== 'uvtt' && (
           <label className="radio">
             <input type="checkbox" checked={grid} onChange={(e) => setGrid(e.target.checked)} /> Incluir o grid
+          </label>
+        )}
+        {kind !== 'uvtt' && doc.ambient.get() !== 'claro' && (
+          <label className="radio">
+            <input type="checkbox" checked={light} onChange={(e) => setLight(e.target.checked)} /> Incluir luz e escuridão
           </label>
         )}
         {kind === 'pdf' && (

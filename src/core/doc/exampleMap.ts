@@ -1,5 +1,6 @@
 import { ELEV_ZERO } from './elevation';
 import { FOG_CLEAR, FOG_HIDDEN, MapDocument } from './MapDocument';
+import { TORCH_LIGHT, type LightSpec } from './lighting';
 import type { Campaign } from './serialize';
 import { tokenTemplate } from './tokenTemplates';
 import { visibleCells } from './vision';
@@ -36,12 +37,13 @@ function builder(doc: MapDocument) {
       const o = id('o');
       doc.objects.put(o, { id: o, asset, ...at(col, row), rot, scale });
     },
-    token(template: string, name: string, col: number, row: number) {
+    token(template: string, name: string, col: number, row: number, light?: LightSpec) {
       const tpl = tokenTemplate(template)!;
       const t = id('t');
       doc.tokens.put(t, {
         id: t, name, ...mid(col, row), size: tpl.size, color: tpl.color, template: tpl.key, sheet: structuredClone(tpl.sheet),
         ...(tpl.kind === 'pc' ? { pc: true, vision: VISION } : {}),
+        ...(light ? { light } : {}),
       });
       return t;
     },
@@ -141,7 +143,7 @@ function buildInn(inn: MapDocument, cellar: MapDocument) {
   }
 
   const party = [
-    { id: b.token('guerreiro', 'Guerreiro', 13, 15), value: 14 },
+    { id: b.token('guerreiro', 'Guerreiro', 13, 15, TORCH_LIGHT), value: 14 },
     { id: b.token('mago', 'Mago', 14, 16), value: 17 },
     { id: b.token('ladino', 'Ladino', 12, 17), value: 21 },
     { id: b.token('clerigo', 'Clérigo', 15, 17), value: 8 },
@@ -154,7 +156,7 @@ function buildInn(inn: MapDocument, cellar: MapDocument) {
   inn.initiative.set({ entries: [...party, ...foes].sort((x, y) => y.value - x.value), turn: 0, round: 1 });
 
   b.link(22, 11, cellar);
-  b.note(16, 12, 'Só o mestre vê esta nota. O alçapão no quarto leva à adega: selecione a passagem e use Atravessar.');
+  b.note(16, 12, 'Só o mestre vê esta nota. O alçapão no quarto leva à adega, que é escura (o Guerreiro leva uma tocha): selecione a passagem e use Atravessar.');
   b.fogFromPlayers();
 }
 
@@ -195,6 +197,7 @@ function buildCellar(cellar: MapDocument, inn: MapDocument) {
   b.object('rochas', 17.4, 4.4, 40, 0.8);
   b.object('rochas-quebradas', 18, 11.4, 10, 0.8);
   b.object('bau-ferro', 22.6, 5.4);
+  cellar.ambient.set('escuro');
   b.token('esqueleto', 'Esqueleto 1', 17, 7);
   b.token('esqueleto', 'Esqueleto 2', 18, 9);
   b.token('aranha-gigante', 'Aranha gigante', 21, 6);

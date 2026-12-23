@@ -1,6 +1,7 @@
 import { Assets, Container, FillPattern, Graphics, Matrix, Sprite, Text, Texture } from 'pixi.js';
 import type { MapDocument } from '../core/doc/MapDocument';
 import { objectAsset, type MapObject, type Token } from '../core/doc/objects';
+import { darknessHides } from '../core/doc/lighting';
 import { wallStyleOf, type WallSegment } from '../core/doc/walls';
 import { FLAT_OBJECTS, OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from './objectTextures';
 import { TOKEN_ART_URLS, tokenArtKey } from './tokenArt';
@@ -343,7 +344,10 @@ export class ContentRenderer {
   // ---- tokens
   private syncTokens() {
     const seen = new Set<string>();
+    // Os jogadores não veem quem está no escuro (a janela deles recebe o mapa de novo a cada edição).
+    const hidden = this.playerView ? darknessHides(this.doc) : () => false;
     for (const t of this.doc.tokens.all()) {
+      if (hidden(t)) continue;
       seen.add(t.id);
       const key = JSON.stringify(t);
       const existing = this.tokenViews.get(t.id);

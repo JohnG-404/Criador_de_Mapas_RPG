@@ -12,6 +12,7 @@ export const TOOL_ICONS: Record<ToolId, string> = {
   door: 'M5 21V4h10v17M15 4l4 2v15M3 21h18M12 12.5v.5',
   object: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
   fog: 'M4 10h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M6 18h5',
+  light: 'M12 3v2M4.6 6.6l1.4 1.4M19.4 6.6 18 8M2.5 13h2M19.5 13h2M9.5 18h5M10.5 21h3M12 8a4.5 4.5 0 0 0-2.5 8.2V18h5v-1.8A4.5 4.5 0 0 0 12 8z',
   ruler: 'M3 17 17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2',
   note: 'M5 3h10l4 4v14H5zM15 3v4h4M8 11h8M8 15h6',
   link: 'M3 20h5v-5h5v-5h5V5h3M14 4l4 1-1 4',

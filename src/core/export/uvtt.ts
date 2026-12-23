@@ -1,4 +1,5 @@
 import type { MapDocument } from '../doc/MapDocument';
+import { objectLight, type Ambient } from '../doc/lighting';
 
 /**
  * Formato "Universal VTT" (.dd2vtt / .uvtt): imagem do mapa + paredes, portas
@@ -19,11 +20,8 @@ export interface UvttFile {
 
 interface XY { x: number; y: number }
 
-/** Objetos que viram fontes de luz na mesa virtual (alcance em células). */
-const LIGHT_SOURCES: Record<string, { range: number; color: string }> = {
-  tocha: { range: 6, color: 'ffffb46b' },
-  fogueira: { range: 8, color: 'ffff9a4d' },
-};
+/** Cor da luz ambiente no formato aarrggbb. */
+const AMBIENT_COLOR: Record<Ambient, string> = { claro: 'ffffffff', penumbra: 'ff8085a0', escuro: 'ff10121c' };
 
 export function buildUvtt(doc: MapDocument, imageBase64: string, pixelsPerGrid: number): UvttFile {
   const s = doc.grid.cellSize;
@@ -42,10 +40,10 @@ export function buildUvtt(doc: MapDocument, imageBase64: string, pixelsPerGrid: 
       closed: !d.open,
       freestanding: false,
     })),
-    environment: { baked_lighting: false, ambient_light: 'ffffffff' },
+    environment: { baked_lighting: false, ambient_light: AMBIENT_COLOR[doc.ambient.get()] },
     lights: doc.objects.all().flatMap((o) => {
-      const l = LIGHT_SOURCES[o.asset];
-      return l ? [{ position: g(o), range: l.range, intensity: 1, color: l.color, shadows: true }] : [];
+      const l = objectLight(o);
+      return l && !l.off ? [{ position: g(o), range: l.radius, intensity: 1, color: `ff${l.color.slice(1)}`, shadows: true }] : [];
     }),
     image: imageBase64,
   };

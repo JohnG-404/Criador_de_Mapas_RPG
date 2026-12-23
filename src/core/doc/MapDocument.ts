@@ -7,6 +7,7 @@ import { TerrainLayer } from './TerrainLayer';
 import { ELEV_ZERO } from './elevation';
 import type { WallSegment } from './walls';
 import { InitiativeStore } from './initiative';
+import { AmbientStore } from './lighting';
 
 export interface NewMapOptions {
   name: string;
@@ -43,6 +44,8 @@ export class MapDocument {
   readonly elevation: TerrainLayer;
   /** Ordem de iniciativa do combate (ver initiative.ts). */
   readonly initiative = new InitiativeStore();
+  /** Luz ambiente (ver lighting.ts). Começa clara. */
+  readonly ambient = new AmbientStore();
 
   constructor(readonly options: NewMapOptions) {
     const { gridKind, cols, rows } = options;

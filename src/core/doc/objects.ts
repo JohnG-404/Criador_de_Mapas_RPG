@@ -1,6 +1,7 @@
 import type { Item } from './ItemLayer';
 import type { Point } from '../grid/GridSystem';
 import type { TokenSheet } from './tokenTemplates';
+import type { LightSpec } from './lighting';
 
 /** Objeto colocado no mapa (árvore, mesa, baú...). Posição = centro, em pixels do mundo. */
 export interface MapObject extends Item {
@@ -10,6 +11,8 @@ export interface MapObject extends Item {
   /** Graus, sentido horário. */
   rot: number;
   scale: number;
+  /** Luz própria. Ausente = a padrão do catálogo (só tocha e fogueira têm), ver lighting.ts. */
+  light?: LightSpec;
 }
 
 /** Ficha de personagem ou criatura. */
@@ -24,6 +27,10 @@ export interface Token extends Item {
   pc?: boolean;
   /** Alcance da visão em células (só para personagens de jogador). */
   vision?: number;
+  /** Visão no escuro em células (só personagens de jogador; ausente = nenhuma). */
+  darkvision?: number;
+  /** Luz que o token carrega (tocha, lampião, magia). */
+  light?: LightSpec;
   /** Modelo de origem (arte e sistema), ver tokenTemplates.ts. */
   template?: string;
   /** Imagem própria do token: id de uma imagem em doc.assets (vale mais que a arte do modelo). */

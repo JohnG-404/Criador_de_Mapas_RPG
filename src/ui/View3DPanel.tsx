@@ -29,6 +29,7 @@ export function View3DPanel({ editor, view, showGrid, docVersion, onClose }: {
         try {
           v3d.current = new View3D(host.current, editor.doc, {
             ground: () => view.renderGround(grid.current),
+            lightmap: (doc) => view.renderLightmap(doc),
             wallHeight,
             onReady: () => setStatus('ready'),
           });
