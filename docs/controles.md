@@ -31,7 +31,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Zoom | Roda do mouse, pinça no trackpad, `+` e `-`; `0` enquadra o mapa |
 | Régua | Régua (M): arraste de uma célula a outra; Esc apaga |
 | Camadas | Aba Camadas: olho oculta, cadeado trava |
-| Ver em 3D | Botão **3D**: paredes com altura (baixa, média ou alta), portas, móveis, pedras e outros objetos com modelos 3D, água afundada e tokens como miniaturas. Arraste para girar, botão direito move, roda aproxima. `Esc` ou **Voltar ao 2D** fecha |
+| Ver em 3D | Botão **3D**: paredes com altura (baixa, média ou alta), portas, árvores, móveis, pedras e outros objetos com modelos 3D, água afundada e tokens como miniaturas. Arraste para girar, botão direito move, roda aproxima. `Esc` ou **Voltar ao 2D** fecha |
 
 ## Personagens, névoa, luz e notas
 
