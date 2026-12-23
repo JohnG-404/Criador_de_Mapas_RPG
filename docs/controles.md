@@ -25,6 +25,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Ação | Como |
 |---|---|
 | Selecionar | Selecionar (V): clique e arraste para mover; R gira (Shift+R ao contrário), `[` `]` mudam o tamanho, Delete apaga, Esc solta |
+| Selecionar uma área | Selecionar (V): arraste a partir de um espaço vazio. O painel mostra o que entrou, com filtro por tipo. Arraste dentro da caixa para mover tudo junto; Shift + arrastar soma outra área; Ctrl+A pega o mapa todo; Delete apaga; Esc limpa |
 | Abrir e fechar portas | Selecionar (V): clique na porta |
 | Mover o mapa | Botão direito ou do meio, Espaço + arrastar, ferramenta Mover (H) ou setas |
 | Zoom | Roda do mouse, pinça no trackpad, `+` e `-`; `0` enquadra o mapa |
