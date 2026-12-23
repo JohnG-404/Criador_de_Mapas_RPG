@@ -22,9 +22,8 @@ test('nuvem: salva o mapa, abre pelo link em outra aba e atualiza', async ({ con
   expect(link).toMatch(/\?mapa=[0-9a-f-]{36}#[0-9a-f]{48}$/);
   await page.getByRole('button', { name: 'Fechar' }).click();
 
-  // Outra aba, mapa novo vazio, abre pelo link.
+  // Outra aba abre pelo link.
   const other = await context.newPage();
-  await other.addInitScript(() => localStorage.removeItem('atlas-board:autosave'));
   await other.goto(link.replace(/^https?:\/\/[^/]+/, ''));
   await expect(other.locator('canvas[data-testid="map-canvas"]')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
   await expect(other.getByText(/Aberto da nuvem/)).toBeVisible();

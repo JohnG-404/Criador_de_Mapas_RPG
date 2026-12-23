@@ -5,7 +5,8 @@ import { ELEV_ZERO } from '../core/doc/elevation';
 import type { Cell } from '../core/grid/GridSystem';
 import { initialDesktopMap, isDesktop, openDesktopPlayerWindow } from '../desktop';
 import { Editor } from '../editor/Editor';
-import { loadAutosave, readMapFile, saveMapFile, startAutosave } from '../editor/persistence';
+import { startAutosave, type Autosave, type LoadedAutosave } from '../editor/autosave';
+import { readMapFile, saveMapFile } from '../editor/persistence';
 import { PLAYER_QUERY, startPlayerBroadcast } from '../editor/playerSync';
 import { MapView } from '../render/MapView';
 import type { GeneratorKind } from '../core/procgen';
@@ -20,6 +21,7 @@ import type { HostedRoom } from '../online/room';
 import { GenerateDialog } from './GenerateDialog';
 import { NewMapDialog } from './NewMapDialog';
 import { ExampleMapDialog } from './ExampleMapDialog';
+import { VersionsDialog } from './VersionsDialog';
 import { ToolOptions } from './ToolOptions';
 import { useShortcuts } from './useShortcuts';
 import { AccessibilityDialog } from './a11y/AccessibilityDialog';
@@ -40,13 +42,12 @@ import { SheetDialog } from './SheetDialog';
 
 const View3DPanel = lazy(() => import('./View3DPanel').then((m) => ({ default: m.View3DPanel })));
 
-export function App() {
+export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAutosave }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<MapView | null>(null);
   const [editor] = useState(() => {
     const ed = new Editor();
-    const saved = loadAutosave();
-    if (saved) ed.loadCampaign(saved);
+    if (saved.campaign) ed.loadCampaign(saved.campaign);
     return ed;
   });
   const state = useSyncExternalStore(editor.subscribe, editor.getState);
@@ -88,6 +89,10 @@ export function App() {
   const [newMapOpen, setNewMapOpen] = useState(false);
   const [exampleOpen, setExampleOpen] = useState(false);
   const closeExample = useCallback(() => setExampleOpen(false), []);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const closeVersions = useCallback(() => setVersionsOpen(false), []);
+  /** Aviso de falha ao salvar fechado pela pessoa (volta se falhar de novo depois de dar certo). */
+  const [failHidden, setFailHidden] = useState(false);
   const [genOpen, setGenOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [show3d, setShow3d] = useState(false);
@@ -125,7 +130,7 @@ export function App() {
   useEffect(() => () => roomRef.current?.stop(), []);
   const close3d = useCallback(() => setShow3d(false), []);
   const [lastGen, setLastGen] = useState<{ kind: GeneratorKind; seed: string } | null>(null);
-  const dialogOpen = newMapOpen || exampleOpen || genOpen || exportOpen || onlineOpen || cloudOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
+  const dialogOpen = newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const broadcastRef = useRef<ReturnType<typeof startPlayerBroadcast> | null>(null);
@@ -138,19 +143,25 @@ export function App() {
   }, [notice]);
 
   useEffect(() => {
-    let warned = false;
     const offPending = editor.onDocChange(() => setSaveState((st) => (st.pending ? st : { ...st, pending: true })));
-    const stopAutosave = startAutosave(editor, (ok) => {
-      setSaveState(ok ? { at: Date.now(), pending: false, failed: false } : (st) => ({ ...st, pending: false, failed: true }));
-      if (!ok && !warned) {
-        warned = true;
-        notify('Não foi possível salvar automaticamente no navegador. Use Salvar para guardar o arquivo.', true);
-      }
+    const stopAutosave = startAutosave(editor, autosave, (ok, pending) => {
+      setSaveState(ok ? { at: Date.now(), pending, failed: false } : (st) => ({ ...st, pending, failed: true }));
+      if (ok) setFailHidden(false);
     });
     const broadcast = startPlayerBroadcast(editor, dice);
     broadcastRef.current = broadcast;
     return () => { offPending(); stopAutosave(); broadcast.stop(); broadcastRef.current = null; };
-  }, [editor, notify, dice]);
+  }, [editor, autosave, dice]);
+
+  useEffect(() => {
+    if (saved.problem === 'damaged') {
+      notify(saved.campaign
+        ? 'O último salvamento estava com defeito, então abri a versão anterior mais recente.'
+        : 'O último salvamento está com defeito e não abriu. Veja em Arquivo → Versões anteriores.', true);
+    } else if (saved.problem === 'unreadable') {
+      notify('O navegador não deixou ler o mapa salvo. Recarregue a página antes de começar a desenhar.', true);
+    }
+  }, [saved, notify]);
 
   const save = useCallback(async () => {
     try {
@@ -346,6 +357,7 @@ export function App() {
     { id: 'example', label: 'Abrir mapa de exemplo', icon: 'maps', title: 'Uma estalagem com adega, personagens e névoa para testar o app (substitui o mapa atual)', onSelect: () => setExampleOpen(true) },
     { id: 'open', label: 'Abrir', icon: 'chest', hint: 'Ctrl+O', separatorBefore: true, title: 'Abrir arquivo .rpgmap', onSelect: open },
     { id: 'save', label: 'Salvar', icon: 'quill', hint: 'Ctrl+S', title: 'Salvar arquivo .rpgmap', onSelect: () => void save() },
+    { id: 'versions', label: 'Versões anteriores', icon: 'scroll', title: 'Cópias que o app guarda sozinho neste navegador, para voltar atrás', onSelect: () => setVersionsOpen(true) },
     { id: 'cloud', label: 'Nuvem', icon: 'cloud', title: 'Salvar e abrir mapas na nuvem, para continuar em outro computador', onSelect: openCloud },
     { id: 'export', label: 'Exportar', icon: 'export', separatorBefore: true, title: 'Imagem PNG, arquivo para mesa virtual ou PDF para imprimir', onSelect: () => setExportOpen(true) },
   ];
@@ -598,6 +610,25 @@ export function App() {
           {notice.text}
         </div>
       )}
+      {saveState.failed && !failHidden && (
+        <div className="save-alert" role="alert" data-testid="save-alert">
+          <span>Não consegui salvar no navegador. Salve o arquivo agora para não perder o mapa.</span>
+          <button className="primary" onClick={() => void save()}>Salvar arquivo</button>
+          <button onClick={() => setFailHidden(true)}>Fechar aviso</button>
+        </div>
+      )}
+      {versionsOpen && (
+        <VersionsDialog
+          autosave={autosave}
+          onClose={closeVersions}
+          onOpen={(c, label) => {
+            setVersionsOpen(false);
+            editor.loadCampaign(c);
+            setCurrentCloudMap(null);
+            notify(`Versão de ${label} aberta`);
+          }}
+        />
+      )}
       {exportOpen && viewRef.current && (
         <ExportDialog
           view={viewRef.current}
@@ -652,7 +683,7 @@ export function App() {
       {newMapOpen && (
         <NewMapDialog
           warning={editor.maps.length > 1
-            ? `A campanha atual (${editor.maps.length} mapas) será substituída. Use Salvar antes se quiser guardá-la, ou crie o mapa em Mapas da campanha.`
+            ? `A campanha atual (${editor.maps.length} mapas) será substituída (ela fica guardada em Arquivo → Versões anteriores). Para juntar um mapa a ela, use Adicionar mapa na campanha.`
             : undefined}
           onCancel={() => setNewMapOpen(false)}
           onCreate={(o) => {

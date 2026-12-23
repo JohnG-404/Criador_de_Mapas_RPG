@@ -438,3 +438,20 @@
 [data-contrast='alto'] :is(.rail, .options, .side, .bottombar) { background: #000; box-shadow: none; border-color: #fff; }
 [data-contrast='alto'] .side-tabs [role='tab'].active, [data-contrast='alto'] .bottombar button.active { color: #ffd400; border-color: #ffd400; }
 [data-contrast='alto'] :is(.dot, .count-badge) { background: #ffd400; color: #000; }
+
+/* ---------- salvamento automático: aviso de falha e versões anteriores */
+.save-alert {
+  position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 21; zoom: var(--ui-scale);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 10px 14px; font-size: 13px;
+  width: max-content; max-width: min(640px, calc((100vw - 24px) / var(--ui-scale)));
+  color: #ffd5d6; background: #3a2226; border: 1px solid #e5484d; border-radius: var(--radius); box-shadow: 0 6px 24px #0008;
+}
+.save-alert span { flex: 1 1 260px; }
+.save-alert button {
+  font: inherit; min-height: 34px; padding: 6px 12px; cursor: pointer; color: var(--btn-text);
+  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot)); border: 1px solid var(--btn-border); border-radius: var(--radius);
+}
+.save-alert button:hover { border-color: var(--btn-hover); }
+[data-contrast='alto'] .save-alert { color: #fff; background: #000; border: 2px solid #fff; }
+[data-contrast='alto'] .save-alert button { color: #fff; background: #000; border: 2px solid #fff; }
+.cloud-list.versions-list { max-height: min(420px, 50vh); }

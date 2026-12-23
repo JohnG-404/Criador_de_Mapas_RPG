@@ -5,7 +5,7 @@ import type { GridKind } from '../core/grid/GridSystem';
 
 const MAX_SIDE = 1000;
 
-const DEFAULT_WARNING = 'O mapa atual será substituído. Use Salvar antes se quiser guardá-lo.';
+const DEFAULT_WARNING = 'O mapa atual será substituído. Ele fica guardado em Arquivo → Versões anteriores.';
 
 export function NewMapDialog({ onCreate, onCancel, title = 'Novo mapa', warning = DEFAULT_WARNING, defaultName = 'Mapa sem título' }: {
   onCreate: (o: NewMapOptions) => void;

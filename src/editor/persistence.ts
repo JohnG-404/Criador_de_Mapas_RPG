@@ -1,50 +1,5 @@
 import { campaignToJson, mapFileName, MAP_EXTENSION, parseCampaign, type Campaign } from '../core/doc/serialize';
 import { desktopSaveBlob, isDesktop } from '../desktop';
-import type { Editor } from './Editor';
-
-const AUTOSAVE_KEY = 'atlas-board:autosave';
-const AUTOSAVE_DELAY_MS = 800;
-
-/** Lê o salvamento automático (um mapa ou a campanha inteira), se houver um válido. */
-export function loadAutosave(): Campaign | null {
-  try {
-    const text = localStorage.getItem(AUTOSAVE_KEY);
-    return text ? parseCampaign(text) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Salva o mapa no navegador pouco depois de cada edição (e ao fechar a aba).
- * Retorna a função que desliga o salvamento.
- */
-export function startAutosave(editor: Editor, onSaved?: (ok: boolean) => void) {
-  let timer = 0;
-  const save = () => {
-    window.clearTimeout(timer);
-    timer = 0;
-    try {
-      localStorage.setItem(AUTOSAVE_KEY, campaignToJson(editor.campaign()));
-      onSaved?.(true);
-    } catch {
-      // Cota cheia ou armazenamento bloqueado: o mapa continua na memória.
-      onSaved?.(false);
-    }
-  };
-  const schedule = () => {
-    window.clearTimeout(timer);
-    timer = window.setTimeout(save, AUTOSAVE_DELAY_MS);
-  };
-  const offChange = editor.onDocChange(schedule);
-  const onHide = () => { if (timer) save(); };
-  window.addEventListener('pagehide', onHide);
-  return () => {
-    offChange();
-    window.removeEventListener('pagehide', onHide);
-    if (timer) save();
-  };
-}
 
 interface SaveFilePicker {
   showSaveFilePicker?: (o: unknown) => Promise<{ createWritable(): Promise<{ write(d: Blob): Promise<void>; close(): Promise<void> }> }>;

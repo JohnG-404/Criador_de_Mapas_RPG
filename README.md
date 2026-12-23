@@ -74,7 +74,7 @@ O que muda no app:
 - **Janela dos jogadores** abre como uma janela própria do app, que dá para arrastar para outro monitor ou TV. `F11` liga e desliga a tela cheia.
 - **Arquivos `.rpgmap`** ficam associados ao app: dois cliques num mapa abrem o Atlas Board com ele.
 - **Links de sala online e de nuvem** apontam para a versão web, para os jogadores abrirem no navegador.
-- O salvamento automático continua funcionando, guardado no próprio app.
+- O salvamento automático e as versões anteriores continuam funcionando, guardados na pasta de dados do próprio app.
 
 ### Instaladores
 

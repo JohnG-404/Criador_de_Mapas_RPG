@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { installFullscreenKey } from './desktop';
+import { browserAutosave } from './editor/autosave';
 import { isPlayerWindow } from './editor/playerSync';
 import { App } from './ui/App';
 import { PlayerApp } from './ui/PlayerApp';
@@ -20,6 +21,12 @@ installResponsiveLayout();
 
 installFullscreenKey();
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>{isPlayerWindow() ? <PlayerApp /> : <App />}</StrictMode>,
-);
+const root = createRoot(document.getElementById('root')!);
+if (isPlayerWindow()) {
+  root.render(<StrictMode><PlayerApp /></StrictMode>);
+} else {
+  const autosave = browserAutosave();
+  void autosave.load().then((saved) => {
+    root.render(<StrictMode><App autosave={autosave} saved={saved} /></StrictMode>);
+  });
+}
