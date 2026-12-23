@@ -125,6 +125,7 @@ export class Editor {
   readonly history = new History();
   private state: EditorState;
   private listeners = new Set<() => void>();
+  private replaceListeners = new Set<(old: Campaign) => void>();
   private stroke: { cmd: PaintCommand; last: Point; value: number; elev?: { mode: ElevMode; amounts: Map<number, number>; target: number } } | null = null;
   private wallDrag: { start: Point; end: Point; rect: boolean } | null = null;
   private moveDrag: { layer: SelectableLayer; id: string; dx: number; dy: number; before: MapObject | Token | Note | MapLink; moved: boolean } | null = null;
@@ -348,11 +349,19 @@ export class Editor {
 
   /** Troca a campanha inteira (arquivo aberto, nuvem, salvamento automático). */
   loadCampaign(c: Campaign) {
+    const old = this.campaign();
+    this.replaceListeners.forEach((fn) => fn(old));
     this.mapList = c.maps.length ? [...c.maps] : [new MapDocument(DEFAULT_MAP)];
     this.playerMapId = this.findMap(c.players)?.id ?? this.mapList[0].id;
     this.focus = null;
     this.showMap(this.findMap(c.active) ?? this.mapList[0]);
     this.set({ campaignVersion: this.state.campaignVersion + 1 });
+  }
+
+  /** Avisa logo antes de a campanha ser trocada por outra, com a que vai sair. */
+  onBeforeReplace(fn: (old: Campaign) => void) {
+    this.replaceListeners.add(fn);
+    return () => { this.replaceListeners.delete(fn); };
   }
 
   /** A campanha como está agora (para salvar). */

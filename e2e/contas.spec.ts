@@ -58,7 +58,6 @@ test('conta: meus mapas, convite por e-mail, link desligado e link aberto', asyn
 
   // Sem conta, o link aberto mostra o mapa, mas não deixa atualizar.
   const anon = await context.newPage();
-  await anon.addInitScript(() => localStorage.removeItem('atlas-board:autosave'));
   await anon.goto(openLink.replace(/^https?:\/\/[^/]+/, ''));
   await ready(anon);
   await expect(anon.getByText(/Aberto da nuvem/)).toBeVisible();
@@ -70,7 +69,6 @@ test('conta: meus mapas, convite por e-mail, link desligado e link aberto', asyn
 
   // O link da conta pede login; a Bia entra e o mapa abre.
   const bia = await context.newPage();
-  await bia.addInitScript(() => localStorage.removeItem('atlas-board:autosave'));
   // Cria a conta da Bia antes (nos testes as contas ficam no navegador).
   await bia.goto('/');
   await ready(bia);

@@ -22,8 +22,8 @@ export function ExampleMapDialog({ mapCount, onOpen, onCancel }: {
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); onOpen(); }}>
         <h2 id="example-title">Abrir mapa de exemplo</h2>
         <p className="warn">
-          {mapCount > 1 ? `A campanha atual (${mapCount} mapas) será substituída` : 'O mapa atual será substituído'}, e não dá para desfazer.
-          {' '}Se quiser {mapCount > 1 ? 'guardá-la' : 'guardá-lo'}, cancele e use Salvar antes.
+          {mapCount > 1 ? `A campanha atual (${mapCount} mapas) será substituída` : 'O mapa atual será substituído'}.
+          {' '}Para voltar, use Arquivo → Versões anteriores.
         </p>
         <p>Uma estalagem com adega, personagens, inimigos, névoa e iniciativa prontos para testar.</p>
         <div className="actions">
