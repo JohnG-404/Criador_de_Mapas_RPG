@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { liveAction } from './ui';
 
 type Win = {
   atlas: {
@@ -26,7 +27,7 @@ test('sala online: jogador entra pelo link e recebe o mapa ao vivo, sem as notas
     editor.pointerDown({ x: 300, y: 300 }); editor.pointerUp();
   });
 
-  await gm.getByRole('button', { name: 'Sala online' }).click();
+  await liveAction(gm, 'Sala online');
   await gm.getByRole('button', { name: 'Abrir sala' }).click();
   const link = await gm.getByTestId('room-link').inputValue();
   expect(link).toMatch(/\?sala=[a-z0-9]{12}$/);
@@ -51,5 +52,5 @@ test('sala online: jogador entra pelo link e recebe o mapa ao vivo, sem as notas
     editor.pointerDown({ x: 200, y: 100 }); editor.pointerUp();
   });
   await expect.poll(count).toEqual([2, 0]);
-  await expect(gm.getByRole('button', { name: /Sala online · 1/ })).toBeVisible();
+  await expect(gm.getByRole('button', { name: /Mesa ao vivo, sala online com 1 jogador/ })).toBeVisible();
 });

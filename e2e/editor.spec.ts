@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { fileAction } from './ui';
 
 async function canvasBox(page: Page) {
   const canvas = page.locator('canvas[data-testid="map-canvas"]');
@@ -92,7 +93,7 @@ test('borracha deixa vazio e balde preenche', async ({ page }) => {
 
 test('cria um mapa hexagonal e pinta nele', async ({ page }) => {
   const box = await canvasBox(page);
-  await page.getByRole('button', { name: 'Novo mapa' }).click();
+  await fileAction(page, 'Novo mapa');
   await page.getByLabel('Hexagonal').check();
   await page.getByLabel('Largura (células)').fill('30');
   await page.getByLabel('Altura (células)').fill('20');

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { liveAction, sideTab } from './ui';
 
 type Win = {
   atlas: {
@@ -36,7 +37,7 @@ test('dados na sala online: públicas chegam aos jogadores, ocultas não, até o
   await ready(gm);
   await putTokens(gm, [['guerreiro', 400, 300], ['goblin', 600, 300]]);
 
-  await gm.getByRole('button', { name: 'Sala online' }).click();
+  await liveAction(gm, 'Sala online');
   await gm.getByRole('button', { name: 'Abrir sala' }).click();
   const link = await gm.getByTestId('room-link').inputValue();
   await gm.getByRole('button', { name: 'Fechar' }).click();
@@ -49,7 +50,7 @@ test('dados na sala online: públicas chegam aos jogadores, ocultas não, até o
   await player.getByLabel('Seu nome').press('Enter');
 
   // Mestre: a rolagem oculta vem marcada e fica só com ele.
-  await gm.getByRole('button', { name: 'Mesa' }).click();
+  await sideTab(gm, 'Dados');
   await expect(gm.getByRole('checkbox', { name: /Rolagem oculta/ })).toBeChecked();
   await gm.getByLabel('Descrição da rolagem').fill('Emboscada');
   await gm.getByRole('button', { name: 'Rolar d20' }).click();
@@ -93,7 +94,7 @@ test('iniciativa: rodadas, vez e token apagado sai da ordem', async ({ page }) =
   await page.goto('/');
   await ready(page);
   await putTokens(page, [['guerreiro', 400, 300], ['mago', 464, 300], ['orc', 600, 300]]);
-  await page.getByRole('button', { name: 'Mesa' }).click();
+  await sideTab(page, 'Dados');
   await page.getByRole('tab', { name: 'Iniciativa' }).click();
   await page.getByRole('button', { name: /Rolar iniciativa \(3\)/ }).click();
   await expect(page.getByTestId('ini-row')).toHaveCount(3);
@@ -122,7 +123,7 @@ test('ficha completa: atributos, perícias e ataques rolam na mesa', async ({ pa
   await page.goto('/');
   await ready(page);
   await putTokens(page, [['goblin', 400, 300], ['atirador', 500, 300]]);
-  await page.getByRole('button', { name: 'Mesa' }).click();
+  await sideTab(page, 'Dados');
   await page.getByRole('checkbox', { name: /Rolagem oculta/ }).uncheck();
 
   // D&D: goblin.
@@ -159,7 +160,7 @@ test('ficha completa: atributos, perícias e ataques rolam na mesa', async ({ pa
 test('dado 3D aparece na tela ao rolar', async ({ page }) => {
   await page.goto('/');
   await ready(page);
-  await page.getByRole('button', { name: 'Mesa' }).click();
+  await sideTab(page, 'Dados');
   await page.getByRole('button', { name: 'Rolar d20' }).click();
   await expect(page.locator('.palco.ativo canvas')).toBeVisible({ timeout: 10_000 });
   await expect(page.locator('.palco .palco-total')).toHaveText(/^\d+$/, { timeout: 10_000 });

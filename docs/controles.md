@@ -1,0 +1,69 @@
+# Controles
+
+Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferramenta, terreno ou mapa, e **Atalhos** (no rodapé) mostra a lista de teclas.
+
+[Voltar ao README](../README.md)
+
+## Desenhar o mapa
+
+| Ação | Como |
+|---|---|
+| Pintar | Botão esquerdo com Pincel (B), Borracha (E) ou Balde (G) |
+| Escolher terreno | Painel à esquerda ou teclas 1 a 9 (os nove primeiros da lista) |
+| Tamanho do pincel | Controle deslizante ou `[` e `]` |
+| Relevo | Ferramenta Relevo (`L`): subir, baixar, aplainar e suavizar com o pincel (`Alt` inverte subir e baixar). Aparece sombreado no 2D e com altura de verdade no 3D |
+| Paredes | Parede (W): arraste entre cantos de células; com Shift cria uma sala |
+| Portas | Porta (D): clique numa borda de célula; clicar de novo volta a ser parede |
+| Apagar parede ou porta | Alt + clique com Parede ou Porta |
+| Objetos | Objeto (O): escolha no painel e clique; Shift solta sem encaixe |
+| Imagem própria | Ferramenta Objeto (`O`) e **Importar imagem…** (PNG, WebP ou JPEG). A imagem fica guardada dentro do arquivo `.rpgmap` |
+| Gerar mapa | Menu **Arquivo → Gerar**: masmorra (só grid quadrado), caverna ou região, a partir de uma semente. Substitui terreno, paredes e objetos (os tokens ficam) e dá para desfazer |
+| Desfazer / refazer | Ctrl+Z / Ctrl+Shift+Z (ou Ctrl+Y) |
+
+## Selecionar e navegar
+
+| Ação | Como |
+|---|---|
+| Selecionar | Selecionar (V): clique e arraste para mover; R gira (Shift+R ao contrário), `[` `]` mudam o tamanho, Delete apaga, Esc solta |
+| Selecionar uma área | Selecionar (V): arraste a partir de um espaço vazio. O painel mostra o que entrou, com filtro por tipo. Arraste dentro da caixa para mover tudo junto; Shift + arrastar soma outra área; Ctrl+A pega o mapa todo; Delete apaga; Esc limpa |
+| Abrir e fechar portas | Selecionar (V): clique na porta |
+| Mover o mapa | Botão direito ou do meio, Espaço + arrastar, ferramenta Mover (H) ou setas |
+| Zoom | Roda do mouse, pinça no trackpad, `+` e `-`; `0` enquadra o mapa |
+| Régua | Régua (M): arraste de uma célula a outra; Esc apaga |
+| Camadas | Aba Camadas: olho oculta, cadeado trava |
+| Ver em 3D | Botão **3D**: paredes com altura (baixa, média ou alta), portas, objetos em volume, água afundada e tokens como miniaturas. Arraste para girar, botão direito move, roda aproxima. `Esc` ou **Voltar ao 2D** fecha |
+
+## Personagens, névoa e notas
+
+| Ação | Como |
+|---|---|
+| Tokens | Token (T): clique numa célula; nome e cor no painel com Selecionar |
+| Modelos de token | Ferramenta Token (`T`): personagens e inimigos prontos de D&D 5e (criaturas do SRD 5.1) e de horror investigativo, com retrato, tamanho e ficha (PV, CA ou Defesa, Sanidade). Dano e cura rápidos no painel |
+| Personagens de jogador | Selecione um token e marque "Personagem de jogador": o que ele enxerga é revelado na névoa (paredes e portas fechadas bloqueiam) |
+| Névoa de guerra | Névoa (N): Cobrir ou Revelar com o pincel, Alt inverte; botões Cobrir tudo e Revelar tudo |
+| Notas do mestre | Nota (A): clique no mapa e escreva; só o mestre vê |
+
+## Vários mapas
+
+| Ação | Como |
+|---|---|
+| Mapas ligados | Aba Campanha, lista **Mapas da campanha**: **+ Adicionar mapa** cria outro mapa na mesma campanha. Clicar num mapa da lista abre só para você (os jogadores continuam onde estão); **Levar os jogadores para este mapa** muda a janela e a sala online deles |
+| Passagens | Passagem (`P`): clique numa célula para criar uma escada, porta ou portal que leva a outro mapa. No painel escolha o destino (ou **+ Novo mapa…**, que já cria a passagem de volta) e use **Atravessar**: o mestre, a janela dos jogadores e a sala online vão para o outro mapa, enquadrando a passagem de volta, e os personagens de jogador vão junto. Só o mestre vê o marcador. A campanha inteira fica num `.rpgmap` só (com um mapa, o arquivo é igual ao de antes) |
+
+## Mostrar aos jogadores
+
+| Ação | Como |
+|---|---|
+| Janela dos jogadores | Menu **Mesa ao vivo → Janela dos jogadores**: abre uma janela só com o mapa e a névoa opaca, atualizada a cada edição (arraste para outro monitor ou TV) |
+| Enquadrar os jogadores | Menu **Mesa ao vivo → Mostrar esta área**: a janela dos jogadores passa a mostrar o que você está vendo |
+| Sala online | Menu **Mesa ao vivo → Sala online**: abre uma sala e gera um link. Os jogadores abrem o link em qualquer computador ou celular e veem o mapa ao vivo, com a névoa opaca. Notas do mestre e inimigos escondidos pela névoa não são enviados. Usa o Realtime do Supabase |
+
+## Salvar, abrir e exportar
+
+| Ação | Como |
+|---|---|
+| Mapa de exemplo | Menu **Arquivo → Abrir mapa de exemplo**: uma estalagem com adega, personagens e névoa. Substitui o mapa atual, depois de confirmar |
+| Salvar / abrir | Menu **Arquivo → Salvar** e **Abrir** (Ctrl+S / Ctrl+O), arquivo `.rpgmap`. O mapa também é salvo sozinho no navegador |
+| Exportar | Menu **Arquivo → Exportar**: imagem PNG, arquivo de mesa virtual `.dd2vtt` (Universal VTT, com paredes, portas e luzes, abre no Foundry, Roll20, Owlbear Rodeo e outros) ou PDF em escala real dividido em folhas A4 (imprima em 100%) |
+| Nuvem | Menu **Arquivo → Nuvem**: salva o mapa no Supabase. Sem conta, funciona por link (a chave vai depois do `#`) e quem tem o link edita. Com conta, o mapa fica em seu nome, aparece em **Meus mapas** em qualquer computador e você escolhe quem abre: convidados por e-mail (só ver ou editar) e o acesso por link (desligado, ver ou editar; dá para gerar um link novo e matar o antigo). Mapas antigos continuam abrindo pelo link e podem ser guardados na conta. Limite de 8 MB por mapa. Tabelas e funções em `supabase/migrations` |
+| Conta | Botão **Entrar** (opcional): e-mail e senha, ou entrar sem senha por um link enviado ao e-mail (Supabase Auth). O link de mapa sem chave (`?mapa=id`) pede login e vale para o dono e os convidados |

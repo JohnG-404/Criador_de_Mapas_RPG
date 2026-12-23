@@ -21,3 +21,19 @@ describe('layoutFor', () => {
     expect(layoutFor(1920, Number.NaN)).toBe('wide');
   });
 });
+
+describe('F6 entre regiões', () => {
+  it('anda na ordem e dá a volta', async () => {
+    const { nextRegion } = await import('./layout');
+    const vis = ['banner', 'tools', 'options', 'map', 'side', 'status'];
+    expect(nextRegion(null, vis)).toBe('banner');
+    expect(nextRegion('banner', vis)).toBe('tools');
+    expect(nextRegion('status', vis)).toBe('banner');
+    expect(nextRegion('banner', vis, true)).toBe('status');
+  });
+  it('pula as regiões escondidas', async () => {
+    const { nextRegion } = await import('./layout');
+    expect(nextRegion('map', ['banner', 'map', 'bottom'])).toBe('bottom');
+    expect(nextRegion('tools', ['banner', 'map'])).toBe('banner');
+  });
+});
