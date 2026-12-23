@@ -1,10 +1,11 @@
 import { Application, Container, Graphics, Rectangle, Text } from 'pixi.js';
-import { getA11y, subscribeA11y } from '../ui/a11y/settings';
+import { getA11y, reducedMotion, subscribeA11y } from '../ui/a11y/settings';
 import { Camera } from '../core/camera/Camera';
 import type { MapDocument } from '../core/doc/MapDocument';
 import { objectAsset } from '../core/doc/objects';
 import { sameCell, type Cell, type CellRange, type Point } from '../core/grid/GridSystem';
-import type { AreaSelection, Editor, LayerId, LayerState } from '../editor/Editor';
+import type { AreaSelection, Editor, LayerId, LayerState, MapMark } from '../editor/Editor';
+import { playerColor } from '../table/rolls';
 import { ContentRenderer } from './ContentRenderer';
 import { FogRenderer } from './FogRenderer';
 import { LightRenderer } from './LightRenderer';
@@ -31,6 +32,18 @@ export interface TokenMover {
   step(dir: Point): boolean;
 }
 
+/** Apontar e medir na tela do jogador (ver PlayerMarker). */
+export interface MapMarker {
+  readonly mode: 'mover' | 'apontar' | 'medir';
+  ping(p: Point): void;
+  start(p: Point): boolean;
+  dragTo(p: Point): void;
+  drop(): void;
+  cancel(): void;
+}
+
+/** Até quantos px o dedo pode escorregar e ainda ser um toque. */
+const TAP_SLOP_PX = 8;
 /** Raio mínimo (px na tela) para pegar o próprio token com o dedo. */
 const TOUCH_RADIUS_PX = 24;
 /** Tamanho mínimo da célula na tela (px) ao ir até o próprio personagem. */
@@ -48,6 +61,9 @@ type Drag =
   | { kind: 'pan'; pointerId: number; last: Point }
   | { kind: 'tool'; pointerId: number }
   | { kind: 'token'; pointerId: number }
+  /** Apontar: vira 'pan' se o dedo andar. */
+  | { kind: 'tap'; pointerId: number; start: Point }
+  | { kind: 'measure'; pointerId: number }
   | { kind: 'pinch'; pointerId: number; a: Point; b: Point; other: number };
 
 /**
@@ -59,6 +75,7 @@ export class MapView {
   readonly camera = new Camera();
   /** Só na tela do jogador, na sala online. */
   mover: TokenMover | null = null;
+  marker: MapMarker | null = null;
   private world = new Container();
   private mapLayer = new Graphics();
   private terrain: TerrainRenderer | null = null;
@@ -87,6 +104,10 @@ export class MapView {
   });
   private fittedSize = '';
   private overlayLayer = new Graphics();
+  /** Pontos e réguas dos jogadores da sala online. */
+  private marksLayer = new Container();
+  private marksShape = new Graphics();
+  private markLabels: Text[] = [];
   private layers: Record<LayerId, LayerState> | null = null;
   private lastPointer: Point | null = null;
   private altDown = false;
@@ -95,7 +116,7 @@ export class MapView {
   private gridCache: (CellRange & { zoom: number; showGrid: boolean }) | null = null;
   private mapCacheZoom = 0;
   private drag: Drag | null = null;
-  /** Último ponto da tela tocado ao arrastar o token (início da pinça). */
+  /** Último ponto da tela tocado ao arrastar o token, apontar ou medir (início da pinça). */
   private tokenTouch: Point = { x: 0, y: 0 };
   private spaceDown = false;
   private destroyed = false;
@@ -137,7 +158,8 @@ export class MapView {
     canvas.setAttribute('aria-label', 'Área do mapa');
     canvas.dataset.testid = 'map-canvas';
 
-    this.world.addChild(this.mapLayer, this.terrainHolder, this.elevationHolder, this.gridLayer, this.contentHolder, this.lightHolder, this.fogHolder, this.notesHolder, this.hoverLayer, this.overlayLayer, this.areaLabel, this.rulerBg, this.rulerLabel);
+    this.world.addChild(this.mapLayer, this.terrainHolder, this.elevationHolder, this.gridLayer, this.contentHolder, this.lightHolder, this.fogHolder, this.notesHolder, this.hoverLayer, this.overlayLayer, this.areaLabel, this.rulerBg, this.rulerLabel, this.marksLayer);
+    this.marksLayer.addChild(this.marksShape);
     this.areaLabel.visible = false;
     this.rulerLabel.anchor.set(0.5);
     this.rulerLabel.visible = false;
@@ -289,7 +311,7 @@ export class MapView {
       grid: this.gridLayer.visible, fog: this.fogHolder.visible, light: this.lightHolder.visible, hover: this.hoverLayer.visible, overlay: this.overlayLayer.visible,
       notes: this.notesHolder.visible, ruler: this.rulerBg.visible, tokens: tokens?.visible ?? true,
       content: this.contentHolder.visible,
-      relief: this.elevationHolder.visible,
+      relief: this.elevationHolder.visible, marks: this.marksLayer.visible,
     };
     this.elevation?.update();
     this.light?.update();
@@ -301,7 +323,7 @@ export class MapView {
     this.world.scale.set(1);
     this.elevation?.setZoom(1);
     this.world.position.set(0, 0);
-    this.fogHolder.visible = this.hoverLayer.visible = this.overlayLayer.visible = false;
+    this.fogHolder.visible = this.hoverLayer.visible = this.overlayLayer.visible = this.marksLayer.visible = false;
     this.notesHolder.visible = this.rulerBg.visible = this.rulerLabel.visible = false;
     if (tokens) tokens.visible = opts.tokens && saved.tokens;
     // Desenha o grid inteiro (o normal só cobre a área visível).
@@ -323,6 +345,7 @@ export class MapView {
       this.lightHolder.visible = saved.light;
       this.hoverLayer.visible = saved.hover;
       this.overlayLayer.visible = saved.overlay;
+      this.marksLayer.visible = saved.marks;
       this.notesHolder.visible = saved.notes;
       this.rulerBg.visible = saved.ruler;
       if (tokens) tokens.visible = saved.tokens;
@@ -477,6 +500,7 @@ export class MapView {
       this.drawOverlay();
     } else this.overlayLayer.clear();
     this.drawGuides();
+    this.drawMarks();
     this.app.render();
   }
 
@@ -660,6 +684,78 @@ export class MapView {
     }
   }
 
+  /** Pontos e réguas dos jogadores, com o nome de cada um. */
+  private drawMarks() {
+    const g = this.marksShape.clear();
+    const marks = this.editor.marks.filter((m) => m.map === this.doc.id);
+    while (this.markLabels.length < marks.length) {
+      const t = new Text({ text: '', resolution: 3, style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 14, fill: 0xffffff } });
+      t.anchor.set(0.5);
+      this.markLabels.push(t);
+      this.marksLayer.addChild(t);
+    }
+    this.markLabels.forEach((t, i) => { t.visible = i < marks.length; });
+    marks.forEach((m, i) => {
+      const color = playerColor(m.name, 'jogador');
+      if (m.kind === 'ping') this.drawPing(g, m, color, this.markLabels[i]);
+      else this.drawPlayerRuler(g, m, color, this.markLabels[i]);
+    });
+    // As ondas do ponto continuam no próximo quadro.
+    if (marks.some((m) => m.kind === 'ping') && !reducedMotion()) this.dirty = true;
+  }
+
+  private drawPing(g: Graphics, m: MapMark, color: string, label: Text) {
+    const z = this.camera.zoom;
+    const v = this.camera.visibleWorldRect();
+    const pad = 34 / z;
+    const clamp = (n: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, n)));
+    const p = { x: clamp(m.a.x, v.x + pad, v.x + v.width - pad), y: clamp(m.a.y, v.y + pad, v.y + v.height - pad) };
+    const outside = m.a.x < v.x || m.a.x > v.x + v.width || m.a.y < v.y || m.a.y > v.y + v.height;
+    if (outside) {
+      // Fora da tela: uma seta na borda mostra a direção.
+      const ang = Math.atan2(m.a.y - p.y, m.a.x - p.x);
+      const at = (r: number, da: number) => [p.x + (Math.cos(ang + da) * r) / z, p.y + (Math.sin(ang + da) * r) / z];
+      g.poly([...at(24, 0), ...at(15, 2.3), ...at(6, Math.PI), ...at(15, -2.3)]).fill(color).stroke({ width: 2.5 / z, color: 0xffffff, join: 'round' });
+    } else {
+      const age = (Date.now() - m.at) / 1000;
+      const waves = reducedMotion() ? [0.45] : [age % 1.2, (age + 0.6) % 1.2].map((t) => t / 1.2);
+      for (const t of waves) {
+        const r = (10 + 30 * t) / z;
+        g.circle(m.a.x, m.a.y, r).stroke({ width: 6 / z, color: 0xffffff, alpha: 0.9 * (1 - t) });
+        g.circle(m.a.x, m.a.y, r).stroke({ width: 3 / z, color, alpha: 1 - t });
+      }
+      g.circle(m.a.x, m.a.y, 7 / z).fill(color).stroke({ width: 2.5 / z, color: 0xffffff });
+    }
+    // O nome fica para dentro da tela.
+    const up = p.y - v.y > 60 / z;
+    this.markLabel(g, label, m.mine ? '' : m.name, color, { x: p.x, y: p.y + ((up ? -1 : 1) * 32) / z });
+  }
+
+  private drawPlayerRuler(g: Graphics, m: MapMark, color: string, label: Text) {
+    const z = this.camera.zoom;
+    const { a, b } = m;
+    for (const [width, c] of [[7 / z, 0xffffff], [3.5 / z, color]] as const) g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width, color: c, cap: 'round' });
+    for (const p of [a, b]) g.circle(p.x, p.y, 6 / z).fill(color).stroke({ width: 2 / z, color: 0xffffff });
+    const { cells, meters } = this.editor.measure(a, b);
+    const text = `${m.mine ? '' : `${m.name} · `}${cells} ${cells === 1 ? 'célula' : 'células'} · ${meters.toLocaleString('pt-BR')} m`;
+    // Longe do dedo e fora do traço: acima ou abaixo da ponta, para onde a régua aponta.
+    this.markLabel(g, label, text, color, { x: b.x, y: b.y + ((b.y > a.y ? 1 : -1) * 26) / z });
+  }
+
+  /** Etiqueta com a cor do jogador; sem texto (o próprio ponto), some. */
+  private markLabel(g: Graphics, label: Text, text: string, color: string, at: Point) {
+    const z = this.camera.zoom;
+    label.visible = !!text;
+    if (!text) return;
+    label.text = text;
+    label.scale.set(1 / z);
+    const w = label.width + 14 / z, h = label.height + 6 / z;
+    const v = this.camera.visibleWorldRect();
+    const lo = v.x + w / 2 + 4 / z, hi = v.x + v.width - w / 2 - 4 / z;
+    label.position.set(lo > hi ? at.x : Math.min(hi, Math.max(lo, at.x)), at.y);
+    g.roundRect(label.x - w / 2, label.y - h / 2, w, h, 5 / z).fill(color).stroke({ width: 1.5 / z, color: 0xffffff });
+  }
+
   /**
    * Seleção em área: escurece o resto do mapa, pinta as células e contorna
    * cada item pego com a cor do seu tipo, mais uma etiqueta com a contagem.
@@ -821,10 +917,14 @@ export class MapView {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
+  /** A ferramenta do jogador mudou. */
+  refreshCursor() { this.updateCursor(); }
+
   private updateCursor() {
     const canvas = this.app.canvas;
     if (!canvas) return;
     if (this.drag?.kind === 'pan' || this.drag?.kind === 'token') canvas.style.cursor = 'grabbing';
+    else if (!this.spaceDown && this.marker && this.marker.mode !== 'mover') canvas.style.cursor = 'crosshair';
     else if (!this.spaceDown && this.lastPointer && this.mover?.hit(this.lastPointer)) canvas.style.cursor = 'move';
     else if (this.spaceDown || !this.toolEdits) canvas.style.cursor = 'grab';
     else if (this.editor.getState().tool === 'select') canvas.style.cursor = 'default';
@@ -858,6 +958,7 @@ export class MapView {
       const d = this.drag;
       if (d && this.mode === 'player' && e.pointerType === 'touch' && d.kind !== 'pinch') {
         if (d.kind === 'token') this.mover?.cancelDrag();
+        if (d.kind === 'measure') this.marker?.cancel();
         this.drag = { kind: 'pinch', pointerId: d.pointerId, a: d.kind === 'pan' ? d.last : this.tokenTouch, b: p, other: e.pointerId };
         canvas.setPointerCapture(e.pointerId);
         return;
@@ -869,6 +970,12 @@ export class MapView {
       if (useTool) {
         this.drag = { kind: 'tool', pointerId: e.pointerId };
         this.editor.pointerDown(this.camera.screenToWorld(p), mods(e));
+      } else if (e.button === 0 && !this.spaceDown && this.marker?.mode === 'apontar') {
+        this.drag = { kind: 'tap', pointerId: e.pointerId, start: p };
+        this.tokenTouch = p;
+      } else if (e.button === 0 && !this.spaceDown && this.marker?.mode === 'medir' && this.marker.start(this.camera.screenToWorld(p))) {
+        this.drag = { kind: 'measure', pointerId: e.pointerId };
+        this.tokenTouch = p;
       } else if (e.button === 0 && !this.spaceDown && this.mover?.grab(this.camera.screenToWorld(p), e.pointerType === 'touch' ? TOUCH_RADIUS_PX / this.camera.zoom : 0)) {
         this.drag = { kind: 'token', pointerId: e.pointerId };
         this.tokenTouch = p;
@@ -900,6 +1007,15 @@ export class MapView {
         } else if (d.kind === 'token') {
           this.tokenTouch = p;
           this.mover?.dragTo(this.camera.screenToWorld(p));
+        } else if (d.kind === 'measure') {
+          this.tokenTouch = p;
+          this.marker?.dragTo(this.camera.screenToWorld(p));
+        } else if (d.kind === 'tap') {
+          this.tokenTouch = p;
+          if (Math.hypot(p.x - d.start.x, p.y - d.start.y) > TAP_SLOP_PX) {
+            this.drag = { kind: 'pan', pointerId: d.pointerId, last: p };
+            this.updateCursor();
+          }
         }
         else {
           this.editor.pointerMove(this.camera.screenToWorld(p), mods(e));
@@ -924,6 +1040,8 @@ export class MapView {
       if (this.drag?.pointerId !== e.pointerId) return;
       if (this.drag.kind === 'tool') this.editor.pointerUp();
       if (this.drag.kind === 'token') { if (e.type === 'pointercancel') this.mover?.cancelDrag(); else this.mover?.drop(); }
+      if (this.drag.kind === 'measure') { if (e.type === 'pointercancel') this.marker?.cancel(); else this.marker?.drop(); }
+      if (this.drag.kind === 'tap' && e.type !== 'pointercancel') this.marker?.ping(this.camera.screenToWorld(this.drag.start));
       this.drag = null;
       this.updateCursor();
     };

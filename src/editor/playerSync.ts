@@ -2,6 +2,7 @@ import type { MapFile } from '../core/doc/serialize';
 import { serializeDoc } from '../core/doc/serialize';
 import type { Editor } from './Editor';
 import type { DiceTable } from '../table/DiceTable';
+import { isMarkMessage, type MarkBoard, type MarkMessage } from '../online/marks';
 
 const CHANNEL = 'atlas-board:mesa';
 const SEND_DELAY_MS = 150;
@@ -13,13 +14,15 @@ type Message =
   | { type: 'map'; map: MapFile }
   | { type: 'view'; rect: ViewRect }
   | { type: 'roll'; roll: unknown }
-  | { type: 'rolls'; list: unknown };
+  | { type: 'rolls'; list: unknown }
+  /** Ponto ou régua de um jogador da sala online. */
+  | MarkMessage;
 
 /**
  * Lado do mestre: manda o mapa para as janelas de jogador abertas no mesmo
  * navegador (outra aba ou outro monitor), a cada edição e quando uma janela nova pede.
  */
-export function startPlayerBroadcast(editor: Editor, dice?: DiceTable): { stop: () => void; showView: (rect: ViewRect) => void } {
+export function startPlayerBroadcast(editor: Editor, dice?: DiceTable, marks?: MarkBoard): { stop: () => void; showView: (rect: ViewRect) => void } {
   if (typeof BroadcastChannel === 'undefined') return { stop: () => {}, showView: () => {} };
   const ch = new BroadcastChannel(CHANNEL);
   let timer = 0;
@@ -39,10 +42,12 @@ export function startPlayerBroadcast(editor: Editor, dice?: DiceTable): { stop: 
   };
   // Rolagens públicas do mestre aparecem (com o dado 3D) na janela dos jogadores.
   const offDice = dice?.addSender((roll) => ch.postMessage({ type: 'roll', roll } satisfies Message));
+  const offMarks = marks?.addSender((m) => ch.postMessage(m satisfies Message));
   const offChange = editor.onDocChange(schedule);
   return {
     stop: () => {
       offDice?.();
+      offMarks?.();
       offChange();
       window.clearTimeout(timer);
       ch.close();
@@ -53,7 +58,7 @@ export function startPlayerBroadcast(editor: Editor, dice?: DiceTable): { stop: 
 }
 
 /** Lado do jogador: recebe o mapa do mestre. */
-export function listenToGm(onMap: (map: MapFile) => void, onView?: (rect: ViewRect) => void, dice?: DiceTable) {
+export function listenToGm(onMap: (map: MapFile) => void, onView?: (rect: ViewRect) => void, dice?: DiceTable, marks?: MarkBoard) {
   if (typeof BroadcastChannel === 'undefined') return () => {};
   const ch = new BroadcastChannel(CHANNEL);
   ch.onmessage = (e: MessageEvent<Message>) => {
@@ -61,6 +66,7 @@ export function listenToGm(onMap: (map: MapFile) => void, onView?: (rect: ViewRe
     else if (e.data?.type === 'view' && e.data.rect) onView?.(e.data.rect);
     else if (e.data?.type === 'roll') dice?.receive(e.data.roll);
     else if (e.data?.type === 'rolls') dice?.receiveHistory(e.data.list);
+    else if (e.data && isMarkMessage(e.data)) marks?.show(e.data);
   };
   const offDice = dice?.addSender((roll) => ch.postMessage({ type: 'roll', roll } satisfies Message));
   ch.postMessage({ type: 'hello' } satisfies Message);

@@ -51,7 +51,7 @@ export function OnlineDialog({ hosted, code, peers, status, onOpen, onStop, onCl
         {!code ? (
           <>
             <p className="dialog-text">
-              Abra uma sala e mostre o QR code ou mande o link para os jogadores. Só entra quem você aceitar. Cada um vê o mapa no próprio computador ou celular, ao vivo, com a névoa opaca, e move o próprio personagem.
+              Abra uma sala e mostre o QR code ou mande o link para os jogadores. Só entra quem você aceitar. Cada um vê o mapa no próprio computador ou celular, ao vivo, com a névoa opaca, move o próprio personagem, aponta lugares e mede distâncias.
               Suas notas e os inimigos escondidos pela névoa não são enviados.
             </p>
             <div className="actions">

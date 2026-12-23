@@ -148,7 +148,7 @@ export class SeatTable extends Store {
 
   /** Manda a lista de lugares para a sala. */
   publish() {
-    this.send({ type: 'seats', mode: this.modeNow, list: this.seatList.map((s) => ({ ...s })) });
+    this.send({ type: 'seats', mode: this.modeNow, list: this.seatList.map((s) => ({ ...s })), marks: true });
     this.changed();
   }
 
@@ -233,6 +233,8 @@ interface Pending { n: number; token: string; map: string; x: number; y: number;
 export class PlayerSeat extends Store {
   seats: Seat[] = [];
   mode: MoveMode = 'livre';
+  /** O app do mestre repassa pontos e réguas. */
+  canMark = false;
   /** Recado para o jogador (movimento recusado, sem resposta...). `at` muda a cada recado. */
   notice: { text: string; at: number } | null = null;
   private pending: Pending | null = null;
@@ -288,6 +290,7 @@ export class PlayerSeat extends Store {
       this.seats = m.list.filter((s) => validId(s?.id)).slice(0, MAX_SEATS)
         .map((s) => ({ id: s.id, name: cleanName(s.name) || 'Jogador', token: typeof s.token === 'string' ? s.token : null, online: !!s.online }));
       this.mode = m.mode;
+      this.canMark = m.marks === true;
       if (this.drag && !this.canMove) this.cancelDrag();
       this.changed();
     } else if (m?.type === 'moved') this.moved(m);

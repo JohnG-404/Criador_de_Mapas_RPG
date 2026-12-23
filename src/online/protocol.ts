@@ -1,6 +1,7 @@
 import type { MapFile } from '../core/doc/serialize';
 import { serializeDoc } from '../core/doc/serialize';
 import { darknessHides } from '../core/doc/lighting';
+import type { Point } from '../core/grid/GridSystem';
 import { FOG_HIDDEN, type MapDocument } from '../core/doc/MapDocument';
 import type { ViewRect } from '../editor/playerSync';
 import type { MoveMode, Seat } from './seats';
@@ -21,8 +22,15 @@ export type RoomMessage =
   | { type: 'claim'; id: string; token: string | null }
   /** Jogador pede para mover o próprio personagem. `n` cresce a cada pedido. */
   | { type: 'move'; id: string; n: number; token: string; map: string; x: number; y: number }
-  /** Mestre: quem está na sala, de quem é cada personagem e como o movimento funciona. */
-  | { type: 'seats'; mode: MoveMode; list: Seat[] }
+  /** Jogador aponta um lugar ou mede uma distância. O mestre confere, põe o nome e repassa a todos. */
+  | { type: 'mark'; id: string; kind: 'ping' | 'ruler'; map: string; a: Point; b: Point; name?: string }
+  /** Jogador apaga a própria régua. */
+  | { type: 'unmark'; id: string }
+  /**
+   * Mestre: quem está na sala, de quem é cada personagem e como o movimento funciona.
+   * `marks`: este app do mestre repassa pontos e réguas (versões antigas do app de desktop não).
+   */
+  | { type: 'seats'; mode: MoveMode; list: Seat[]; marks?: boolean }
   /** Mestre responde a um pedido: feito, esperando aprovação ou recusado (com a posição que vale). */
   | { type: 'moved'; id: string; n: number; token: string; map: string; x: number; y: number; status: 'ok' | 'wait' | 'no'; reason?: string };
 

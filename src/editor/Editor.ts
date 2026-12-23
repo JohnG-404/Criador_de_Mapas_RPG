@@ -109,6 +109,21 @@ export interface MoveGuide {
   bad?: boolean;
 }
 
+/** Ponto ou régua de um jogador da sala online. Some sozinho em `until`. */
+export interface MapMark {
+  author: string;
+  /** Dá também a cor. */
+  name: string;
+  /** Feita nesta tela: não precisa da etiqueta com o nome. */
+  mine: boolean;
+  kind: 'ping' | 'ruler';
+  map: string;
+  a: Point;
+  b: Point;
+  at: number;
+  until: number;
+}
+
 export interface EditorState {
   tool: ToolId;
   terrain: number;
@@ -191,6 +206,8 @@ export class Editor {
   private overlayListeners = new Set<() => void>();
   /** Movimentos de jogadores a desenhar por cima do mapa. */
   guides: MoveGuide[] = [];
+  /** Pontos e réguas dos jogadores, desenhados por cima do mapa. */
+  marks: readonly MapMark[] = [];
   /** Tela do jogador: o token que ele pode mover. */
   ownToken: string | null = null;
 
@@ -299,6 +316,10 @@ export class Editor {
     if (!guides.length && !this.guides.length && ownToken === this.ownToken) return;
     this.guides = guides;
     this.ownToken = ownToken;
+    this.overlayListeners.forEach((fn) => fn());
+  }
+  setMarks(marks: readonly MapMark[]) {
+    this.marks = marks;
     this.overlayListeners.forEach((fn) => fn());
   }
   setTerrain(terrain: number) {
@@ -767,7 +788,7 @@ export class Editor {
   get isStroking() { return this.stroke !== null || this.wallDrag !== null || this.moveDrag !== null || this.boxDrag !== null || this.groupDrag !== null; }
 
   /** Distância em células (diagonal conta 1 no grid quadrado, como na maioria dos sistemas) e em metros. */
-  private measure(a: Point, b: Point): Ruler {
+  measure(a: Point, b: Point): Ruler {
     const grid = this.doc.grid;
     const ca = grid.worldToCell(a), cb = grid.worldToCell(b);
     let cells = 0;
