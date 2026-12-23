@@ -38,6 +38,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 |---|---|
 | Tokens | Token (T): clique numa célula; nome e cor no painel com Selecionar |
 | Modelos de token | Ferramenta Token (`T`): personagens e inimigos prontos de D&D 5e (criaturas do SRD 5.1) e de horror investigativo, com retrato, tamanho e ficha (PV, CA ou Defesa, Sanidade). Dano e cura rápidos no painel |
+| Imagem própria no token | Selecione um token e use **Usar imagem própria…** (PNG, WebP ou JPEG). Vale no mapa, no 3D, na ficha e na iniciativa, e vai dentro do arquivo |
 | Personagens de jogador | Selecione um token e marque "Personagem de jogador": o que ele enxerga é revelado na névoa (paredes e portas fechadas bloqueiam) |
 | Névoa de guerra | Névoa (N): Cobrir ou Revelar com o pincel, Alt inverte; botões Cobrir tudo e Revelar tudo |
 | Notas do mestre | Nota (A): clique no mapa e escreva; só o mestre vê |

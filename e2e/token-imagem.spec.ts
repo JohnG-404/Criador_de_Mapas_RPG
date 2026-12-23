@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { fileAction, sideTab } from './ui';
 import { readFileSync } from 'node:fs';
 
 type Win = {
@@ -55,14 +56,13 @@ test('token com imagem própria: aparece na iniciativa, vai no arquivo e pode se
   expect(key).toMatch(/^img-/);
 
   // A iniciativa mostra o retrato próprio (data URL), não o do modelo.
-  await page.getByRole('button', { name: 'Mesa' }).click();
-  await page.getByRole('tab', { name: 'Iniciativa' }).click();
+  await sideTab(page, 'Iniciativa');
   await page.getByRole('button', { name: /Rolar iniciativa/ }).click();
   await expect(page.getByTestId('ini-row').locator('img.token-thumb')).toHaveAttribute('src', /^data:image\/(webp|png)/);
   await page.screenshot({ path: info.outputPath('token-imagem.png') });
 
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await fileAction(page, 'Salvar');
   const path = info.outputPath('token.rpgmap');
   await (await download).saveAs(path);
   const json = JSON.parse(readFileSync(path, 'utf8'));
