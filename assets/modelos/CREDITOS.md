@@ -1,10 +1,12 @@
 # Créditos dos modelos 3D
 
-Todos os modelos são do [Poly Haven](https://polyhaven.com), licença **CC0** (domínio público).
+Os modelos são do [Poly Haven](https://polyhaven.com), licença **CC0** (domínio público). As folhas da árvore e do arbusto usam os desenhos 2D do próprio projeto (SpriteCook).
 Foram reduzidos (triângulos e texturas de 512 px), centralizados e, nos móveis, achatados na altura por `tools/modelos-3d.mjs`.
 
 | Arquivo | Modelo no Poly Haven |
 |---|---|
+| arbusto.glb | Montado por `tools/modelos-3d.mjs` com as folhas do desenho 2D |
+| arvore.glb | Tronco de [tree_small_02](https://polyhaven.com/a/tree_small_02), com a copa montada por `tools/modelos-3d.mjs` com as folhas do desenho 2D |
 | balde.glb | [wooden_bucket_01](https://polyhaven.com/a/wooden_bucket_01) |
 | banco.glb | [painted_wooden_bench](https://polyhaven.com/a/painted_wooden_bench) |
 | banquinho.glb | [wooden_stool_01](https://polyhaven.com/a/wooden_stool_01) |
@@ -28,6 +30,7 @@ Foram reduzidos (triângulos e texturas de 512 px), centralizados e, nos móveis
 | pedregulho.glb | [boulder_01](https://polyhaven.com/a/boulder_01) |
 | rocha-escura.glb | [rock_07](https://polyhaven.com/a/rock_07) |
 | rocha-grande.glb | [namaqualand_boulder_04](https://polyhaven.com/a/namaqualand_boulder_04) |
+| rochas.glb | [rock_moss_set_02](https://polyhaven.com/a/rock_moss_set_02) (sete pedras, arrumadas como no desenho 2D) |
 | rochas-quebradas.glb | [namaqualand_boulder_02](https://polyhaven.com/a/namaqualand_boulder_02) |
 | samambaia.glb | [fern_02](https://polyhaven.com/a/fern_02) (uma das plantas do conjunto) |
 | tronco.glb | [dead_tree_trunk](https://polyhaven.com/a/dead_tree_trunk) |
