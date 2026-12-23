@@ -158,6 +158,7 @@ test('exporta para mesa virtual (.dd2vtt) com paredes e imagem', async ({ page }
 });
 
 test('exporta PDF em escala real dividido em folhas', async ({ page }) => {
+  test.slow(); // são 36 folhas em alta resolução
   await fileAction(page, 'Exportar');
   await page.getByLabel('PDF para imprimir').check();
   await expect(page.getByRole('dialog')).toContainText('36 folhas A4');
