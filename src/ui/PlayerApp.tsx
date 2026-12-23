@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { parseMap } from '../core/doc/serialize';
 import { Editor } from '../editor/Editor';
 import { listenToGm, ROOM_QUERY } from '../editor/playerSync';
-import { joinRoom } from '../online/room';
+import { joinRoom, type JoinedRoom } from '../online/room';
 import { validRoomCode } from '../online/protocol';
 import { MapView } from '../render/MapView';
 import { DiceTable } from '../table/DiceTable';
+import type { PlayerSeat } from '../online/seats';
+import { currentLayout } from './layout';
 import { DiceFlash, TableDock, type DockTab } from './table/TableDock';
 
 /**
@@ -23,7 +25,8 @@ export function PlayerApp() {
   const viewRef = useRef<MapView | null>(null);
   // Sala online: o painel começa aberto (cada jogador rola do próprio aparelho).
   // Janela no mesmo navegador (TV, 2º monitor): começa fechado e mostra as rolagens do mestre em 3D.
-  const [dock, setDock] = useState<DockTab | null>(room !== null ? 'dados' : null);
+  const [dock, setDock] = useState<DockTab | null>(room !== null ? 'personagem' : null);
+  const [seat, setSeat] = useState<PlayerSeat | null>(null);
 
   useEffect(() => {
     document.title = 'Atlas Board · Jogadores';
@@ -31,18 +34,26 @@ export function PlayerApp() {
     viewRef.current = view;
     void view.mount(hostRef.current!);
     (window as unknown as { atlas?: unknown }).atlas = { editor, view };
+    let joined: JoinedRoom | null = null;
     const onMap = (map: Parameters<typeof parseMap>[0]) => {
       try {
-        editor.loadDocument(parseMap(map));
+        const doc = parseMap(map);
+        if (joined) joined.seat.loadMap(doc); else editor.loadDocument(doc);
         setConnected(true);
       } catch {
         // Mensagem inválida: mantém o mapa atual.
       }
     };
     // Sala online (link do mestre) ou janela no mesmo navegador.
-    const stop = room !== null
-      ? (validRoomCode(room) ? joinRoom(room, onMap, (rect) => view.showRect(rect), setStatus, dice) : (setStatus('error'), () => {}))
-      : listenToGm(onMap, (rect) => view.showRect(rect), dice);
+    const onView = (rect: Parameters<MapView['showRect']>[0]) => view.showRect(rect);
+    let stop = () => {};
+    if (room === null) stop = listenToGm(onMap, onView, dice);
+    else if (validRoomCode(room)) {
+      joined = joinRoom(editor, room, onMap, onView, setStatus, dice);
+      stop = joined.stop;
+      view.mover = joined.seat;
+      setSeat(joined.seat);
+    } else setStatus('error');
     return () => {
       stop();
       view.destroy();
@@ -55,11 +66,14 @@ export function PlayerApp() {
       <main className="stage" ref={hostRef} />
       {dock ? (
         <TableDock editor={editor} docVersion={state.docVersion} dice={dice} gm={false} tab={dock} onTab={setDock} onClose={() => setDock(null)}
-          onFocus={(t) => viewRef.current?.centerOn(t)} />
+          onFocus={(t) => (dock === 'personagem' ? viewRef.current?.goToToken(t) : viewRef.current?.centerOn(t))} seat={seat}
+          // No celular o painel cobre o mapa: sai da frente depois da escolha.
+          onChosen={(t) => { viewRef.current?.goToToken(t); if (currentLayout() === 'phone') setDock(null); }} />
       ) : (
-        connected && <button className="dock-open" onClick={() => setDock('dados')}>🎲 Mesa</button>
+        connected && <button className="dock-open" onClick={() => setDock(seat ? 'personagem' : 'dados')}>🎲 Mesa</button>
       )}
       <DiceFlash dice={dice} />
+      {seat && connected && <SeatNotice seat={seat} />}
       {!connected && (
         <div className="player-wait" role="status">
           {room === null
@@ -71,4 +85,19 @@ export function PlayerApp() {
       )}
     </div>
   );
+}
+
+/** Avisos do movimento: esperando o mestre, recusado ou sem resposta. */
+function SeatNotice({ seat }: { seat: PlayerSeat }) {
+  useSyncExternalStore(seat.subscribe, seat.getVersion);
+  const [closed, setClosed] = useState(0);
+  const { notice } = seat;
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setClosed(notice.at), 5000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+  if (seat.waiting) return <div className="notice" role="status" data-testid="notice">Esperando o mestre permitir o movimento…</div>;
+  if (!notice || notice.at === closed) return null;
+  return <div className="notice error" role="alert" data-testid="notice">{notice.text}</div>;
 }

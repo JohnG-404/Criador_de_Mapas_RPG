@@ -21,6 +21,21 @@ export interface MapViewEvents {
   onReady?: () => void;
 }
 
+/** Quem move o personagem do jogador na tela dele (ver PlayerSeat). */
+export interface TokenMover {
+  hit(p: Point, slack?: number): boolean;
+  grab(p: Point, slack?: number): boolean;
+  dragTo(p: Point): void;
+  drop(): void;
+  cancelDrag(): void;
+  step(dir: Point): boolean;
+}
+
+/** Raio mínimo (px na tela) para pegar o próprio token com o dedo. */
+const TOUCH_RADIUS_PX = 24;
+/** Tamanho mínimo da célula na tela (px) ao ir até o próprio personagem. */
+const COMFORT_CELL_PX = 40;
+
 /** Abaixo deste tamanho de célula na tela (px), as linhas finas do grid somem. */
 const MIN_CELL_SCREEN_PX = 6;
 /** A cada quantas células desenha uma linha mais forte (só no grid quadrado). */
@@ -31,7 +46,9 @@ const MAX_EXPORT_SIDE = 8192;
 
 type Drag =
   | { kind: 'pan'; pointerId: number; last: Point }
-  | { kind: 'tool'; pointerId: number };
+  | { kind: 'tool'; pointerId: number }
+  | { kind: 'token'; pointerId: number }
+  | { kind: 'pinch'; pointerId: number; a: Point; b: Point; other: number };
 
 /**
  * Visualização 2D do mapa com PixiJS. Lê o documento e a câmera; as edições
@@ -40,6 +57,8 @@ type Drag =
 export class MapView {
   readonly app = new Application();
   readonly camera = new Camera();
+  /** Só na tela do jogador, na sala online. */
+  mover: TokenMover | null = null;
   private world = new Container();
   private mapLayer = new Graphics();
   private terrain: TerrainRenderer | null = null;
@@ -76,6 +95,8 @@ export class MapView {
   private gridCache: (CellRange & { zoom: number; showGrid: boolean }) | null = null;
   private mapCacheZoom = 0;
   private drag: Drag | null = null;
+  /** Último ponto da tela tocado ao arrastar o token (início da pinça). */
+  private tokenTouch: Point = { x: 0, y: 0 };
   private spaceDown = false;
   private destroyed = false;
   private rafId = 0;
@@ -172,6 +193,20 @@ export class MapView {
     this.camera.x = p.x - r.width / 2;
     this.camera.y = p.y - r.height / 2;
     this.afterCameraChange();
+  }
+
+  /** Vai até o personagem, aproximando se as células estiverem pequenas demais para mover com o dedo. */
+  goToToken(p: Point) {
+    const cell = this.doc.grid.cellSize * this.camera.zoom;
+    if (cell < COMFORT_CELL_PX) this.zoomBy(COMFORT_CELL_PX / cell);
+    this.centerOn(p);
+  }
+
+  /** Centraliza só se o ponto estiver perto da borda da tela ou fora dela. */
+  keepInView(p: Point) {
+    const r = this.camera.visibleWorldRect();
+    const mx = r.width * 0.12, my = r.height * 0.12;
+    if (p.x < r.x + mx || p.x > r.x + r.width - mx || p.y < r.y + my || p.y > r.y + r.height - my) this.centerOn(p);
   }
 
   /** Área do mundo visível agora (para mandar aos jogadores). */
@@ -440,7 +475,8 @@ export class MapView {
     if (this.mode === 'gm') {
       this.drawHover();
       this.drawOverlay();
-    }
+    } else this.overlayLayer.clear();
+    this.drawGuides();
     this.app.render();
   }
 
@@ -590,6 +626,37 @@ export class MapView {
     const tok = this.editor.selectedToken();
     if (tok && this.layers?.tokens.visible) {
       g.circle(tok.x, tok.y, (tok.size * cell) / 2 * 0.9 + pad).stroke({ width: 2 / z, color: theme.selection, alpha: 1 });
+    }
+  }
+
+  /** Movimentos de jogadores: traço da origem ao destino, e o anel no token que este jogador controla. */
+  private drawGuides() {
+    const g = this.overlayLayer;
+    const z = this.camera.zoom;
+    const cell = this.doc.grid.cellSize;
+    const radius = (id: string) => ((this.doc.tokens.get(id)?.size ?? 1) * cell) / 2 * 0.9 + 3 / z;
+    const own = this.editor.ownToken ? this.doc.tokens.get(this.editor.ownToken) : undefined;
+    if (own) {
+      g.circle(own.x, own.y, radius(own.id)).stroke({ width: 5 / z, color: 0x000000, alpha: 0.5 });
+      g.circle(own.x, own.y, radius(own.id)).stroke({ width: 2.5 / z, color: theme.selection, alpha: 1 });
+    }
+    for (const m of this.editor.guides) {
+      if (m.map !== this.doc.id) continue;
+      const color = m.bad ? theme.danger : theme.selection;
+      for (const [width, c, alpha] of [[6 / z, 0x000000, 0.5], [3 / z, color, 1]] as const) {
+        g.moveTo(m.from.x, m.from.y).lineTo(m.to.x, m.to.y).stroke({ width, color: c, alpha, cap: 'round' });
+      }
+      g.circle(m.from.x, m.from.y, 4 / z).fill(color).stroke({ width: 1.5 / z, color: 0x000000, alpha: 0.6 });
+      const r = radius(m.token);
+      g.circle(m.to.x, m.to.y, r).fill({ color, alpha: 0.2 });
+      dashedCircle(g, m.to.x, m.to.y, r, 6 / z, 4 / z);
+      g.stroke({ width: 2.5 / z, color, alpha: 1 });
+      // Além da cor, um X marca o destino impossível.
+      if (m.bad) {
+        const k = r * 0.5;
+        g.moveTo(m.to.x - k, m.to.y - k).lineTo(m.to.x + k, m.to.y + k).moveTo(m.to.x + k, m.to.y - k).lineTo(m.to.x - k, m.to.y + k)
+          .stroke({ width: 3 / z, color, alpha: 1, cap: 'round' });
+      }
     }
   }
 
@@ -757,7 +824,8 @@ export class MapView {
   private updateCursor() {
     const canvas = this.app.canvas;
     if (!canvas) return;
-    if (this.drag?.kind === 'pan') canvas.style.cursor = 'grabbing';
+    if (this.drag?.kind === 'pan' || this.drag?.kind === 'token') canvas.style.cursor = 'grabbing';
+    else if (!this.spaceDown && this.lastPointer && this.mover?.hit(this.lastPointer)) canvas.style.cursor = 'move';
     else if (this.spaceDown || !this.toolEdits) canvas.style.cursor = 'grab';
     else if (this.editor.getState().tool === 'select') canvas.style.cursor = 'default';
     else if (!this.editor.toolLayerEditable) canvas.style.cursor = 'not-allowed';
@@ -785,14 +853,25 @@ export class MapView {
 
     on(canvas, 'pointerdown', (e) => {
       canvas.focus();
-      if (this.drag) return;
       const p = this.localPoint(e);
+      // Tela do jogador: o segundo dedo começa a pinça (e larga o token no lugar de antes).
+      const d = this.drag;
+      if (d && this.mode === 'player' && e.pointerType === 'touch' && d.kind !== 'pinch') {
+        if (d.kind === 'token') this.mover?.cancelDrag();
+        this.drag = { kind: 'pinch', pointerId: d.pointerId, a: d.kind === 'pan' ? d.last : this.tokenTouch, b: p, other: e.pointerId };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+      if (d) return;
       // Botão esquerdo usa a ferramenta; meio/direito, Espaço ou a ferramenta Mover arrastam o mapa.
       const useTool = e.button === 0 && this.toolEdits && !this.spaceDown;
       canvas.setPointerCapture(e.pointerId);
       if (useTool) {
         this.drag = { kind: 'tool', pointerId: e.pointerId };
         this.editor.pointerDown(this.camera.screenToWorld(p), mods(e));
+      } else if (e.button === 0 && !this.spaceDown && this.mover?.grab(this.camera.screenToWorld(p), e.pointerType === 'touch' ? TOUCH_RADIUS_PX / this.camera.zoom : 0)) {
+        this.drag = { kind: 'token', pointerId: e.pointerId };
+        this.tokenTouch = p;
       } else {
         this.drag = { kind: 'pan', pointerId: e.pointerId, last: p };
       }
@@ -802,12 +881,27 @@ export class MapView {
     on(canvas, 'pointermove', (e) => {
       const p = this.localPoint(e);
       const d = this.drag;
+      if (d?.kind === 'pinch') {
+        if (e.pointerId !== d.pointerId && e.pointerId !== d.other) return;
+        const a = e.pointerId === d.pointerId ? p : d.a, b = e.pointerId === d.other ? p : d.b;
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        this.camera.panBy(mid.x - (d.a.x + d.b.x) / 2, mid.y - (d.a.y + d.b.y) / 2);
+        this.camera.zoomAt(mid, Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) / Math.max(1, Math.hypot(d.a.x - d.b.x, d.a.y - d.b.y)));
+        d.a = a;
+        d.b = b;
+        this.afterCameraChange();
+        return;
+      }
       if (d && d.pointerId === e.pointerId) {
         if (d.kind === 'pan') {
           this.camera.panBy(p.x - d.last.x, p.y - d.last.y);
           d.last = p;
           this.afterCameraChange();
-        } else {
+        } else if (d.kind === 'token') {
+          this.tokenTouch = p;
+          this.mover?.dragTo(this.camera.screenToWorld(p));
+        }
+        else {
           this.editor.pointerMove(this.camera.screenToWorld(p), mods(e));
         }
       }
@@ -816,11 +910,20 @@ export class MapView {
       this.altDown = e.altKey;
       if (!this.drag) this.editor.hover(world, { alt: e.altKey });
       this.setHover(this.doc.grid.worldToCell(this.camera.screenToWorld(p)));
+      if (this.mover && !this.drag) this.updateCursor();
     });
 
     const endDrag = (e: PointerEvent) => {
+      const pinch = this.drag;
+      if (pinch?.kind === 'pinch' && (e.pointerId === pinch.pointerId || e.pointerId === pinch.other)) {
+        // Sobrou um dedo: continua arrastando o mapa com ele.
+        const first = e.pointerId === pinch.other;
+        this.drag = { kind: 'pan', pointerId: first ? pinch.pointerId : pinch.other, last: first ? pinch.a : pinch.b };
+        return;
+      }
       if (this.drag?.pointerId !== e.pointerId) return;
       if (this.drag.kind === 'tool') this.editor.pointerUp();
+      if (this.drag.kind === 'token') { if (e.type === 'pointercancel') this.mover?.cancelDrag(); else this.mover?.drop(); }
       this.drag = null;
       this.updateCursor();
     };
@@ -851,6 +954,14 @@ export class MapView {
       if (isTypingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const pan = 64;
       if (!getA11y().letterShortcuts && ['+', '=', '-', '_', '0'].includes(e.key)) return;
+      // Tela do jogador: as setas andam com o personagem (com Shift, movem o mapa).
+      const dir = e.shiftKey ? undefined : ARROWS[e.key];
+      if (dir && this.mover?.step(dir)) {
+        const own = this.editor.ownToken ? this.doc.tokens.get(this.editor.ownToken) : undefined;
+        if (own) this.keepInView(own);
+        e.preventDefault();
+        return;
+      }
       switch (e.key) {
         case '+': case '=': this.zoomIn(); break;
         case '-': case '_': this.zoomOut(); break;
@@ -870,6 +981,10 @@ export class MapView {
     this.updateCursor();
   }
 }
+
+const ARROWS: Record<string, Point | undefined> = {
+  ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+};
 
 function mods(e: PointerEvent) {
   return { shift: e.shiftKey, alt: e.altKey };

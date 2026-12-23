@@ -418,3 +418,30 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 .area-covered { border: 1px dashed #f0f0f0; border-radius: 6px; padding: 6px 8px; margin: 6px 0; font-size: 12px; background: rgba(255, 255, 255, 0.05); }
 .area-covered p { margin: 0 0 6px; line-height: 1.4; }
 .area-covered button { background: linear-gradient(180deg, var(--btn-top), var(--btn-bot)); border: 1px solid var(--btn-border); border-radius: 6px; cursor: pointer; color: var(--text); padding: 4px 8px; font-size: 12px; }
+
+/* ---- sala online: personagem do jogador, jogadores e pedidos de movimento */
+.character-panel { display: flex; flex-direction: column; gap: 8px; }
+.character-mine { display: flex; align-items: center; gap: 10px; }
+.character-mine strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.character-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dock-body .character-list button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; text-align: left; font-weight: 600; }
+.character-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.character-list small { color: var(--muted); font-weight: 400; }
+.dialog fieldset.move-mode { display: block; min-width: 0; }
+.dialog .move-mode .segmented { margin: 0; }
+.dialog .move-mode .help { margin-top: 6px; }
+.room-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow-y: auto; }
+.room-players li { display: grid; grid-template-columns: 1fr minmax(0, 1fr); gap: 10px; align-items: center; font-size: 13px; }
+.room-players li > span { overflow: hidden; text-overflow: ellipsis; }
+.room-players select { font: inherit; color: var(--text); background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+.move-requests { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 19; display: flex; flex-direction: column; gap: 6px; max-width: calc(100vw - 24px); zoom: var(--ui-scale); }
+.move-request {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px; color: var(--text);
+  background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 6px 24px #0008;
+}
+.move-request span { flex: 1 1 200px; }
+.move-request button { font: inherit; cursor: pointer; color: var(--text); background: var(--panel-2); border: 1px solid var(--panel-border); border-radius: 6px; padding: 6px 12px; }
+.move-request button.primary { background: var(--accent); color: #1b1e26; border-color: var(--accent); font-weight: 600; }
+.move-request button:focus-visible, .room-players select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[data-contrast='alto'] .move-request, [data-contrast='alto'] .move-request button { background: #000; color: #fff; border: 2px solid #fff; }
+[data-contrast='alto'] .move-request button.primary { background: #ffd400; color: #000; border-color: #ffd400; }

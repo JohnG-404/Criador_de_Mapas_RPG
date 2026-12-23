@@ -2,6 +2,7 @@ import { ItemsCommand, newId } from '../core/doc/ItemLayer';
 import { FOG_CLEAR, FOG_HIDDEN, MapDocument, type NewMapOptions } from '../core/doc/MapDocument';
 import { CUSTOM_ASSET_PREFIX, DEFAULT_VISION, hitLink, hitNote, hitObject, hitToken, OBJECT_ASSETS, TOKEN_COLORS, type MapLink, type MapObject, type Note, type Token } from '../core/doc/objects';
 import { parseMap, serializeDoc, type Campaign } from '../core/doc/serialize';
+import { checkWalk, type WalkResult } from '../core/doc/movement';
 import { AmbientCommand, cellsSeenByPlayers, clampRadius, objectLight, TORCH_LIGHT, type Ambient, type LightSpec } from '../core/doc/lighting';
 import type { ItemLayer } from '../core/doc/ItemLayer';
 import { EMPTY, TERRAINS } from '../core/doc/terrain';
@@ -98,6 +99,16 @@ export interface Ruler { a: Point; b: Point; cells: number; meters: number }
 export const MIN_BRUSH = 1;
 export const MAX_BRUSH = 9;
 
+/** Traço de um movimento pedido ou em andamento (sala online). */
+export interface MoveGuide {
+  map: string;
+  token: string;
+  from: Point;
+  to: Point;
+  /** O movimento não é possível. */
+  bad?: boolean;
+}
+
 export interface EditorState {
   tool: ToolId;
   terrain: number;
@@ -178,6 +189,10 @@ export class Editor {
   private hoverAlt = false;
   overlay: Overlay = { wallPreview: null, doorPreview: null, eraseTarget: null, ruler: null, marquee: null };
   private overlayListeners = new Set<() => void>();
+  /** Movimentos de jogadores a desenhar por cima do mapa. */
+  guides: MoveGuide[] = [];
+  /** Tela do jogador: o token que ele pode mover. */
+  ownToken: string | null = null;
 
   constructor(options: NewMapOptions = DEFAULT_MAP) {
     this.doc = new MapDocument(options);
@@ -280,6 +295,12 @@ export class Editor {
     this.overlayListeners.add(fn);
     return () => { this.overlayListeners.delete(fn); };
   }
+  setGuides(guides: MoveGuide[], ownToken: string | null = null) {
+    if (!guides.length && !this.guides.length && ownToken === this.ownToken) return;
+    this.guides = guides;
+    this.ownToken = ownToken;
+    this.overlayListeners.forEach((fn) => fn());
+  }
   setTerrain(terrain: number) {
     this.set({ terrain, tool: this.state.tool === 'brush' || this.state.tool === 'bucket' ? this.state.tool : 'brush' });
   }
@@ -310,8 +331,7 @@ export class Editor {
   }
 
   /** Comando que revela a névoa nas células vistas pelos personagens de jogador (null se nada muda). */
-  private visionFogCommand(): PaintCommand | null {
-    const { doc } = this;
+  private visionFogCommand(doc = this.doc): PaintCommand | null {
     const cmd = new PaintCommand(doc.fog, 'Visão');
     for (const i of cellsSeenByPlayers(doc)) cmd.paint(i % doc.grid.cols, Math.floor(i / doc.grid.cols), FOG_CLEAR);
     if (cmd.isEmpty()) return null;
@@ -1088,6 +1108,33 @@ export class Editor {
     layer.put(d.id, d.before);
     const label = { objects: 'Mover objeto', notes: 'Mover nota', links: 'Mover passagem', tokens: 'Mover token' }[d.layer];
     this.commit(layer, label, [[d.id, after]]);
+  }
+
+  /**
+   * Move o personagem de um jogador (sala online) no mapa que os jogadores veem,
+   * respeitando paredes, portas fechadas e névoa. No mapa aberto entra no
+   * histórico, então o mestre pode desfazer.
+   */
+  movePlayerToken(id: string, to: Point, who: string): WalkResult | { ok: false; reason: 'ocupado' | 'mapa' } {
+    const doc = this.playerDoc;
+    const t = doc.tokens.get(id);
+    if (!t?.pc) return { ok: false, reason: 'mapa' };
+    const held = doc === this.doc && ((this.moveDrag?.layer === 'tokens' && this.moveDrag.id === id)
+      || !!this.groupDrag?.before.some((b) => b.layer === 'tokens' && b.item.id === id));
+    if (held) return { ok: false, reason: 'ocupado' };
+    const walk = checkWalk(doc, t, to);
+    if (!walk.ok || (walk.x === t.x && walk.y === t.y)) return walk;
+    const next: Token = { ...t, x: walk.x, y: walk.y };
+    if (doc === this.doc) {
+      this.commit(doc.tokens, `${who} moveu ${t.name}`, [[id, next]]);
+    } else {
+      // Mapa que não está aberto não tem histórico: muda direto e avisa quem salva e quem mostra.
+      doc.tokens.put(id, next);
+      doc.tokens.emit();
+      if (this.state.autoReveal) this.visionFogCommand(doc);
+      this.set({ campaignVersion: this.state.campaignVersion + 1 });
+    }
+    return walk;
   }
 
   // ---- seleção em área

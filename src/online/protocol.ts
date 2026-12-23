@@ -3,6 +3,7 @@ import { serializeDoc } from '../core/doc/serialize';
 import { darknessHides } from '../core/doc/lighting';
 import { FOG_HIDDEN, type MapDocument } from '../core/doc/MapDocument';
 import type { ViewRect } from '../editor/playerSync';
+import type { MoveMode, Seat } from './seats';
 
 /** Mensagens da sala online (Supabase Realtime, canal broadcast). */
 export type RoomMessage =
@@ -12,7 +13,17 @@ export type RoomMessage =
   /** Rolagem de dados pública (as ocultas do mestre nunca são enviadas). */
   | { type: 'roll'; roll: unknown }
   /** Crônica recente, para quem acabou de entrar. */
-  | { type: 'rolls'; list: unknown };
+  | { type: 'rolls'; list: unknown }
+  /** Jogador se apresenta (ao entrar e quando troca de nome). */
+  | { type: 'join'; id: string; name: string }
+  /** Jogador escolhe o personagem (null = larga o que tem). */
+  | { type: 'claim'; id: string; token: string | null }
+  /** Jogador pede para mover o próprio personagem. `n` cresce a cada pedido. */
+  | { type: 'move'; id: string; n: number; token: string; map: string; x: number; y: number }
+  /** Mestre: quem está na sala, de quem é cada personagem e como o movimento funciona. */
+  | { type: 'seats'; mode: MoveMode; list: Seat[] }
+  /** Mestre responde a um pedido: feito, esperando aprovação ou recusado (com a posição que vale). */
+  | { type: 'moved'; id: string; n: number; token: string; map: string; x: number; y: number; status: 'ok' | 'wait' | 'no'; reason?: string };
 
 /** Cada mensagem do Realtime tem limite de tamanho; o mapa vai em pedaços. */
 export const CHUNK_CHARS = 180_000;

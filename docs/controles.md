@@ -61,6 +61,8 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Janela dos jogadores | Menu **Mesa ao vivo → Janela dos jogadores**: abre uma janela só com o mapa e a névoa opaca, atualizada a cada edição (arraste para outro monitor ou TV) |
 | Enquadrar os jogadores | Menu **Mesa ao vivo → Mostrar esta área**: a janela dos jogadores passa a mostrar o que você está vendo |
 | Sala online | Menu **Mesa ao vivo → Sala online**: abre uma sala e gera um link. Os jogadores abrem o link em qualquer computador ou celular e veem o mapa ao vivo, com a névoa opaca. Notas do mestre e inimigos escondidos pela névoa não são enviados. Usa o Realtime do Supabase |
+| Jogadores movem o próprio token | Na sala online, cada jogador escolhe o seu personagem na aba **Personagem** (só aparecem tokens marcados como Personagem de jogador) e arrasta o token ou usa as setas do teclado; `Shift`+setas move o mapa. No celular, arraste com um dedo e aproxime com dois. Paredes, portas fechadas e a névoa barram o caminho. No mapa escuro dá para tatear uma célula por vez |
+| Controlar o movimento | Na janela **Sala online**, o mestre escolhe **Livre**, **Com aprovação** (cada pedido aparece no mapa com Permitir e Recusar) ou **Bloqueado**, e pode trocar o personagem de cada jogador. O movimento entra no desfazer do mestre (Ctrl+Z) quando o mapa dos jogadores é o que está aberto |
 
 ## Salvar, abrir e exportar
 

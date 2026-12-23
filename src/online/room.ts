@@ -1,14 +1,17 @@
 import type { MapFile } from '../core/doc/serialize';
 import type { Editor } from '../editor/Editor';
 import type { ViewRect } from '../editor/playerSync';
-import { ChunkAssembler, forPlayers, toChunks, type RoomMessage } from './protocol';
+import { ChunkAssembler, forPlayers, newRoomCode, toChunks, validRoomCode, type RoomMessage } from './protocol';
 import { openRoomChannel, type RoomChannel } from './transport';
 import type { DiceTable } from '../table/DiceTable';
+import { PlayerSeat, SeatTable } from './seats';
 
 const SEND_DELAY_MS = 400;
 
 export interface HostedRoom {
   code: string;
+  /** Jogadores, personagens e pedidos de movimento. */
+  seats: SeatTable;
   showView(rect: ViewRect): void;
   stop(): void;
 }
@@ -25,6 +28,7 @@ export async function hostRoom(
   let timer = 0;
   let lastView: ViewRect | null = null;
   let lastMap = editor.playerDoc.id;
+  const seats = new SeatTable(editor, (m) => ch.send(m));
   const send = () => {
     timer = 0;
     version += 1;
@@ -40,31 +44,57 @@ export async function hostRoom(
       schedule();
       if (dice) ch.send({ type: 'rolls', list: dice.log.publicHistory() });
     } else if (m?.type === 'roll') dice?.receive(m.roll);
+    else seats.receive(m);
   });
   const offDice = dice?.addSender((roll) => ch.send({ type: 'roll', roll }));
-  ch.onPeers((n) => events.onPeers?.(n));
+  ch.onPeers((n, players) => { events.onPeers?.(n); seats.setOnline(players); });
   ch.onStatus((s) => { events.onStatus?.(s); if (s === 'online') schedule(); });
-  const offChange = editor.onDocChange(schedule);
+  const offChange = editor.onDocChange(() => { schedule(); seats.refresh(); });
   return {
     code,
+    seats,
     showView: (rect) => { lastView = rect; lastMap = editor.playerDoc.id; ch.send({ type: 'view', rect }); },
-    stop: () => { offDice?.(); offChange(); window.clearTimeout(timer); ch.close(); },
+    stop: () => { offDice?.(); offChange(); window.clearTimeout(timer); editor.setGuides([]); ch.close(); },
   };
 }
 
-/** Jogador: entra na sala e recebe o mapa e o enquadramento do mestre. */
+export interface JoinedRoom {
+  seat: PlayerSeat;
+  stop(): void;
+}
+
+/** O id do jogador fica na aba: recarregar a página devolve o mesmo personagem. */
+function rememberedSeat(code: string): string {
+  const key = `atlas-board:lugar:${code}`;
+  try {
+    const saved = sessionStorage.getItem(key);
+    if (validRoomCode(saved)) return saved;
+    const id = newRoomCode();
+    sessionStorage.setItem(key, id);
+    return id;
+  } catch {
+    return newRoomCode();
+  }
+}
+
+/** Jogador: entra na sala, recebe o mapa e o enquadramento do mestre e pode mover o próprio personagem. */
 export function joinRoom(
+  editor: Editor,
   code: string,
   onMap: (map: MapFile) => void,
   onView: (rect: ViewRect) => void,
   onStatus?: (s: 'connecting' | 'online' | 'error') => void,
   dice?: DiceTable,
-): () => void {
+): JoinedRoom {
   let ch: RoomChannel | null = null;
   let closed = false;
   let offDice: (() => void) | undefined;
+  let offName: (() => void) | undefined;
   const asm = new ChunkAssembler();
-  void openRoomChannel(code, 'player').then((c) => {
+  const seat = new PlayerSeat(editor, (m) => ch?.send(m), rememberedSeat(code));
+  let name = dice?.name ?? '';
+  const hello = () => { ch?.send({ type: 'hello' }); seat.join(name); };
+  void openRoomChannel(code, 'player', seat.id).then((c) => {
     if (closed) { c.close(); return; }
     ch = c;
     c.onMessage((m: RoomMessage) => {
@@ -74,11 +104,17 @@ export function joinRoom(
       } else if (m?.type === 'view' && m.rect) onView(m.rect);
       else if (m?.type === 'roll') dice?.receive(m.roll);
       else if (m?.type === 'rolls') dice?.receiveHistory(m.list);
+      else seat.receive(m);
     });
     offDice = dice?.addSender((roll) => c.send({ type: 'roll', roll }));
-    c.onStatus((s) => { onStatus?.(s); if (s === 'online') c.send({ type: 'hello' }); });
+    offName = dice?.subscribe(() => {
+      if (dice.name === name) return;
+      name = dice.name;
+      seat.join(name);
+    });
+    c.onStatus((s) => { onStatus?.(s); if (s === 'online') hello(); });
     // Quando o mestre entra depois do jogador, a presença avisa e pedimos o mapa de novo.
-    c.onPeers(() => c.send({ type: 'hello' }));
+    c.onPeers(hello);
   }).catch(() => onStatus?.('error'));
-  return () => { closed = true; offDice?.(); ch?.close(); };
+  return { seat, stop: () => { closed = true; offDice?.(); offName?.(); seat.stop(); ch?.close(); } };
 }
