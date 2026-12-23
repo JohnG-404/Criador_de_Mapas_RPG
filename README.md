@@ -90,7 +90,7 @@ Para testar algo que ainda não foi publicado, o workflow `App de desktop` gera 
 
 Os instaladores não têm assinatura digital, então o Windows SmartScreen pode avisar na primeira vez ("Mais informações → Executar assim mesmo"). No macOS, abra com o botão direito → Abrir.
 
-Enviar uma tag `v*` (por exemplo `v0.5.0`) publica uma release nova com os instaladores dos três sistemas. O mesmo vale para **Actions → App de desktop → Run workflow** com "Publicar uma release" marcado, que cria a tag sozinho. A versão vem do `package.json` (e do `src-tauri/Cargo.toml`).
+Enviar uma tag `v*` (por exemplo `v0.5.0`) publica uma release nova com os instaladores dos três sistemas. O mesmo vale para **Actions → App de desktop → Run workflow** com "Publicar uma release" marcado, que cria a tag sozinho. A versão vem do `package.json` (e do `src-tauri/Cargo.toml`). As notas da página vêm de `docs/versoes/X.Y.Z.md`, que precisa existir antes de publicar.
 
 ### Chave das atualizações
 
