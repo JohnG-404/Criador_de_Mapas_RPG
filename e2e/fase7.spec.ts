@@ -78,3 +78,30 @@ test('vista 3D abre, acompanha a edição e volta ao 2D', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('view-3d')).toHaveCount(0);
 });
+
+/** Mapa com um barril (tem modelo 3D) e uma árvore (fatias do desenho), aberto na vista 3D. */
+async function openProps(page: Page) {
+  await page.goto('/');
+  await ready(page);
+  await page.evaluate(() => {
+    const { doc } = (window as unknown as { atlas: { editor: { doc: { objects: { put(id: string, o: unknown): void; emit(): void } } } } }).atlas.editor;
+    doc.objects.put('b', { id: 'b', asset: 'barril', x: 400, y: 400, rot: 0, scale: 1 });
+    doc.objects.put('a', { id: 'a', asset: 'arvore', x: 600, y: 400, rot: 0, scale: 1 });
+    doc.objects.emit();
+  });
+  await page.getByRole('button', { name: 'Ver em 3D' }).click();
+  await expect(page.locator('canvas[data-testid="map-3d"]')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+}
+
+test('vista 3D baixa só os modelos dos objetos do mapa', async ({ page }) => {
+  const models: Array<[string, number]> = [];
+  page.on('response', (r) => { if (r.url().includes('.glb')) models.push([new URL(r.url()).pathname, r.status()]); });
+  await openProps(page);
+  expect(models).toEqual([[expect.stringMatching(/barril.*\.glb$/), 200]]);
+});
+
+test('vista 3D abre mesmo se o modelo não baixar', async ({ page }) => {
+  await page.route('**/*.glb', (r) => r.abort());
+  await openProps(page);
+  await expect(page.locator('canvas[data-testid="map-3d"]')).toHaveAttribute('data-layers', /props/);
+});
