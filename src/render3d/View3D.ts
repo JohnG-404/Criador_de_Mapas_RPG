@@ -10,6 +10,7 @@ import type { MapDocument } from '../core/doc/MapDocument';
 import { isCustomAsset, objectAsset } from '../core/doc/objects';
 import { OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures';
 import { TOKEN_ART_URLS } from '../render/tokenArt';
+import { ModelLibrary, type ModelPart } from './models3d';
 import { PropBuilder } from './props3d';
 import { buildSceneData, groundHeights, type Box, type SceneData, type WallHeight } from './sceneData';
 
@@ -32,8 +33,8 @@ const MAX_PIXEL_RATIO = 1.5;
 
 /**
  * Vista 3D do mapa (three.js): chão com a textura do 2D e a água afundada,
- * paredes e portas extrudadas, objetos em volume (fatias empilhadas do
- * próprio desenho) e tokens como miniaturas. Só leitura: observa o documento.
+ * paredes e portas extrudadas, objetos com modelo 3D (ou fatias empilhadas
+ * do próprio desenho, quando não há modelo) e tokens como miniaturas. Só leitura: observa o documento.
  *
  * Desempenho: a cena é dividida em camadas (chão, paredes, objetos,
  * miniaturas) e cada edição refaz só a camada afetada; objetos iguais são
@@ -50,6 +51,7 @@ export class View3D {
   private textures = new Map<string, Promise<Texture>>();
   private layers: Record<Layer, Group> = { ground: new Group(), walls: new Group(), props: new Group(), minis: new Group() };
   private props = new PropBuilder();
+  private models = new ModelLibrary();
   private shared = new SharedMinis();
   private labels = new Map<string, CanvasTexture>();
   private groundTex: CanvasTexture | null = null;
@@ -144,6 +146,7 @@ export class View3D {
     this.controls.dispose();
     for (const k of ALL_LAYERS) this.clearLayer(k);
     this.props.dispose();
+    this.models.dispose();
     this.shared.dispose();
     this.labels.forEach((t) => t.dispose());
     this.groundTex?.dispose();
@@ -266,12 +269,15 @@ export class View3D {
     const wallTex = new Map<string, Texture>();
     const propTex = new Map<string, Texture>();
     const tokenTex = new Map<string, Texture>();
+    const models = new Map<string, ModelPart[]>();
     await Promise.all([
       ...(layers.has('walls') ? [...new Set(s.boxes.map((b) => b.style)), 'madeira'] : []).map(async (k) => {
         const url = WALL_TEXTURE_URLS[k];
         if (url) wallTex.set(k, await this.texture(`wall:${k}`, url, true));
       }),
       ...(layers.has('props') ? [...new Set(s.props.map((p) => p.asset))] : []).map(async (k) => {
+        const model = await this.models.load(k);
+        if (model) { models.set(k, model); return; }
         const t = this.propTexture(k);
         const tex = t && await t.catch(() => null);
         if (tex) propTex.set(k, tex);
@@ -293,7 +299,7 @@ export class View3D {
       this.placeSun(s);
     }
     if (layers.has('walls')) { this.clearLayer('walls'); this.addWalls(s.boxes, wallTex); }
-    if (layers.has('props')) { this.clearLayer('props'); this.add('props', this.props.build(s.props, propTex)); }
+    if (layers.has('props')) { this.clearLayer('props'); this.add('props', this.props.build(s.props, propTex, models)); }
     if (layers.has('minis')) { this.clearLayer('minis'); this.addMinis(s, tokenTex); }
     this.frame(s);
     this.renderer.shadowMap.needsUpdate = true;
