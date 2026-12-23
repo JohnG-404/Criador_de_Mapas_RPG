@@ -1,8 +1,10 @@
 import { Assets, BufferImageSource, Container, Geometry, Mesh, Shader, Texture } from 'pixi.js';
 import type { MapDocument } from '../core/doc/MapDocument';
 import { TERRAINS, WATER_ID } from '../core/doc/terrain';
+import type { Rect } from '../core/grid/GridSystem';
 import { CHUNK_SIZE, chunkKey, type ChunkKey, type DirtyCells } from '../core/doc/TerrainLayer';
 import { buildChunkMask, MASK_BLUR, MASK_LAYERS, MASK_MARGIN_CELLS, MASK_SLOTS, type ChunkMask } from './terrainMask';
+import { effectsClock } from './effectsShader';
 import { terrainFragment, TERRAIN_VERTEX } from './terrainShader';
 import { TERRAIN_TEXTURE_URLS, TEXTURE_CELLS } from './terrainTextures';
 
@@ -12,6 +14,8 @@ interface ChunkView {
   data: Uint8Array;
   /** Terrenos ligados aos slots do shader (muda quando um terreno novo entra no chunk). */
   slotsKey: string;
+  water: boolean;
+  quad: Rect;
 }
 
 /**
@@ -72,6 +76,14 @@ export class TerrainRenderer {
     this.container.destroy({ children: true });
   }
 
+  /** Há água nesta área? (por chunk, com folga) */
+  hasWaterIn(r: Rect): boolean {
+    for (const { water, quad: q } of this.chunks.values()) {
+      if (water && q.x < r.x + r.width && q.x + q.width > r.x && q.y < r.y + r.height && q.y + q.height > r.y) return true;
+    }
+    return false;
+  }
+
   /** Marca os chunks cuja máscara inclui as células alteradas (contando a margem e o desfoque). */
   private markDirty(cells: DirtyCells) {
     const reach = MASK_MARGIN_CELLS + Math.ceil(MASK_BLUR / 2) + 1;
@@ -91,7 +103,9 @@ export class TerrainRenderer {
     const layerSize = mask.width * mask.height * 4;
     const layer = (l: number) => mask.data.subarray(l * layerSize, (l + 1) * layerSize);
     const slotsKey = mask.slots.join(',');
+    const water = mask.slots.includes(WATER_ID);
     if (existing) {
+      existing.water = water;
       existing.sources.forEach((s, l) => { s.resource = layer(l); s.update(); });
       if (existing.slotsKey !== slotsKey) {
         const old = existing.mesh.shader;
@@ -124,7 +138,7 @@ export class TerrainRenderer {
     const shader = this.makeShader(sources, mask);
     const mesh = new Mesh({ geometry, shader });
     this.container.addChild(mesh);
-    this.chunks.set(key, { mesh, sources, data: mask.data, slotsKey });
+    this.chunks.set(key, { mesh, sources, data: mask.data, slotsKey, water, quad });
   }
 
   /** Shader do chunk: as máscaras dele e as texturas dos terrenos de cada slot. */
@@ -140,6 +154,7 @@ export class TerrainRenderer {
           const tex = this.textures.get(mask.slots[k]) ?? Texture.WHITE;
           return [`uTex${k + 1}`, tex.source];
         })),
+        effectsClock,
         terrainUniforms: {
           uTexScale: { value: TEXTURE_CELLS * cell, type: 'f32' },
           uCell: { value: cell, type: 'f32' },

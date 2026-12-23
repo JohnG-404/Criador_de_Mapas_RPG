@@ -34,7 +34,7 @@ for (const [w, h] of [[1280, 720], [1920, 1080]] as const) {
       tops.push(await page.getByTestId('maps-panel').evaluate((el) => Math.round(el.getBoundingClientRect().top)));
     }
     expect(new Set(tops).size).toBe(1);
-    // As 15 ferramentas cabem sem rolar.
+    // As 16 ferramentas cabem sem rolar.
     const last = page.getByRole('radio', { name: 'Nota', exact: true });
     await expect(last).toBeInViewport();
   });

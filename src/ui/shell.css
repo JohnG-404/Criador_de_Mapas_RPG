@@ -160,7 +160,7 @@
 .rail-key { position: absolute; top: 2px; right: 4px; font-size: 8.5px; color: var(--muted); }
 .rail-options-toggle { margin-bottom: 4px; border-color: var(--btn-border); }
 
-/* Janelas baixas (notebook 720 px): trilho mais justo para as 15 ferramentas caberem sem rolar. */
+/* Janelas baixas (notebook 720 px): trilho mais justo para as 16 ferramentas caberem sem rolar. */
 @media (max-height: 860px) {
   .rail-group-name { display: none; }
   .rail-group + .rail-group { margin-top: 3px; padding-top: 3px; }
@@ -169,6 +169,11 @@
   .tool-rail button svg { width: 18px; height: 18px; }
   .rail-options-toggle { min-height: 36px; flex-direction: row; gap: 5px; }
   .rail-inner { padding-top: 4px; }
+}
+@media (max-height: 760px) {
+  .tool-rail button { min-height: 35px; height: 35px; }
+  .rail-options-toggle { min-height: 32px; margin-bottom: 2px; }
+  .rail-group + .rail-group { margin-top: 2px; padding-top: 2px; }
 }
 
 /* ---------- painéis (opções e lateral) */

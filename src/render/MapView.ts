@@ -9,6 +9,9 @@ import { playerColor } from '../table/rolls';
 import { ContentRenderer } from './ContentRenderer';
 import { FogRenderer } from './FogRenderer';
 import { LightRenderer } from './LightRenderer';
+import { effectsClock } from './effectsShader';
+import { GlowRenderer } from './GlowRenderer';
+import { WeatherRenderer } from './WeatherRenderer';
 import { ElevationRenderer } from './ElevationRenderer';
 import { TerrainRenderer } from './TerrainRenderer';
 import { theme } from './theme';
@@ -57,6 +60,13 @@ const ZOOM_STEP = 1.2;
 /** Maior lado (px) de uma imagem exportada; texturas maiores falham em muitas GPUs. */
 const MAX_EXPORT_SIDE = 8192;
 
+/** Intervalo entre quadros quando só os efeitos se mexem (30 por segundo). */
+const EFFECTS_FRAME_MS = 33;
+/** Volta do relógio dos efeitos, para o tempo não perder precisão no shader. */
+const EFFECTS_LOOP_S = 3600;
+/** Instante mostrado quando os efeitos estão parados (movimento reduzido e imagens exportadas). */
+const STILL_TIME_S = 12;
+
 type Drag =
   | { kind: 'pan'; pointerId: number; last: Point }
   | { kind: 'tool'; pointerId: number }
@@ -90,6 +100,17 @@ export class MapView {
   private fogHolder = new Container();
   private light: LightRenderer | null = null;
   private lightHolder = new Container();
+  private weather: WeatherRenderer | null = null;
+  private weatherHolder = new Container();
+  private glows: GlowRenderer | null = null;
+  private glowHolder = new Container();
+  /** Para os efeitos animados (ex.: a vista 3D está na frente do mapa). */
+  effectsPaused = false;
+  private nextEffectsFrame = 0;
+  private lastFrame = 0;
+  /** Quanto o desenho atrasa a tela (ms, média): em máquinas lentas os efeitos usam menos quadros. */
+  private lag = 0;
+  private drewEffects = false;
   private notesHolder = new Container();
   private rulerLabel = new Text({
     text: '',
@@ -158,7 +179,7 @@ export class MapView {
     canvas.setAttribute('aria-label', 'Área do mapa');
     canvas.dataset.testid = 'map-canvas';
 
-    this.world.addChild(this.mapLayer, this.terrainHolder, this.elevationHolder, this.gridLayer, this.contentHolder, this.lightHolder, this.fogHolder, this.notesHolder, this.hoverLayer, this.overlayLayer, this.areaLabel, this.rulerBg, this.rulerLabel, this.marksLayer);
+    this.world.addChild(this.mapLayer, this.terrainHolder, this.elevationHolder, this.gridLayer, this.contentHolder, this.weatherHolder, this.lightHolder, this.glowHolder, this.fogHolder, this.notesHolder, this.hoverLayer, this.overlayLayer, this.areaLabel, this.rulerBg, this.rulerLabel, this.marksLayer);
     this.marksLayer.addChild(this.marksShape);
     this.areaLabel.visible = false;
     this.rulerLabel.anchor.set(0.5);
@@ -176,9 +197,9 @@ export class MapView {
 
     await this.loadDocument();
     this.app.stop();
-    const loop = () => {
+    const loop = (now: number) => {
       if (this.destroyed) return;
-      this.renderIfDirty();
+      this.renderIfDirty(now);
       this.rafId = requestAnimationFrame(loop);
     };
     this.rafId = requestAnimationFrame(loop);
@@ -195,6 +216,8 @@ export class MapView {
     this.content?.destroy();
     this.fog?.destroy();
     this.light?.destroy();
+    this.weather?.destroy();
+    this.glows?.destroy();
     this.elevation?.destroy();
     if ((this.app as unknown as { renderer?: unknown }).renderer) this.app.destroy(true, { children: true });
   }
@@ -250,10 +273,10 @@ export class MapView {
    * Exporta o mapa inteiro como PNG (sem névoa, prévias e seleção).
    * A escala é reduzida em mapas grandes para caber no limite de textura da GPU.
    */
-  async exportPng(opts: { grid: boolean; scale?: number; tokens?: boolean; light?: boolean }): Promise<Blob> {
+  async exportPng(opts: { grid: boolean; scale?: number; tokens?: boolean; light?: boolean; effects?: boolean }): Promise<Blob> {
     const b = this.doc.grid.worldBounds();
     const scale = Math.min(opts.scale ?? 2, MAX_EXPORT_SIDE / b.width, MAX_EXPORT_SIDE / b.height);
-    const canvas = this.renderRegion(b, scale, { grid: opts.grid, tokens: opts.tokens ?? true, light: opts.light });
+    const canvas = this.renderRegion(b, scale, { grid: opts.grid, tokens: opts.tokens ?? true, light: opts.light, effects: opts.effects });
     return canvasToBlob(canvas, 'image/png');
   }
 
@@ -301,9 +324,9 @@ export class MapView {
 
   /**
    * Desenha um trecho do mundo numa imagem, sem névoa, notas, prévias e
-   * seleção (a luz e a escuridão só entram com `light`). Usado para PNG, PDF e exportação para mesas virtuais.
+   * seleção (a luz e a escuridão só entram com `light`; clima e brilhos, com `effects`). Usado para PNG, PDF e exportação para mesas virtuais.
    */
-  renderRegion(frame: { x: number; y: number; width: number; height: number }, scale: number, opts: { grid: boolean; tokens: boolean; content?: boolean; relief?: boolean; light?: boolean }): HTMLCanvasElement {
+  renderRegion(frame: { x: number; y: number; width: number; height: number }, scale: number, opts: { grid: boolean; tokens: boolean; content?: boolean; relief?: boolean; light?: boolean; effects?: boolean }): HTMLCanvasElement {
     this.terrain?.update();
     const tokens = this.content?.tokens;
     const saved = {
@@ -312,10 +335,18 @@ export class MapView {
       notes: this.notesHolder.visible, ruler: this.rulerBg.visible, tokens: tokens?.visible ?? true,
       content: this.contentHolder.visible,
       relief: this.elevationHolder.visible, marks: this.marksLayer.visible,
+      weather: this.weatherHolder.visible, glow: this.glowHolder.visible, flow: effectsClock.uniforms.uFlow,
     };
     this.elevation?.update();
     this.light?.update();
     this.lightHolder.visible = !!opts.light;
+    this.weather?.update();
+    this.glows?.update();
+    this.weather?.setZoom(1);
+    this.weatherHolder.visible = this.glowHolder.visible = !!opts.effects;
+    // Nas imagens a água sai parada, e a chuva no mesmo instante em todas as folhas do PDF.
+    effectsClock.uniforms.uFlow = 0;
+    effectsClock.uniforms.uTime = STILL_TIME_S;
     // A vista 3D tem relevo de verdade: tira o sombreamento desenhado.
     if (opts.relief === false) this.elevationHolder.visible = false;
     // Sem paredes, objetos e tokens: só o chão (usado pela vista 3D).
@@ -343,6 +374,10 @@ export class MapView {
       this.gridLayer.visible = saved.grid;
       this.fogHolder.visible = saved.fog;
       this.lightHolder.visible = saved.light;
+      this.weatherHolder.visible = saved.weather;
+      this.glowHolder.visible = saved.glow;
+      this.weather?.setZoom(this.camera.zoom);
+      effectsClock.uniforms.uFlow = saved.flow;
       this.hoverLayer.visible = saved.hover;
       this.overlayLayer.visible = saved.overlay;
       this.marksLayer.visible = saved.marks;
@@ -381,6 +416,10 @@ export class MapView {
     this.fog = null;
     this.light?.destroy();
     this.light = null;
+    this.weather?.destroy();
+    this.weather = null;
+    this.glows?.destroy();
+    this.glows = null;
     this.elevation?.destroy();
     this.elevation = null;
     this.doc = this.editor.doc;
@@ -410,6 +449,15 @@ export class MapView {
     light.onChange = () => this.invalidate();
     this.light = light;
     this.lightHolder.addChild(light.container);
+    const weather = new WeatherRenderer(this.doc);
+    weather.onChange = () => this.invalidate();
+    weather.setZoom(this.camera.zoom);
+    this.weather = weather;
+    this.weatherHolder.addChild(weather.container);
+    const glows = new GlowRenderer(this.doc, this.mode === 'player');
+    glows.onChange = () => this.invalidate();
+    this.glows = glows;
+    this.glowHolder.addChild(glows.container);
     const fog = new FogRenderer(this.doc, this.mode);
     fog.buildAll();
     fog.onChange = () => this.invalidate();
@@ -457,6 +505,7 @@ export class MapView {
     }
     this.fogHolder.visible = layers.fog.visible;
     this.lightHolder.visible = layers.light.visible;
+    this.weatherHolder.visible = this.glowHolder.visible = layers.effects.visible;
     this.terrainHolder.visible = layers.terrain.visible;
     this.elevationHolder.visible = layers.elevation.visible;
     if (this.content) {
@@ -472,10 +521,11 @@ export class MapView {
     this.camera.clampTo(this.doc.grid.worldBounds());
     this.events.onZoomChange?.(this.camera.zoom);
     this.elevation?.setZoom(this.camera.zoom);
+    this.weather?.setZoom(this.camera.zoom);
     this.invalidate();
   }
 
-  private renderIfDirty() {
+  private renderIfDirty(now: number) {
     const { width, height } = this.app.screen;
     if (width !== this.camera.viewWidth || height !== this.camera.viewHeight) {
       this.camera.setViewSize(width, height);
@@ -486,7 +536,20 @@ export class MapView {
     if (this.fog?.update()) this.dirty = true;
     if (this.light?.update()) this.dirty = true;
     if (this.elevation?.update()) this.dirty = true;
-    if (!this.dirty) return;
+    if (this.weather?.update()) this.dirty = true;
+    if (this.glows?.update()) this.dirty = true;
+    // O quadro seguinte a um de efeitos mostra se a máquina deu conta: os efeitos ocupam no máximo um terço do tempo.
+    if (this.drewEffects) this.lag += (Math.min(500, Math.max(0, now - this.lastFrame - 20)) - this.lag) * 0.2;
+    this.lastFrame = now;
+    this.drewEffects = false;
+    const animate = this.updateEffects(now);
+    if (!this.dirty) {
+      if (!animate || now < this.nextEffectsFrame) return;
+      this.nextEffectsFrame = now + Math.max(EFFECTS_FRAME_MS - 4, this.lag * 3);
+      this.drewEffects = true;
+      this.app.render();
+      return;
+    }
     this.dirty = false;
 
     const { zoom, x, y } = this.camera;
@@ -502,6 +565,21 @@ export class MapView {
     this.drawGuides();
     this.drawMarks();
     this.app.render();
+  }
+
+  /** Acerta o relógio dos efeitos; devolve true se há algo se mexendo na tela. */
+  private updateEffects(now: number): boolean {
+    const u = effectsClock.uniforms;
+    const still = reducedMotion();
+    const shown = this.mode === 'player' || !!this.layers?.effects.visible;
+    const flow = shown && !still && !this.doc.weather.get().stillWater && this.terrainHolder.visible;
+    if (u.uFlow !== (flow ? 1 : 0)) { u.uFlow = flow ? 1 : 0; this.dirty = true; }
+    u.uTime = still ? STILL_TIME_S : (now / 1000) % EFFECTS_LOOP_S;
+    const animate = !still && shown && !this.effectsPaused
+      && (!!this.weather?.active || !!this.glows?.active || (flow && !!this.terrain?.hasWaterIn(this.camera.visibleWorldRect())));
+    const flag = animate ? 'animados' : 'parados';
+    if (this.app.canvas.dataset.effects !== flag) this.app.canvas.dataset.effects = flag;
+    return animate;
   }
 
   private drawMap() {

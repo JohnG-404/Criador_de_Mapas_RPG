@@ -44,6 +44,10 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Névoa de guerra | Névoa (N): Cobrir ou Revelar com o pincel, Alt inverte; botões Cobrir tudo e Revelar tudo |
 | Luz e escuridão | Luz (`I`): escolha **Claro**, **Penumbra** ou **Escuro** para o mapa. Clique no mapa para pôr uma tocha, numa tocha ou fogueira para apagar ou acender, e num token para ele carregar uma tocha. Paredes e portas fechadas bloqueiam a luz. No escuro, os personagens só enxergam o que está iluminado, e inimigos fora da luz somem da tela dos jogadores. Mapas antigos abrem em Claro, como antes |
 | Fonte de luz | Selecione um objeto ou token e marque **Emite luz**: dá para mudar o alcance e a cor |
+| Chuva e névoa no ar | Efeitos (`F`): chuva **Fraca** ou **Forte** e névoa **Leve** ou **Densa**, juntas ou não. Ficam fora das salas fechadas por paredes e portas, a não ser que você marque **Também dentro das salas fechadas**. É só clima: quem esconde áreas dos jogadores é a Névoa de guerra |
+| Água em movimento | A água pintada no mapa se mexe sozinha. Para deixá-la parada, desmarque **Água em movimento** em Efeitos (`F`) |
+| Brilho de magia | Efeitos (`F`): clique no chão para pôr um círculo mágico, ou num objeto ou token para ele brilhar (de novo para apagar). Raio e cor no painel, também com Selecionar. Quem está escondido não brilha na tela dos jogadores |
+| Parar os efeitos | Aba Camadas, olho de **Efeitos animados** (só para você), ou **reduzir movimento** em Acessibilidade. No 3D eles ainda não aparecem |
 | Visão no escuro | Selecione um personagem de jogador e preencha **Visão no escuro (células)**: até onde ele enxerga sem luz num mapa escuro |
 | Notas do mestre | Nota (A): clique no mapa e escreva; só o mestre vê |
 

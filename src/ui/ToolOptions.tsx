@@ -7,6 +7,7 @@ import { TERRAINS } from '../core/doc/terrain';
 import { LAYERS, MAX_BRUSH, MIN_BRUSH, TOOLS, type Editor, type EditorState } from '../editor/Editor';
 import { OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures';
 import { WALL_STYLES } from '../core/doc/walls';
+import { EffectsPanel, GlowControls } from './EffectsPanel';
 import { LightControls, LightPanel } from './LightPanel';
 import { LinkPanel } from './CampaignPanel';
 import { AreaSelectionPanel } from './AreaSelectionPanel';
@@ -95,6 +96,7 @@ export function ToolOptions({ editor, state, onOpenSheet, onCollapse }: {
       )}
 
       {tool === 'light' && <LightPanel editor={editor} />}
+      {tool === 'effects' && <EffectsPanel editor={editor} />}
 
       {tool === 'elevation' && (
         <section>
@@ -322,6 +324,7 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
         </div>
         <p className="help">{Math.round(obj.rot)}° · escala {obj.scale.toLocaleString('pt-BR')}</p>
         <LightControls editor={editor} />
+        <GlowControls editor={editor} />
         <button className="danger" onClick={() => editor.deleteSelection()}>Apagar (Del)</button>
       </section>
     );
@@ -374,6 +377,7 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
         </label>
       )}
       <LightControls editor={editor} />
+      <GlowControls editor={editor} />
       <SheetPanel editor={editor} onOpenSheet={onOpenSheet} />
       <button className="danger" onClick={() => editor.deleteSelection()}>Apagar (Del)</button>
     </section>

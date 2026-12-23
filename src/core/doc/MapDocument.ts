@@ -8,6 +8,7 @@ import { ELEV_ZERO } from './elevation';
 import type { WallSegment } from './walls';
 import { InitiativeStore } from './initiative';
 import { AmbientStore } from './lighting';
+import { WeatherStore } from './effects';
 
 export interface NewMapOptions {
   name: string;
@@ -46,6 +47,8 @@ export class MapDocument {
   readonly initiative = new InitiativeStore();
   /** Luz ambiente (ver lighting.ts). Começa clara. */
   readonly ambient = new AmbientStore();
+  /** Chuva, névoa do clima e água (ver effects.ts). Começa com tempo limpo. */
+  readonly weather = new WeatherStore();
 
   constructor(readonly options: NewMapOptions) {
     const { gridKind, cols, rows } = options;

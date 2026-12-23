@@ -39,6 +39,8 @@ ${L.map((l) => `uniform sampler2D uMask${l};`).join('\n')}
 ${ids.map((i) => `uniform sampler2D uTex${i + 1};`).join('\n')}
 uniform float uTexScale;
 uniform float uCell;
+uniform float uTime;
+uniform float uFlow;
 ${L.map((l) => `uniform vec4 uWater${l};`).join('\n')}
 
 float hash(vec2 p) {
@@ -68,14 +70,31 @@ ${L.map((l) => `  vec4 w${l} = pow(clamp(m${l} + n4 * 0.35 * step(0.01, m${l}), 
   float wsum = max(${ids.map(ch).join(' + ')}, 1e-6);
 ${L.map((l) => `  w${l} /= wsum;`).join('\n')}
   vec2 tuv = vWorld / uTexScale;
+  float wWater = ${L.map((l) => `dot(w${l}, uWater${l})`).join(' + ')};
+  float mWater = ${L.map((l) => `dot(m${l}, uWater${l})`).join(' + ')};
+  // Água em movimento: a textura balança sem sair do lugar (a margem não rasga).
+  float moving = uFlow * wWater;
+  if (moving > 0.01) {
+    vec2 sway = vec2(vnoise(q * 0.9 + vec2(uTime * 0.45, uTime * 0.2)), vnoise(q * 0.9 + vec2(40.0 - uTime * 0.25, uTime * 0.4))) - 0.5;
+    tuv += sway * moving * 0.42 * uCell / uTexScale;
+  }
   vec3 col = ${ids.map((i) => `texture(uTex${i + 1}, tuv).rgb * ${ch(i)}`).join(' +\n             ')};
   // Leve sombra de contato onde dois terrenos se encontram.
   float dominance = ${ids.slice(1).reduce((acc, i) => `max(${acc}, ${ch(i)})`, ch(0))};
   col *= mix(0.84, 1.0, smoothstep(0.5, 0.9, dominance));
   // Água mais clara (rasa) perto da margem.
-  float wWater = ${L.map((l) => `dot(w${l}, uWater${l})`).join(' + ')};
-  float mWater = ${L.map((l) => `dot(m${l}, uWater${l})`).join(' + ')};
   col = mix(col, col * vec3(1.15, 1.2, 1.1), wWater * (1.0 - smoothstep(0.6, 1.0, mWater)) * 0.7);
+  if (moving > 0.01) {
+    // Reflexos: linhas claras onde dois ruídos que andam em sentidos contrários se igualam.
+    float a = vnoise(q * 1.5 + vec2(uTime * 0.32, uTime * 0.14));
+    float b = vnoise(q * 1.9 + vec2(70.0 - uTime * 0.26, uTime * 0.22));
+    float glint = smoothstep(0.9, 1.0, 1.0 - abs(a - b)) * (0.35 + 0.65 * vnoise(q * 0.6 - uTime * 0.12));
+    col += vec3(0.12, 0.17, 0.17) * glint * moving;
+    // Espuma que vai e volta na margem.
+    float shore = 1.0 - smoothstep(0.62, 0.95, mWater);
+    float foam = smoothstep(0.55, 0.95, 0.5 + 0.5 * sin(mWater * 26.0 + uTime * 1.3 + n * 5.0)) * shore;
+    col += vec3(0.17, 0.2, 0.19) * foam * moving;
+  }
   // Borda com o vazio: some aos poucos, também irregular.
   float alpha = smoothstep(0.3, 0.7, msum + n * 0.3);
   finalColor = vec4(col * alpha, alpha);
