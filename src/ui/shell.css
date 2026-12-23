@@ -454,4 +454,20 @@
 .save-alert button:hover { border-color: var(--btn-hover); }
 [data-contrast='alto'] .save-alert { color: #fff; background: #000; border: 2px solid #fff; }
 [data-contrast='alto'] .save-alert button { color: #fff; background: #000; border: 2px solid #fff; }
+.update-banner {
+  position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 20; zoom: var(--ui-scale);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 10px 14px; font-size: 13px;
+  width: max-content; max-width: min(640px, calc((100vw - 24px) / var(--ui-scale)));
+  color: var(--text); background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: 0 6px 24px #0008;
+}
+.update-banner > span { flex: 1 1 260px; }
+.update-banner progress { flex: 1 1 160px; height: 10px; accent-color: var(--accent); }
+.update-banner button {
+  font: inherit; min-height: 34px; padding: 6px 12px; cursor: pointer; color: var(--btn-text);
+  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot)); border: 1px solid var(--btn-border); border-radius: var(--radius);
+}
+.update-banner button.primary { background: var(--accent); color: #1b1e26; border-color: var(--accent); font-weight: 600; }
+.update-banner button:hover { border-color: var(--btn-hover); }
+[data-contrast='alto'] .update-banner { color: #fff; background: #000; border: 2px solid #fff; }
+[data-contrast='alto'] .update-banner button, [data-contrast='alto'] .update-banner button.primary { color: #fff; background: #000; border: 2px solid #fff; }
 .cloud-list.versions-list { max-height: min(420px, 50vh); }

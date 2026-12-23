@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { liveAction, sideTab } from './ui';
+import { enterRoom, liveAction, sideTab } from './ui';
 
 type Win = {
   atlas: {
@@ -45,9 +45,8 @@ test('dados na sala online: públicas chegam aos jogadores, ocultas não, até o
   const player = await context.newPage();
   await player.goto(link.replace(/^https?:\/\/[^/]+/, ''));
   await ready(player);
+  await enterRoom(gm, player, 'Ana');
   await expect(player.getByTestId('table-dock')).toBeVisible();
-  await player.getByLabel('Seu nome').fill('Ana');
-  await player.getByLabel('Seu nome').press('Enter');
   await player.getByRole('tab', { name: 'Dados' }).click();
 
   // Mestre: a rolagem oculta vem marcada e fica só com ele.

@@ -27,12 +27,19 @@ fn initial_map_file() -> Option<InitialFile> {
     Some(InitialFile { name, text })
 }
 
+/// Abre de novo o app depois de instalar uma atualização (no Windows, o instalador faz isso).
+#[tauri::command]
+fn restart_app(app: tauri::AppHandle) {
+    app.restart();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![initial_map_file])
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![initial_map_file, restart_app])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Atlas Board");
 }

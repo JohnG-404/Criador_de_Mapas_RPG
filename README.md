@@ -21,7 +21,7 @@ Sem instalar e sem criar conta. Para testar rápido, use **Arquivo → Abrir map
 - **Controlar a névoa**: ela se abre conforme a visão dos personagens, e paredes e portas fechadas bloqueiam.
 - **Iluminar masmorras**: num mapa escuro, tochas e fogueiras iluminam, as paredes seguram a luz e os jogadores só veem o que está claro.
 - **Jogar** com tokens e fichas prontas (D&D 5e e horror investigativo), dados 3D e ordem de iniciativa.
-- **Mostrar aos jogadores** numa segunda janela ou por uma sala online, sem as notas do mestre e os inimigos escondidos. Na sala, cada jogador move o próprio personagem.
+- **Mostrar aos jogadores** numa segunda janela ou por uma sala online, sem as notas do mestre e os inimigos escondidos. Na sala, só entra quem o mestre aceita, com convite por QR code, e cada jogador move o próprio personagem.
 - **Ligar vários mapas** numa campanha, com escadas e portais.
 - **Salvar e exportar**: arquivo `.rpgmap`, nuvem opcional, PNG, PDF em escala real e `.dd2vtt` para mesas virtuais.
 
@@ -75,6 +75,7 @@ O que muda no app:
 - **Janela dos jogadores** abre como uma janela própria do app, que dá para arrastar para outro monitor ou TV. `F11` liga e desliga a tela cheia.
 - **Arquivos `.rpgmap`** ficam associados ao app: dois cliques num mapa abrem o Atlas Board com ele.
 - **Links de sala online e de nuvem** apontam para a versão web, para os jogadores abrirem no navegador.
+- **Atualizações:** o app procura uma versão nova ao abrir e a cada 4 horas. Quando há, ele avisa, e **Atualizar agora** baixa, instala e abre o app de novo com o mesmo mapa. Também dá para procurar em **Arquivo → Procurar atualizações**. Quem tem a versão 0.6.0 ou anterior precisa baixar uma vez à mão a primeira versão com esse recurso.
 - O salvamento automático e as versões anteriores continuam funcionando, guardados na pasta de dados do próprio app.
 
 ### Instaladores
@@ -90,6 +91,12 @@ Para testar algo que ainda não foi publicado, o workflow `App de desktop` gera 
 Os instaladores não têm assinatura digital, então o Windows SmartScreen pode avisar na primeira vez ("Mais informações → Executar assim mesmo"). No macOS, abra com o botão direito → Abrir.
 
 Enviar uma tag `v*` (por exemplo `v0.5.0`) publica uma release nova com os instaladores dos três sistemas. O mesmo vale para **Actions → App de desktop → Run workflow** com "Publicar uma release" marcado, que cria a tag sozinho. A versão vem do `package.json` (e do `src-tauri/Cargo.toml`).
+
+### Chave das atualizações
+
+O app só instala atualizações assinadas com a chave privada do projeto. Ela fica fora do repositório, no segredo `TAURI_SIGNING_PRIVATE_KEY` (**Settings → Secrets and variables → Actions**), e sem ela o workflow não publica releases. Guarde uma cópia: se a chave for perdida, os apps já instalados não conseguem mais se atualizar sozinhos.
+
+O endereço consultado é o `latest.json` da release mais recente, que o workflow gera e confere a cada publicação.
 
 ### Rodar o app localmente
 

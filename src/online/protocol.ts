@@ -4,6 +4,7 @@ import { darknessHides } from '../core/doc/lighting';
 import { FOG_HIDDEN, type MapDocument } from '../core/doc/MapDocument';
 import type { ViewRect } from '../editor/playerSync';
 import type { MoveMode, Seat } from './seats';
+import { keyFromBase32 } from './seal';
 
 /** Mensagens da sala online (Supabase Realtime, canal broadcast). */
 export type RoomMessage =
@@ -25,8 +26,11 @@ export type RoomMessage =
   /** Mestre responde a um pedido: feito, esperando aprovação ou recusado (com a posição que vale). */
   | { type: 'moved'; id: string; n: number; token: string; map: string; x: number; y: number; status: 'ok' | 'wait' | 'no'; reason?: string };
 
-/** Cada mensagem do Realtime tem limite de tamanho; o mapa vai em pedaços. */
-export const CHUNK_CHARS = 180_000;
+/**
+ * O Realtime aceita até 256 KB por mensagem; o mapa vai em pedaços. Fechado, cada pedaço
+ * cresce uns 70% (aspas escapadas e base 64).
+ */
+export const CHUNK_CHARS = 110_000;
 
 export function toChunks(json: string, v: number, size = CHUNK_CHARS): RoomMessage[] {
   const n = Math.max(1, Math.ceil(json.length / size));
@@ -53,16 +57,21 @@ export class ChunkAssembler {
   }
 }
 
-/** Código de sala difícil de adivinhar (só quem tem o link entra). */
+/** Código aleatório: id de lugar e salas abertas por versões antigas do app. */
 export function newRoomCode(): string {
   const abc = 'abcdefghijkmnpqrstuvwxyz23456789';
   const bytes = crypto.getRandomValues(new Uint8Array(12));
   return Array.from(bytes, (b) => abc[b % abc.length]).join('');
 }
 
+/**
+ * O código do link: a chave pública do mestre (sala fechada) ou o código curto das salas
+ * abertas pelo app de desktop até a versão 0.6.0, em que entra qualquer um com o link.
+ */
 export function validRoomCode(code: string | null): code is string {
-  return !!code && /^[a-z0-9]{8,32}$/.test(code);
+  return isOldRoomCode(code) || !!keyFromBase32(code);
 }
+export const isOldRoomCode = (code: string | null): code is string => !!code && /^[a-z0-9]{8,32}$/.test(code);
 
 /**
  * O que os jogadores recebem: sem as notas do mestre, sem as passagens e sem os tokens que

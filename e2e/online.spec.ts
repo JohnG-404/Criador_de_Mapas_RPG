@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { liveAction } from './ui';
+import { enterRoom, liveAction } from './ui';
 
 type Win = {
   atlas: {
@@ -30,12 +30,13 @@ test('sala online: jogador entra pelo link e recebe o mapa ao vivo, sem as notas
   await liveAction(gm, 'Sala online');
   await gm.getByRole('button', { name: 'Abrir sala' }).click();
   const link = await gm.getByTestId('room-link').inputValue();
-  expect(link).toMatch(/\?sala=[a-z0-9]{12}$/);
+  expect(link).toMatch(/\?sala=[a-z0-9]{52}$/);
   await expect(gm.getByTestId('room-status')).toContainText('Nenhum jogador');
 
   const player = await context.newPage();
   await player.goto(link.replace(/^https?:\/\/[^/]+/, ''));
   await expect(player.locator('canvas[data-testid="map-canvas"]')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
+  await enterRoom(gm, player, 'Ana');
   await expect(player.getByRole('status')).toHaveCount(0, { timeout: 10_000 });
   const count = () => player.evaluate(() => {
     const d = (window as unknown as Win).atlas.editor.doc;
