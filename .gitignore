@@ -10,3 +10,4 @@ playwright-report/
 # Chave que assina as atualizações do app: nunca vai para o repositório.
 *.key
 chave-atualizacao/
+__pycache__/

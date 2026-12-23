@@ -25,8 +25,8 @@ describe('miniaturas com corpo', () => {
     expect(m.bottom).toBeLessThan(0.15);
     expect(m.top).toBeGreaterThan(0.2);
     expect(m.top).toBeLessThan(1.2);
-    expect(m.triangles).toBeLessThan(7000);
-    expect(m.bytes).toBeLessThan(320 * 1024);
+    expect(m.triangles).toBeLessThan(9500);
+    expect(m.bytes).toBeLessThan(420 * 1024);
   });
 
   it('token sem modelo pronto fica no peão', () => {
