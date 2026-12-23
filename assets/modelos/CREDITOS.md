@@ -1,0 +1,34 @@
+# Créditos dos modelos 3D
+
+Todos os modelos são do [Poly Haven](https://polyhaven.com), licença **CC0** (domínio público).
+Foram reduzidos (triângulos e texturas de 512 px), centralizados e, nos móveis, achatados na altura por `tools/modelos-3d.mjs`.
+
+| Arquivo | Modelo no Poly Haven |
+|---|---|
+| balde.glb | [wooden_bucket_01](https://polyhaven.com/a/wooden_bucket_01) |
+| banco.glb | [painted_wooden_bench](https://polyhaven.com/a/painted_wooden_bench) |
+| banquinho.glb | [wooden_stool_01](https://polyhaven.com/a/wooden_stool_01) |
+| barril.glb | [wine_barrel_01](https://polyhaven.com/a/wine_barrel_01) (parecido com o desenho 2D, que é do SpriteCook) |
+| bau.glb | [treasure_chest](https://polyhaven.com/a/treasure_chest) (parecido com o desenho 2D, que é do SpriteCook) |
+| bau-ferro.glb | [treasure_chest](https://polyhaven.com/a/treasure_chest) |
+| cadeira.glb | [painted_wooden_chair_01](https://polyhaven.com/a/painted_wooden_chair_01) |
+| caixote.glb | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01) |
+| caixote-longo.glb | [wooden_military_crate](https://polyhaven.com/a/wooden_military_crate) |
+| cesto.glb | [wicker_basket_01](https://polyhaven.com/a/wicker_basket_01) |
+| comoda.glb | [drawer_cabinet](https://polyhaven.com/a/drawer_cabinet) |
+| estatua.glb | [gothic_statue](https://polyhaven.com/a/gothic_statue) |
+| fogueira.glb | [stone_fire_pit](https://polyhaven.com/a/stone_fire_pit) |
+| galho-seco.glb | [dead_tree_trunk_02](https://polyhaven.com/a/dead_tree_trunk_02) |
+| mesa.glb | [wooden_table_02](https://polyhaven.com/a/wooden_table_02) (parecido com o desenho 2D, que é do SpriteCook) |
+| mesa-pequena.glb | [wooden_table_02](https://polyhaven.com/a/wooden_table_02) |
+| mesa-piquenique.glb | [wooden_picnic_table](https://polyhaven.com/a/wooden_picnic_table) |
+| mesa-redonda.glb | [round_wooden_table_01](https://polyhaven.com/a/round_wooden_table_01) |
+| pedra.glb | [rock_moss_set_01](https://polyhaven.com/a/rock_moss_set_01) (uma das pedras do conjunto) |
+| pedra-vermelha.glb | [stone_01](https://polyhaven.com/a/stone_01) |
+| pedregulho.glb | [boulder_01](https://polyhaven.com/a/boulder_01) |
+| rocha-escura.glb | [rock_07](https://polyhaven.com/a/rock_07) |
+| rocha-grande.glb | [namaqualand_boulder_04](https://polyhaven.com/a/namaqualand_boulder_04) |
+| rochas-quebradas.glb | [namaqualand_boulder_02](https://polyhaven.com/a/namaqualand_boulder_02) |
+| samambaia.glb | [fern_02](https://polyhaven.com/a/fern_02) (uma das plantas do conjunto) |
+| tronco.glb | [dead_tree_trunk](https://polyhaven.com/a/dead_tree_trunk) |
+| vaso.glb | [ceramic_vase_01](https://polyhaven.com/a/ceramic_vase_01) |

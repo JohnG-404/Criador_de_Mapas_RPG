@@ -3,6 +3,7 @@ import {
   PlaneGeometry, Quaternion, SphereGeometry, Vector3, type Material, type Object3D, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { ModelPart } from './models3d';
 import type { Prop } from './sceneData';
 
 /** Objetos de forma orgânica: as fatias afinam para cima (cúpula). */
@@ -20,16 +21,20 @@ export function sliceCount(height: number) {
  * (mesmo desenho e mesmo número de fatias) viram um InstancedMesh só, e as
  * fatias de cada um ficam numa geometria única, com o sombreado por vértice.
  * Antes eram até 28 malhas e 5 materiais por objeto.
+ *
+ * Objetos com modelo 3D (ver models3d.ts) usam o modelo; os outros, e as imagens
+ * importadas, continuam em fatias.
  */
 export class PropBuilder {
   private materials = new Map<string, Material>();
   private geometries = new Map<string, BufferGeometry>();
 
-  build(props: Prop[], tex: Map<string, Texture>): Object3D[] {
+  build(props: Prop[], tex: Map<string, Texture>, models: Map<string, ModelPart[]> = new Map()): Object3D[] {
     const groups = new Map<string, Prop[]>();
     const push = (k: string, p: Prop) => { const a = groups.get(k); if (a) a.push(p); else groups.set(k, [p]); };
     for (const p of props) {
       if (p.asset === 'tocha' && p.height > 0) { push('torch', p); continue; }
+      if (models.has(p.asset)) { push(`model|${p.asset}`, p); continue; }
       if (!tex.get(p.asset)) continue;
       if (p.height <= 0) { push(`flat|${p.asset}`, p); continue; }
       if (p.trunk) push('trunk', p);
@@ -40,6 +45,7 @@ export class PropBuilder {
     for (const [key, list] of groups) {
       const [kind, asset, n, ratio, trunk] = key.split('|');
       if (kind === 'torch') out.push(...this.torches(list));
+      else if (kind === 'model') out.push(...this.modelled(models.get(asset)!, list));
       else if (kind === 'trunk') out.push(this.trunks(list));
       else if (kind === 'flat') out.push(this.flats(asset, list, tex.get(asset)!));
       else out.push(...this.sliced(asset, Number(n), Number(ratio), trunk === '1', list, tex.get(asset)!));
@@ -90,6 +96,15 @@ export class PropBuilder {
       m.compose(pos.set(p.x, p.ground + 0.004, p.z), q, sc.set(p.w, p.height, p.d));
     };
     return [this.instanced(body, mat, list, place, true, false), this.instanced(top, mat, list, place, true, true)];
+  }
+
+  /** Modelo 3D: largura 1 e base em y = 0, então basta multiplicar pela largura do objeto. */
+  private modelled(parts: ModelPart[], list: Prop[]): InstancedMesh[] {
+    const q = new Quaternion(), pos = new Vector3(), sc = new Vector3();
+    return parts.map((part) => this.instanced(part.geometry, part.material, list, (p, m) => {
+      q.setFromAxisAngle(Y_AXIS, p.rotY);
+      m.compose(pos.set(p.x, p.ground, p.z), q, sc.setScalar(p.w)).multiply(part.matrix);
+    }, true, true));
   }
 
   private trunks(list: Prop[]): InstancedMesh {

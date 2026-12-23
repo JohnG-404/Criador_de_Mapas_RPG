@@ -31,7 +31,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Zoom | Roda do mouse, pinça no trackpad, `+` e `-`; `0` enquadra o mapa |
 | Régua | Régua (M): arraste de uma célula a outra; Esc apaga |
 | Camadas | Aba Camadas: olho oculta, cadeado trava |
-| Ver em 3D | Botão **3D**: paredes com altura (baixa, média ou alta), portas, objetos em volume, água afundada e tokens como miniaturas. Arraste para girar, botão direito move, roda aproxima. `Esc` ou **Voltar ao 2D** fecha |
+| Ver em 3D | Botão **3D**: paredes com altura (baixa, média ou alta), portas, móveis, pedras e outros objetos com modelos 3D, água afundada e tokens como miniaturas. Arraste para girar, botão direito move, roda aproxima. `Esc` ou **Voltar ao 2D** fecha |
 
 ## Personagens, névoa e notas
 
@@ -39,6 +39,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 |---|---|
 | Tokens | Token (T): clique numa célula; nome e cor no painel com Selecionar |
 | Modelos de token | Ferramenta Token (`T`): personagens e inimigos prontos de D&D 5e (criaturas do SRD 5.1) e de horror investigativo, com retrato, tamanho e ficha (PV, CA ou Defesa, Sanidade). Dano e cura rápidos no painel |
+| Imagem própria no token | Selecione um token e use **Usar imagem própria…** (PNG, WebP ou JPEG). Vale no mapa, no 3D, na ficha e na iniciativa, e vai dentro do arquivo |
 | Personagens de jogador | Selecione um token e marque "Personagem de jogador": o que ele enxerga é revelado na névoa (paredes e portas fechadas bloqueiam) |
 | Névoa de guerra | Névoa (N): Cobrir ou Revelar com o pincel, Alt inverte; botões Cobrir tudo e Revelar tudo |
 | Notas do mestre | Nota (A): clique no mapa e escreva; só o mestre vê |
