@@ -10,6 +10,7 @@ import type { MapDocument } from '../core/doc/MapDocument';
 import { isCustomAsset, objectAsset } from '../core/doc/objects';
 import { OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures';
 import { TOKEN_ART_URLS } from '../render/tokenArt';
+import { SceneLightmap } from './lightmap';
 import { ModelLibrary, type ModelPart } from './models3d';
 import { PropBuilder } from './props3d';
 import { buildSceneData, groundHeights, type Box, type SceneData, type WallHeight } from './sceneData';
@@ -17,6 +18,8 @@ import { buildSceneData, groundHeights, type Box, type SceneData, type WallHeigh
 export interface View3DOptions {
   /** Imagem do chão (terreno + grid) do mapa inteiro. */
   ground: () => HTMLCanvasElement;
+  /** Mapa de luz do mapa (null = claro). */
+  lightmap?: (doc: MapDocument) => HTMLCanvasElement | null;
   wallHeight: WallHeight;
   onReady?: () => void;
 }
@@ -27,6 +30,9 @@ const ALL_LAYERS: Layer[] = ['ground', 'walls', 'props', 'minis'];
 
 /** Espera (ms) depois de uma edição antes de refazer cada camada: o chão é o mais caro. */
 const DELAY: Record<Layer, number> = { ground: 250, walls: 120, props: 120, minis: 30 };
+
+/** Cor do céu e da neblina em cada luz ambiente. */
+const SKY = { claro: 0xb9cfe0, penumbra: 0x5a6680, escuro: 0x0b0e16 } as const;
 
 /** Maior densidade de pixels usada na vista 3D (telas 4K/retina pesam muito acima disso). */
 const MAX_PIXEL_RATIO = 1.5;
@@ -46,6 +52,8 @@ export class View3D {
   private scene = new Scene();
   private camera = new PerspectiveCamera(45, 1, 0.05, 2000);
   private controls: OrbitControls;
+  private sky = new HemisphereLight(0xe8f0fc, 0x6b5a46, 1.7);
+  private light = new SceneLightmap();
   private sun = new DirectionalLight(0xfff1dc, 2.6);
   private loader = new TextureLoader();
   private textures = new Map<string, Promise<Texture>>();
@@ -81,8 +89,8 @@ export class View3D {
     this.renderer.domElement.dataset.testid = 'map-3d';
     host.appendChild(this.renderer.domElement);
 
-    this.scene.background = new Color(0xb9cfe0);
-    this.scene.add(new HemisphereLight(0xe8f0fc, 0x6b5a46, 1.7));
+    this.scene.background = new Color(SKY.claro);
+    this.scene.add(this.sky);
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
@@ -147,6 +155,7 @@ export class View3D {
     for (const k of ALL_LAYERS) this.clearLayer(k);
     this.props.dispose();
     this.models.dispose();
+    this.light.dispose();
     this.shared.dispose();
     this.labels.forEach((t) => t.dispose());
     this.groundTex?.dispose();
@@ -164,6 +173,8 @@ export class View3D {
       d.objects.onChange(() => this.schedule(['props'])),
       d.assets.onChange(() => this.schedule(['props'])),
       d.tokens.onChange(() => this.schedule(['minis'])),
+      // O mapa de luz é refeito em toda reconstrução; as miniaturas são a camada mais barata.
+      d.ambient.onChange(() => this.schedule(['minis'])),
       d.terrain.onChange(() => this.schedule(ALL_LAYERS)),
       d.elevation.onChange(() => this.schedule(ALL_LAYERS)),
     ];
@@ -220,7 +231,7 @@ export class View3D {
     this.camera.updateProjectionMatrix();
     this.controls.minDistance = 2;
     this.controls.maxDistance = size * 2.5;
-    this.scene.fog = new Fog(0xb9cfe0, size * 1.6, size * 4);
+    this.scene.fog = new Fog(SKY[this.doc.ambient.get()], size * 1.6, size * 4);
     this.controls.update();
     this.dirty = true;
   }
@@ -303,6 +314,7 @@ export class View3D {
     if (layers.has('props')) { this.clearLayer('props'); this.add('props', this.props.build(s.props, propTex, models)); }
     if (layers.has('minis')) { this.clearLayer('minis'); this.addMinis(s, tokenTex); }
     this.frame(s);
+    this.applyLight(s);
     this.renderer.shadowMap.needsUpdate = true;
     this.dirty = true;
     const el = this.renderer.domElement;
@@ -310,6 +322,21 @@ export class View3D {
     el.dataset.builds = String(build);
     el.dataset.layers = [...layers].join(' ');
     this.opts.onReady?.();
+  }
+
+  /** Céu, sol e mapa de luz conforme a luz ambiente do mapa. */
+  private applyLight(s: SceneData) {
+    const ambient = this.doc.ambient.get();
+    (this.scene.background as Color).set(SKY[ambient]);
+    this.scene.fog?.color.set(SKY[ambient]);
+    // No escuro quem ilumina são as tochas: sem sol nem sombra dele, só uma claridade uniforme.
+    const dark = ambient === 'escuro';
+    this.sun.intensity = dark ? 0.7 : 2.6;
+    this.sun.castShadow = !dark;
+    this.sky.intensity = dark ? 2.8 : 1.7;
+    this.light.set(this.opts.lightmap?.(this.doc) ?? null, s.width, s.depth);
+    for (const k of ALL_LAYERS) this.light.patch(this.layers[k]);
+    this.renderer.domElement.dataset.ambient = ambient;
   }
 
   private add(layer: Layer, objs: Object3D[]) {

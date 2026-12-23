@@ -7,8 +7,8 @@ import { canvasToBlob, type MapView } from '../render/MapView';
 
 const baseName = (doc: MapDocument) => mapFileName(doc.options.name).replace(/\.rpgmap$/, '');
 
-export async function exportPngFile(view: MapView, doc: MapDocument, grid: boolean) {
-  const blob = await view.exportPng({ grid });
+export async function exportPngFile(view: MapView, doc: MapDocument, grid: boolean, light = false) {
+  const blob = await view.exportPng({ grid, light });
   return saveBlob(blob, `${baseName(doc)}.png`, { description: 'Imagem PNG', accept: { 'image/png': ['.png'] } });
 }
 
@@ -35,7 +35,7 @@ export async function exportUvttFile(view: MapView, doc: MapDocument) {
  * PDF para imprimir em escala real: cada célula com `cellMm` milímetros
  * (25,4 mm = 1 polegada, o tamanho padrão das miniaturas), dividido em folhas A4.
  */
-export async function exportPdfFile(view: MapView, doc: MapDocument, opts: { grid: boolean; cellMm: number; onProgress?: (done: number, total: number) => void }) {
+export async function exportPdfFile(view: MapView, doc: MapDocument, opts: { grid: boolean; light?: boolean; cellMm: number; onProgress?: (done: number, total: number) => void }) {
   const s = doc.grid.cellSize;
   const b = doc.grid.worldBounds();
   const cellPt = opts.cellMm * MM;
@@ -51,7 +51,7 @@ export async function exportPdfFile(view: MapView, doc: MapDocument, opts: { gri
       width: Math.min(pg.cols * s, b.width - pg.col * s),
       height: Math.min(pg.rows * s, b.height - pg.row * s),
     };
-    const canvas = flatten(view.renderRegion(frame, scale, { grid: opts.grid, tokens: true }));
+    const canvas = flatten(view.renderRegion(frame, scale, { grid: opts.grid, tokens: true, light: opts.light }));
     const jpeg = new Uint8Array(await (await canvasToBlob(canvas, 'image/jpeg', 0.88)).arrayBuffer());
     pages.push({
       jpeg,

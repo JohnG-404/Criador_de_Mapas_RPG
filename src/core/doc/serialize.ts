@@ -4,6 +4,7 @@ import { DEFAULT_VISION, isCustomAsset, OBJECT_ASSETS } from './objects';
 import { styleField, type WallSegment } from './walls';
 import { cleanSheet, tokenTemplate } from './tokenTemplates';
 import { cleanInitiative, type Initiative } from './initiative';
+import { AMBIENTS, cleanLight, type Ambient } from './lighting';
 import { clampLevel, ELEV_ZERO, hasRelief } from './elevation';
 
 /** Formato do arquivo .rpgmap (JSON). */
@@ -28,6 +29,8 @@ export interface MapFile {
   assets?: CustomAsset[];
   /** Ordem de iniciativa (ausente sem combate). */
   initiative?: Initiative;
+  /** Luz ambiente (ausente = claro, como nos arquivos antigos). */
+  ambient?: Ambient;
 }
 
 export const FORMAT = 'atlas-board-map';
@@ -53,6 +56,7 @@ export function serializeDoc(doc: MapDocument): MapFile {
     ...(doc.links.size ? { links: doc.links.all() } : {}),
     assets: usedAssets(doc),
     ...(doc.initiative.get().entries.length ? { initiative: doc.initiative.get() } : {}),
+    ...(doc.ambient.get() !== 'claro' ? { ambient: doc.ambient.get() } : {}),
   };
 }
 
@@ -115,7 +119,7 @@ export function parseMap(text: string | MapFile): MapDocument {
   doc.assets.emit();
   for (const ob of arr(f.objects)) {
     if (typeof ob?.id === 'string' && assets.has(ob.asset) && finite(ob.x) && finite(ob.y)) {
-      doc.objects.put(ob.id, { id: ob.id, asset: ob.asset, x: ob.x, y: ob.y, rot: finite(ob.rot) ? ob.rot : 0, scale: finite(ob.scale) && ob.scale > 0 ? ob.scale : 1 });
+      doc.objects.put(ob.id, { id: ob.id, asset: ob.asset, x: ob.x, y: ob.y, rot: finite(ob.rot) ? ob.rot : 0, scale: finite(ob.scale) && ob.scale > 0 ? ob.scale : 1, ...lightField(ob.light) });
     }
   }
   for (const t of arr(f.tokens)) {
@@ -126,6 +130,8 @@ export function parseMap(text: string | MapFile): MapDocument {
         size: finite(t.size) && t.size > 0 ? t.size : 1,
         color: typeof t.color === 'string' && /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#888888',
         ...(t.pc ? { pc: true, vision: finite(t.vision) && t.vision > 0 ? Math.min(60, t.vision) : DEFAULT_VISION } : {}),
+        ...(t.pc && finite(t.darkvision) && t.darkvision > 0 ? { darkvision: Math.min(60, Math.round(t.darkvision)) } : {}),
+        ...lightField(t.light),
         ...(tokenTemplate(t.template) ? { template: t.template } : {}),
         ...(typeof t.art === 'string' && isCustomAsset(t.art) && assets.has(t.art) ? { art: t.art } : {}),
         ...(cleanSheet(t.sheet) ? { sheet: cleanSheet(t.sheet) } : {}),
@@ -146,8 +152,15 @@ export function parseMap(text: string | MapFile): MapDocument {
       });
     }
   }
+  const ambient = AMBIENTS.find((a) => a.key === f.ambient);
+  if (ambient) doc.ambient.set(ambient.key);
   if (f.initiative) doc.initiative.set(cleanInitiative(f.initiative, (id) => !!doc.tokens.get(id)));
   return doc;
+}
+
+function lightField(raw: unknown) {
+  const light = cleanLight(raw);
+  return light ? { light } : {};
 }
 
 function validMapId(v: unknown): v is string {

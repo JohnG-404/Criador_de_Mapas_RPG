@@ -2,12 +2,12 @@ import { useRef } from 'react';
 import { TOOLS, type Editor, type ToolId } from '../../editor/Editor';
 import { TOOL_ICONS, ToolIcon } from '../toolIcons';
 
-/** As 14 ferramentas em quatro grupos, na ordem em que aparecem no trilho. */
+/** As 15 ferramentas em quatro grupos, na ordem em que aparecem no trilho. */
 export const TOOL_GROUPS: { name: string; tools: ToolId[] }[] = [
   { name: 'Ver', tools: ['pan', 'select'] },
   { name: 'Pintar', tools: ['brush', 'eraser', 'bucket', 'elevation'] },
   { name: 'Construir', tools: ['wall', 'door', 'object', 'link'] },
-  { name: 'Mesa', tools: ['token', 'fog', 'ruler', 'note'] },
+  { name: 'Mesa', tools: ['token', 'fog', 'light', 'ruler', 'note'] },
 ];
 
 const SHORT: Partial<Record<ToolId, string>> = { pan: 'Mover' };

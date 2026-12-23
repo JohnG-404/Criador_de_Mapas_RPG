@@ -1,5 +1,6 @@
 import type { MapFile } from '../core/doc/serialize';
 import { serializeDoc } from '../core/doc/serialize';
+import { darknessHides } from '../core/doc/lighting';
 import { FOG_HIDDEN, type MapDocument } from '../core/doc/MapDocument';
 import type { ViewRect } from '../editor/playerSync';
 
@@ -54,7 +55,7 @@ export function validRoomCode(code: string | null): code is string {
 
 /**
  * O que os jogadores recebem: sem as notas do mestre, sem as passagens e sem os tokens que
- * não são de jogador escondidos pela névoa.
+ * não são de jogador escondidos pela névoa ou pela escuridão.
  */
 export function forPlayers(doc: MapDocument): MapFile {
   const map = serializeDoc(doc);
@@ -62,7 +63,8 @@ export function forPlayers(doc: MapDocument): MapFile {
     const c = doc.grid.worldToCell({ x, y });
     return !!c && doc.fog.get(c.col, c.row) === FOG_HIDDEN;
   };
-  const tokens = map.tokens.filter((t) => t.pc || !hidden(t.x, t.y));
+  const inDark = darknessHides(doc);
+  const tokens = map.tokens.filter((t) => t.pc || (!hidden(t.x, t.y) && !inDark(t)));
   // Retratos próprios só dos tokens que continuam visíveis (não revela inimigo escondido pela imagem).
   const used = new Set([...map.objects.map((o) => o.asset), ...tokens.flatMap((t) => (t.art ? [t.art] : []))]);
   const assets = map.assets?.filter((a) => used.has(a.key));

@@ -7,6 +7,7 @@ import { sameCell, type Cell, type CellRange, type Point } from '../core/grid/Gr
 import type { AreaSelection, Editor, LayerId, LayerState } from '../editor/Editor';
 import { ContentRenderer } from './ContentRenderer';
 import { FogRenderer } from './FogRenderer';
+import { LightRenderer } from './LightRenderer';
 import { ElevationRenderer } from './ElevationRenderer';
 import { TerrainRenderer } from './TerrainRenderer';
 import { theme } from './theme';
@@ -51,6 +52,8 @@ export class MapView {
   private content: ContentRenderer | null = null;
   private fog: FogRenderer | null = null;
   private fogHolder = new Container();
+  private light: LightRenderer | null = null;
+  private lightHolder = new Container();
   private notesHolder = new Container();
   private rulerLabel = new Text({
     text: '',
@@ -113,7 +116,7 @@ export class MapView {
     canvas.setAttribute('aria-label', 'Área do mapa');
     canvas.dataset.testid = 'map-canvas';
 
-    this.world.addChild(this.mapLayer, this.terrainHolder, this.elevationHolder, this.gridLayer, this.contentHolder, this.fogHolder, this.notesHolder, this.hoverLayer, this.overlayLayer, this.areaLabel, this.rulerBg, this.rulerLabel);
+    this.world.addChild(this.mapLayer, this.terrainHolder, this.elevationHolder, this.gridLayer, this.contentHolder, this.lightHolder, this.fogHolder, this.notesHolder, this.hoverLayer, this.overlayLayer, this.areaLabel, this.rulerBg, this.rulerLabel);
     this.areaLabel.visible = false;
     this.rulerLabel.anchor.set(0.5);
     this.rulerLabel.visible = false;
@@ -148,6 +151,7 @@ export class MapView {
     this.terrain?.destroy();
     this.content?.destroy();
     this.fog?.destroy();
+    this.light?.destroy();
     this.elevation?.destroy();
     if ((this.app as unknown as { renderer?: unknown }).renderer) this.app.destroy(true, { children: true });
   }
@@ -189,10 +193,10 @@ export class MapView {
    * Exporta o mapa inteiro como PNG (sem névoa, prévias e seleção).
    * A escala é reduzida em mapas grandes para caber no limite de textura da GPU.
    */
-  async exportPng(opts: { grid: boolean; scale?: number; tokens?: boolean }): Promise<Blob> {
+  async exportPng(opts: { grid: boolean; scale?: number; tokens?: boolean; light?: boolean }): Promise<Blob> {
     const b = this.doc.grid.worldBounds();
     const scale = Math.min(opts.scale ?? 2, MAX_EXPORT_SIDE / b.width, MAX_EXPORT_SIDE / b.height);
-    const canvas = this.renderRegion(b, scale, { grid: opts.grid, tokens: opts.tokens ?? true });
+    const canvas = this.renderRegion(b, scale, { grid: opts.grid, tokens: opts.tokens ?? true, light: opts.light });
     return canvasToBlob(canvas, 'image/png');
   }
 
@@ -201,6 +205,23 @@ export class MapView {
     const b = this.doc.grid.worldBounds();
     const scale = Math.min(2, maxSide / b.width, maxSide / b.height);
     return this.renderRegion(b, scale, { grid, tokens: false, content: false, relief: false });
+  }
+
+  /** Mapa de luz do mapa inteiro para a vista 3D (null no mapa claro). */
+  renderLightmap(doc: MapDocument, maxSide = 2048): HTMLCanvasElement | null {
+    if (doc.ambient.get() === 'claro') return null;
+    const b = doc.grid.worldBounds();
+    const light = new LightRenderer(doc, 'gm');
+    try {
+      light.update();
+      return this.app.renderer.extract.canvas({
+        target: light.takeLightmap(),
+        frame: new Rectangle(b.x, b.y, b.width, b.height),
+        resolution: Math.min(1, maxSide / b.width, maxSide / b.height),
+      }) as HTMLCanvasElement;
+    } finally {
+      light.destroy();
+    }
   }
 
   /** Miniatura do mapa aberto (chão, paredes e objetos), em data URL, para a lista de mapas da campanha. */
@@ -223,19 +244,21 @@ export class MapView {
 
   /**
    * Desenha um trecho do mundo numa imagem, sem névoa, notas, prévias e
-   * seleção. Usado para PNG, PDF e exportação para mesas virtuais.
+   * seleção (a luz e a escuridão só entram com `light`). Usado para PNG, PDF e exportação para mesas virtuais.
    */
-  renderRegion(frame: { x: number; y: number; width: number; height: number }, scale: number, opts: { grid: boolean; tokens: boolean; content?: boolean; relief?: boolean }): HTMLCanvasElement {
+  renderRegion(frame: { x: number; y: number; width: number; height: number }, scale: number, opts: { grid: boolean; tokens: boolean; content?: boolean; relief?: boolean; light?: boolean }): HTMLCanvasElement {
     this.terrain?.update();
     const tokens = this.content?.tokens;
     const saved = {
       scale: this.world.scale.x, x: this.world.position.x, y: this.world.position.y,
-      grid: this.gridLayer.visible, fog: this.fogHolder.visible, hover: this.hoverLayer.visible, overlay: this.overlayLayer.visible,
+      grid: this.gridLayer.visible, fog: this.fogHolder.visible, light: this.lightHolder.visible, hover: this.hoverLayer.visible, overlay: this.overlayLayer.visible,
       notes: this.notesHolder.visible, ruler: this.rulerBg.visible, tokens: tokens?.visible ?? true,
       content: this.contentHolder.visible,
       relief: this.elevationHolder.visible,
     };
     this.elevation?.update();
+    this.light?.update();
+    this.lightHolder.visible = !!opts.light;
     // A vista 3D tem relevo de verdade: tira o sombreamento desenhado.
     if (opts.relief === false) this.elevationHolder.visible = false;
     // Sem paredes, objetos e tokens: só o chão (usado pela vista 3D).
@@ -262,6 +285,7 @@ export class MapView {
       this.world.position.set(saved.x, saved.y);
       this.gridLayer.visible = saved.grid;
       this.fogHolder.visible = saved.fog;
+      this.lightHolder.visible = saved.light;
       this.hoverLayer.visible = saved.hover;
       this.overlayLayer.visible = saved.overlay;
       this.notesHolder.visible = saved.notes;
@@ -297,6 +321,8 @@ export class MapView {
     this.content = null;
     this.fog?.destroy();
     this.fog = null;
+    this.light?.destroy();
+    this.light = null;
     this.elevation?.destroy();
     this.elevation = null;
     this.doc = this.editor.doc;
@@ -322,6 +348,10 @@ export class MapView {
     content.start();
     this.contentHolder.addChild(content.objects, content.walls, content.tokens);
     this.notesHolder.addChild(content.links, content.notes);
+    const light = new LightRenderer(this.doc, this.mode);
+    light.onChange = () => this.invalidate();
+    this.light = light;
+    this.lightHolder.addChild(light.container);
     const fog = new FogRenderer(this.doc, this.mode);
     fog.buildAll();
     fog.onChange = () => this.invalidate();
@@ -368,6 +398,7 @@ export class MapView {
       return;
     }
     this.fogHolder.visible = layers.fog.visible;
+    this.lightHolder.visible = layers.light.visible;
     this.terrainHolder.visible = layers.terrain.visible;
     this.elevationHolder.visible = layers.elevation.visible;
     if (this.content) {
@@ -395,6 +426,7 @@ export class MapView {
     }
     if (this.terrain?.update()) this.dirty = true;
     if (this.fog?.update()) this.dirty = true;
+    if (this.light?.update()) this.dirty = true;
     if (this.elevation?.update()) this.dirty = true;
     if (!this.dirty) return;
     this.dirty = false;

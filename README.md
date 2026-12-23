@@ -19,6 +19,7 @@ Sem instalar e sem criar conta. Para testar rápido, use **Arquivo → Abrir map
 - **Desenhar** em grid quadrado ou hexagonal: terrenos, relevo, paredes, portas, objetos e imagens suas. Também dá para gerar masmorras, cavernas e regiões.
 - **Ver em 3D** o mesmo mapa, sem refazer nada.
 - **Controlar a névoa**: ela se abre conforme a visão dos personagens, e paredes e portas fechadas bloqueiam.
+- **Iluminar masmorras**: num mapa escuro, tochas e fogueiras iluminam, as paredes seguram a luz e os jogadores só veem o que está claro.
 - **Jogar** com tokens e fichas prontas (D&D 5e e horror investigativo), dados 3D e ordem de iniciativa.
 - **Mostrar aos jogadores** numa segunda janela ou por uma sala online, sem as notas do mestre e os inimigos escondidos.
 - **Ligar vários mapas** numa campanha, com escadas e portais.

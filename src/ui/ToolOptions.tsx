@@ -7,6 +7,7 @@ import { TERRAINS } from '../core/doc/terrain';
 import { LAYERS, MAX_BRUSH, MIN_BRUSH, TOOLS, type Editor, type EditorState } from '../editor/Editor';
 import { OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures';
 import { WALL_STYLES } from '../core/doc/walls';
+import { LightControls, LightPanel } from './LightPanel';
 import { LinkPanel } from './CampaignPanel';
 import { AreaSelectionPanel } from './AreaSelectionPanel';
 import { EYE, EYE_OFF, LOCK, TOOL_ICONS, ToolIcon as Icon, UNLOCK } from './toolIcons';
@@ -92,6 +93,8 @@ export function ToolOptions({ editor, state, onOpenSheet, onCollapse }: {
           <p className="help">Tokens marcados como personagem de jogador revelam o que enxergam ao se mover. Paredes e portas fechadas bloqueiam.</p>
         </section>
       )}
+
+      {tool === 'light' && <LightPanel editor={editor} />}
 
       {tool === 'elevation' && (
         <section>
@@ -318,6 +321,7 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
           <button onClick={() => editor.resizeSelection(1)} title="Aumentar (])" aria-label="Aumentar">+</button>
         </div>
         <p className="help">{Math.round(obj.rot)}° · escala {obj.scale.toLocaleString('pt-BR')}</p>
+        <LightControls editor={editor} />
         <button className="danger" onClick={() => editor.deleteSelection()}>Apagar (Del)</button>
       </section>
     );
@@ -357,6 +361,19 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
           />
         </label>
       )}
+      {tok!.pc && (
+        <label className="inline-number" title="Sem luz por perto, até onde o personagem ainda enxerga num mapa escuro">
+          Visão no escuro (células)
+          <input
+            type="number"
+            min={0}
+            max={60}
+            value={tok!.darkvision ?? 0}
+            onChange={(e) => editor.setTokenDarkvision(Number(e.target.value) || 0)}
+          />
+        </label>
+      )}
+      <LightControls editor={editor} />
       <SheetPanel editor={editor} onOpenSheet={onOpenSheet} />
       <button className="danger" onClick={() => editor.deleteSelection()}>Apagar (Del)</button>
     </section>
