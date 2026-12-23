@@ -79,7 +79,7 @@ test('vista 3D abre, acompanha a edição e volta ao 2D', async ({ page }) => {
   await expect(page.getByTestId('view-3d')).toHaveCount(0);
 });
 
-/** Mapa com um barril (tem modelo 3D) e uma árvore (fatias do desenho), aberto na vista 3D. */
+/** Mapa com um barril e uma árvore (os dois têm modelo 3D), aberto na vista 3D. */
 async function openProps(page: Page) {
   await page.goto('/');
   await ready(page);
@@ -97,7 +97,8 @@ test('vista 3D baixa só os modelos dos objetos do mapa', async ({ page }) => {
   const models: Array<[string, number]> = [];
   page.on('response', (r) => { if (r.url().includes('.glb')) models.push([new URL(r.url()).pathname, r.status()]); });
   await openProps(page);
-  expect(models).toEqual([[expect.stringMatching(/barril.*\.glb$/), 200]]);
+  models.sort();
+  expect(models).toEqual([[expect.stringMatching(/arvore.*\.glb$/), 200], [expect.stringMatching(/barril.*\.glb$/), 200]]);
 });
 
 test('vista 3D abre mesmo se o modelo não baixar', async ({ page }) => {
