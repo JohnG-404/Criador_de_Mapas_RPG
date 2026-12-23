@@ -4,7 +4,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { campaignToJson, parseCampaign, serializeCampaign, type Campaign } from '../core/doc/serialize';
 import type { NewMapOptions } from '../core/doc/MapDocument';
-import { AUTOSAVE_KEY, Autosave, RECOVERY_KEY } from './autosave';
+import { AUTOSAVE_KEY, Autosave, RECOVERY_KEY, startAutosave } from './autosave';
 import { MAX_VERSIONS, VERSION_INTERVAL_MS } from './autosaveStore';
 import { Editor } from './Editor';
 
@@ -237,6 +237,25 @@ describe('versões anteriores', () => {
     await t.save(ed.campaign());
     expect(names((await tab().load()).campaign)).toEqual(['Atual']);
     expect((await t.versions()).map((v) => v.name)).toEqual(['Mapa 3']);
+  });
+});
+
+describe('fechar o app de desktop', () => {
+  it('flush só termina quando a edição recém-feita já está no banco', async () => {
+    const target = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
+    vi.stubGlobal('window', { ...target, setTimeout, clearTimeout });
+    vi.stubGlobal('document', target);
+    const ed = new Editor(opts('Mapa'));
+    const running = startAutosave(ed, tab());
+    ed.setTool('token');
+    ed.pointerDown({ x: 100, y: 100 });
+    ed.pointerUp();
+    await running.flush();
+    // Sem a cópia de fechamento: no app ela pode não chegar ao disco.
+    ls.removeItem(RECOVERY_KEY);
+    expect((await tab().load()).campaign?.maps[0].tokens.size).toBe(1);
+    running.stop();
+    vi.unstubAllGlobals();
   });
 });
 

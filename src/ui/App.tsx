@@ -3,7 +3,7 @@ import { TERRAINS } from '../core/doc/terrain';
 import { parseCampaign } from '../core/doc/serialize';
 import { ELEV_ZERO } from '../core/doc/elevation';
 import type { Cell } from '../core/grid/GridSystem';
-import { initialDesktopMap, isDesktop, openDesktopPlayerWindow } from '../desktop';
+import { beforeDesktopClose, initialDesktopMap, isDesktop, openDesktopPlayerWindow } from '../desktop';
 import { Editor } from '../editor/Editor';
 import { startAutosave, type Autosave, type LoadedAutosave } from '../editor/autosave';
 import { readMapFile, saveMapFile } from '../editor/persistence';
@@ -144,13 +144,14 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
 
   useEffect(() => {
     const offPending = editor.onDocChange(() => setSaveState((st) => (st.pending ? st : { ...st, pending: true })));
-    const stopAutosave = startAutosave(editor, autosave, (ok, pending) => {
+    const saving = startAutosave(editor, autosave, (ok, pending) => {
       setSaveState(ok ? { at: Date.now(), pending, failed: false } : (st) => ({ ...st, pending, failed: true }));
       if (ok) setFailHidden(false);
     });
+    const offClose = beforeDesktopClose(saving.flush);
     const broadcast = startPlayerBroadcast(editor, dice);
     broadcastRef.current = broadcast;
-    return () => { offPending(); stopAutosave(); broadcast.stop(); broadcastRef.current = null; };
+    return () => { offPending(); offClose(); saving.stop(); broadcast.stop(); broadcastRef.current = null; };
   }, [editor, autosave, dice]);
 
   useEffect(() => {
