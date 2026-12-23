@@ -115,16 +115,26 @@ def lobo_base():
     return Bicho(v, T, w, O, dict(color=CINZA)), n
 
 
-def tufos(c, p, onde, cor, comp, larg, n, cai=.35, semente=0, look=None, frente=V(0, 1, 0), arrepia=.35):
-    """Mechas de pelo presas à pele: cada uma acompanha o osso de onde nasce. onde(v) = densidade; cor(v), comp(v)."""
-    rng = np.random.default_rng(semente); f = p.v[p.t]; cr = np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0]); A = np.linalg.norm(cr, axis=1); m = f.mean(1); pr = A * onde(m); pr /= pr.sum()
-    k = rng.choice(len(f), n, p=pr); b = rng.dirichlet((1, 1, 1), n); O = (f[k] * b[..., None]).sum(1); N = cr[k] / A[k][:, None]; W = (p.w[p.t[k]] * b[..., None]).sum(1); L, C = comp(O), cor(O); vv, tt, ww, cc = [], [], [], []
+def tufos(c, p, onde, comp, larg, n, cai=.35, semente=0, frente=V(0, 1, 0), arrepia=.12):
+    """Mechas de pelo deitadas na pele: nascem com a cor e a luz dela, então só a ponta aparece. onde(v) = densidade; comp(v) = tamanho."""
+    rng = np.random.default_rng(semente); f = p.v[p.t]; cr = np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0]); A = np.linalg.norm(cr, axis=1); m = f.mean(1); pr = A * onde(m); pr /= pr.sum(); S = smooth(normals(p.v, p.t), p.t, 3)
+    k = rng.choice(len(f), n, p=pr); b = rng.dirichlet((1, 1, 1), n); O = (f[k] * b[..., None]).sum(1); N = (S[p.t[k]] * b[..., None]).sum(1); N /= np.linalg.norm(N, axis=1, keepdims=True); W = (p.w[p.t[k]] * b[..., None]).sum(1); L, C = comp(O), (p.cor[p.t[k]] * b[..., None]).sum(1); vv, tt, ww, cc, nn = [], [], [], [], []
     for i in range(n):
-        d = unit(frente - N[i] * (frente @ N[i])) + N[i] * arrepia + V(0, 0, -cai) + rng.normal(0, .16, 3); d = unit(d); s = unit(np.cross(d, N[i]) + 1e-9); l = L[i] * rng.uniform(.7, 1.2); h = larg * l; a = len(vv); q = O[i] - N[i] * h * .25
-        vv += [q - s * h, q + s * h, q + N[i] * h * .8, q + d * l * .55 + s * h * .5 + N[i] * h * .5, q + d * l * .55 - s * h * .5 + N[i] * h * .5, q + d * l]
-        tt += [[a, a + 2, a + 4], [a + 2, a + 3, a + 4], [a + 2, a + 1, a + 3], [a + 4, a + 3, a + 5], [a, a + 4, a + 5], [a + 1, a + 5, a + 3]]; ww += [W[i]] * 6; e = rng.uniform(.85, 1.15); cc += [C[i] * e * x for x in (.8, .8, .9, 1.05, 1.05, 1.2)]
-    q = Part(vv, tt, np.zeros((len(tt), 3, 2)), look or dict(color=CINZA), np.array(ww), 50, 1, 'tufos'); q.cor = np.clip(cc, 0, .8); c.parts.append(q)
+        d = unit(frente - N[i] * (frente @ N[i]) + rng.normal(0, .10, 3)); d = unit(d + N[i] * arrepia + V(0, 0, -cai)); s = unit(np.cross(d, N[i]) + 1e-9); l = L[i] * rng.uniform(.7, 1.2); h = larg * l; a = len(vv); q = O[i] - N[i] * h * .12; u = d * l
+        if np.cross(s * 2 * h, u) @ N[i] < 0: s = -s
+        vv += [q - s * h * .7, q + s * h * .7, q + u * .42 - s * h, q + u * .42 + N[i] * h * .35, q + u * .42 + s * h, q + u - N[i] * h * .1]
+        tt += [[a, a + 1, a + 3], [a, a + 3, a + 2], [a + 1, a + 4, a + 3], [a + 2, a + 3, a + 5], [a + 3, a + 4, a + 5]]; ww += [W[i]] * 6; e = rng.uniform(.90, 1.10); cc += [C[i] * x for x in (1, 1, e, 1.05 * e, e, 1.16 * e)]; nn += [unit(N[i] + s * x) for x in (0, 0, -.35, 0, .35, 0)]
+    q = Part(vv, tt, np.zeros((len(tt), 3, 2)), dict(color=CINZA, px=32), np.array(ww), 50, 1, 'tufos'); q.cor = np.clip(cc, 0, .8); q.nor = np.array(nn); c.parts.append(q)
     return q
+
+
+def lobo_forma(c, juba=.10):
+    """Lobo, e não raposa: orelhas curtas e em pé, pescoço e peito cheios, pernas mais grossas."""
+    b = c.body; v = b.v; passo = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1)); N = smooth(normals(v, b.t), b.t, 6); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    y, z = v[:, 1], v[:, 2]; g = juba * passo((y + 1.42) / .30) * passo((-.15 - y) / .6) * passo((z - 1.25) / .3); g += .045 * passo((y + .6) / .5) * passo((1.7 - y) / .5) * passo((z - 1.2) / .3); g += .022 * passo((1.25 - z) / .3) * passo((z - .25) / .2); g += .05 * passo((y - 1.9) / .4) * passo((3.7 - y) / .5)
+    o = np.isin(np.arange(len(v)), np.unique(b.t)); v[o] += (N * g[:, None])[o]
+    for s in (-1, 1):
+        m = o & (v[:, 0] * s > .13) & (v[:, 2] > 2.72) & (v[:, 1] < -.98); k = passo((v[:, 2] - 2.72) / .22) * m; b0 = V(s * .25, -1.24, 2.76); q = (v - b0) * [1.05, 1, .92]; q = q @ rot(Y, -s * 12).T @ rot(X, -10).T; v += (b0 + q - v) * k[:, None]
 
 
 def solta(c, m, nome, look):
@@ -134,9 +144,8 @@ def solta(c, m, nome, look):
 
 
 def lobo_corpo(costas, lado, barriga, focinho, escuro, olho, luz=None, pelo=260, comp=.30, semente=0, tom_olho=(.02, .02, .02)):
-    c, n = lobo_base(); b = c.body; v = b.v; r = np.isin(n, [353])
-    N = normals(v, b.t); h = v[:, 2] + .10 * (ruido(v, 5, 3) - .5); cab = v[:, 1] < -1.18
-    def cor(v, N=None):
+    c, n = lobo_base(); lobo_forma(c); b = c.body; v = b.v
+    def cor(v):
         q = ruido(v, 4.5, 1); z = v[:, 2] + .22 * (q - .5); C = mistura(barriga, lado, (z - 1.38) / .22); C = mistura(C, costas, (z - 1.78) / .24)
         perna = (v[:, 2] < 1.25); C = np.where(perna[:, None], mistura(np.array(barriga) * .8 + np.array(lado) * .2, lado, (z - .35) / .75), C)
         rabo = v[:, 1] > 1.75; C = np.where(rabo[:, None], mistura(mistura(lado, costas, (z - 1.8) / .3), escuro, (v[:, 1] - 3.05) / .35), C)
@@ -153,12 +162,9 @@ def lobo_corpo(costas, lado, barriga, focinho, escuro, olho, luz=None, pelo=260,
     if luz: o.cor = None; o.looks = [dict(color=luz, luz=1)]
     def onde(v):
         d = np.zeros(len(v)); d += 2.4 * ((v[:, 1] > -1.3) & (v[:, 1] < -.35) & (v[:, 2] > 1.35)); d += 1. * ((v[:, 1] >= -.35) & (v[:, 1] < 1.6) & (v[:, 2] > 1.25)); d += 1.6 * (v[:, 1] >= 1.6) * (v[:, 2] > 1.3)
-        d += .6 * ((v[:, 1] > 1.0) & (v[:, 2] > .8) & (v[:, 2] <= 1.4)); d += 1.2 * ((v[:, 1] > -1.35) & (v[:, 1] < -1.05) & (abs(v[:, 0]) > .17)); return d + 1e-9
+        d += .6 * ((v[:, 1] > 1.0) & (v[:, 2] > .8) & (v[:, 2] <= 1.4)); d += 1.2 * ((v[:, 1] > -1.35) & (v[:, 1] < -1.05) & (abs(v[:, 0]) > .17)); return d * ~((v[:, 1] < -.98) & (v[:, 2] > 2.66)) + 1e-9
     def tam(v): return comp * (.75 + .55 * ((v[:, 1] > -1.2) & (v[:, 1] < -.3)) + .5 * (v[:, 1] > 1.7) - .3 * (v[:, 1] < -1.1))
-    return c, tufos(c, b, onde, cor, tam, .20, pelo, .30, semente, grao_look('pelo', .6))
-
-
-def grao_look(det, k, px=64): return dict(color=CINZA, det='nada', k=k, px=32)
+    return c, tufos(c, b, onde, tam, .16, pelo, .22, semente)
 
 
 def lobo_pose(c, passo, cabeca=(0, 0), pescoco=0, rabo=(0, 0), agacha=.06, boca=0):
@@ -178,12 +184,36 @@ def dragao_malha():
     return v, t, n
 
 
-def espessura(v, t, longe=1.5):
-    """Distância até o outro lado da malha: a membrana das asas é fina, o resto não."""
-    n = normals(v, t); T = BVHTree.FromPolygons(v.tolist(), t.tolist()); out = np.full(len(v), longe)
-    for i in range(len(v)):
-        h = T.ray_cast(Vector(v[i] - n[i] * 1e-3), Vector(-n[i]), longe)
-        if h[0] is not None: out[i] = h[3]
+def curva(P, n):
+    """Curva suave (Catmull-Rom) por alguns pontos."""
+    P = np.asarray(P, float); P = np.concatenate([[2 * P[0] - P[1]], P, [2 * P[-1] - P[-2]]]); out = []
+    for t in np.linspace(0, len(P) - 3, n):
+        i = min(int(t), len(P) - 4); u = t - i; a, b, c, d = P[i:i + 4]; out.append(.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u ** 2 + (3 * b - a - 3 * c + d) * u ** 3))
+    return np.array(out)
+
+
+def asa_dragao(s, osso, pele, borda, garra):
+    """Asa de morcego: braço, garra, quatro dedos compridos e a membrana esticada entre eles, com a barra recortada."""
+    m = lambda *p: V(*p) * [s, 1, 1]; O, C, P = m(1.3, 8.2, .2), m(6.2, 10.6, 4.6), m(8.0, 7.6, 10.2); B = m(1.7, 14.2, -.2); out = []
+    dedos = [curva([P, m(12.4, 7.2, 12.6), m(16.6, 9.6, 10.6), m(19.0, 12.0, 6.6)], 15), curva([P, m(12.2, 9.6, 10.4), m(15.2, 13.0, 6.6), m(15.8, 15.2, 1.8)], 15), curva([P, m(10.4, 11.0, 8.6), m(11.8, 14.6, 4.2), m(11.4, 17.0, -.6)], 15), curva([P, m(8.4, 11.6, 7.2), m(7.8, 15.2, 3.0), m(6.8, 17.4, -.8)], 15)]
+    braco = curva([O, m(3.6, 10.0, 2.0), C, m(7.4, 9.0, 7.6), P], 15); u = np.linspace(0, 1, 15); pinta = lambda p, c: (setattr(p, 'cor', np.tile(np.array(c, float), (len(p.v), 1))), out.append(grao(p, 5., 'escamas', .5, 4, 1, 128)))
+    pinta(tubo(braco, np.interp(u, [0, .2, .5, .75, 1], [1.0, .95, .66, .52, .55]), None, 10, name='asa', ang=80), osso)
+    for d, r in zip(dedos, (.40, .34, .32, .32)): pinta(tubo(d, r * (1 - .82 * u), None, 7, name='dedo', ang=80), osso)
+    out.append(tubo(curva([P, P + m(.3, -1.2, .9), P + m(.1, -2.2, .5)], 5), [.42, .34, .22, .12, .02], dict(color=garra), 7, name='garra'))
+    # Membrana: linhas do pulso para a barra, colunas de um dedo ao outro.
+    raiz = braco[::-1]; barra = lambda a, b, h: a * (1 - h) + b * h
+    for i, (A, D) in enumerate(zip(dedos, dedos[1:] + [None])):
+        nc = 7 if D is not None else 9; G = []
+        for q in np.linspace(0, 1, 10):
+            linha = []
+            for h in np.linspace(0, 1, nc):
+                f = q * (1 - .20 * math.sin(math.pi * h)); g = lambda K: np.array([np.interp(f, u, K[:, k]) for k in range(3)])
+                if D is not None: x = barra(g(A), g(D), h)
+                else: r0 = np.array([np.interp(h, u, raiz[:, k]) for k in range(3)]); x = barra(r0 + (g(A) - P) * (1 - h), r0 * (1 - f) + B * f, h) if h < 1 else barra(O, B, f)
+                linha.append(x + V(-s * .25, -.75, .15) * math.sin(math.pi * h) * math.sin(math.pi * min(f * 1.1, 1)))
+            G.append(linha)
+        G = np.array(G); p = grade(G, None, name='membrana', ang=180); H = np.repeat(np.linspace(0, 1, 10), nc); J = np.tile(np.linspace(0, 1, nc), 10); p.cor = mistura(borda, pele, (np.sin(np.pi * J) * .9 + .15) * (1 - .55 * H ** 3)) * (.85 + .3 * ruido(p.v, 1.3, 7))[:, None]
+        grao(p, 7., 'carne', .35, 2, 2, 128); out.append(p)
     return out
 
 

@@ -127,6 +127,7 @@ def thin(p, tris):
 
 def split_normals(p):
     """Normais por canto, com quina viva acima de `ang` graus."""
+    if p.nor is not None: return p.nor[p.t].reshape(-1, 3)
     f = np.cross(p.v[p.t[:, 1]] - p.v[p.t[:, 0]], p.v[p.t[:, 2]] - p.v[p.t[:, 0]]); area = np.linalg.norm(f, axis=1, keepdims=True); u = f / np.maximum(area, 1e-14)
     # Vértices no mesmo ponto contam como um só (costuras).
     _, same = np.unique(np.round(p.v, 5), axis=0, return_inverse=True); same = same.ravel()
@@ -165,9 +166,9 @@ def grava(parts, key, out, altura=None, comprimento=None, largura=None, gira=0, 
     total = sum(len(p.t) * p.keep for p in parts)
     if total > tris:
         # Peças pequenas ficam inteiras; as grandes dividem o resto.
-        small = sum(len(p.t) for p in parts if len(p.t) < 260); big = [p for p in parts if len(p.t) >= 260]
+        inteira = lambda p: len(p.t) < 260 or p.nor is not None; small = sum(len(p.t) for p in parts if inteira(p)); big = [p for p in parts if not inteira(p)]
         k = (tris - small) / sum(len(p.t) * p.keep for p in big)
-        parts = [p if len(p.t) < 260 else thin(p, max(160, int(len(p.t) * p.keep * k))) for p in parts]
+        parts = [p if inteira(p) else thin(p, max(160, int(len(p.t) * p.keep * k))) for p in parts]
     looks, boxes, sizes, use = [], [], [], []
     for p in parts:
         ids = []

@@ -23,6 +23,7 @@ def base(c, L, R, desce=.03, **k):
 
 
 FORTE = {'lr-upperarm-muscle-incr': .7, 'lr-lowerarm-muscle-incr': .6, 'lr-upperarm-shoulder-muscle-incr': .6, 'torso-muscle-pectoral-incr': .5, 'torso-muscle-dorsi-incr': .5, 'torso-vshape-incr': .4}
+CARRANCA = {'eyebrows-angle-down': 1.2, 'eyebrows-trans-down': .8, 'eyebrows-trans-forward': .9, 'eyebrows-left-down': 1, 'eyebrows-right-down': 1, 'mouth-upward-retraction': .7, 'nose-left-elevation': .6, 'nose-right-elevation': .6}
 BRAVO = {'eyebrows-angle-down': .8, 'eyebrows-trans-down': .4}
 
 MASSA = {'measure-upperarm-circ-incr': .7, 'measure-neck-circ-incr': .8, 'measure-bust-circ-incr': .7, 'measure-thigh-circ-incr': .6, 'measure-calf-circ-incr': .6, 'measure-shoulder-dist-incr': .7, 'measure-wrist-circ-incr': .6}
@@ -175,9 +176,9 @@ def orc(out):
 
 @receita
 def ogro(out):
-    c = Corpo('middleage_caucasian_male', idade=.6, musculo=1, peso=1, altura=.95, proporcao=.1, tom=dict(gray=.25, gain=1.0, color=(1.02, .93, .84), suja=.5), alvos=vezes(FORTE, 1.6) | BRAVO | vezes(MASSA, 3) | {'stomach-pregnant-incr': 1.8, 'stomach-tone-decr': 1, 'measure-waist-circ-incr': 2.6, 'measure-hips-circ-incr': 1.8, 'neck-scale-horiz-incr': 1, 'chin-width-incr': 1, 'chin-prognathism-incr': 1.2, 'chin-bones-incr': 1, 'head-square': .9, 'forehead-nubian-incr': .8, 'nose-flaring-incr': 1, 'nose-volume-incr': .8, 'mouth-scale-horiz-incr': 1.2, 'nose-scale-horiz-incr': 1, 'nose-scale-vert-decr': .4, 'lr-hand-scale-incr': 1, 'lr-foot-scale-incr': 1, 'torso-scale-horiz-incr': 1, 'torso-scale-depth-incr': .6, 'lr-upperarm-fat-incr': .6, 'measure-upperleg-height-decr': .5, 'measure-lowerleg-height-decr': .5})
+    c = Corpo('middleage_caucasian_male', idade=.6, musculo=1, peso=1, altura=.95, proporcao=.1, tom=dict(gray=.25, gain=1.0, color=(1.02, .93, .84), suja=.5), alvos=vezes(FORTE, 1.6) | CARRANCA | vezes(MASSA, 3) | {'stomach-pregnant-incr': 1.8, 'stomach-tone-decr': 1, 'measure-waist-circ-incr': 2.6, 'measure-hips-circ-incr': 1.8, 'neck-scale-horiz-incr': 1, 'chin-width-incr': 1.4, 'chin-prognathism-incr': 1, 'chin-bones-incr': 1, 'chin-height-incr': .6, 'head-scale-horiz-incr': 1, 'head-scale-depth-incr': .8, 'forehead-scale-vert-decr': 1, 'head-fat-incr': .7, 'forehead-nubian-incr': 1, 'lr-cheek-bones-incr': 1, 'nose-flaring-incr': 1, 'nose-volume-incr': 1, 'nose-compression-compress': .6, 'nose-scale-horiz-incr': 1.3, 'mouth-scale-horiz-incr': 1.4, 'mouth-laugh-lines-in': 1, 'lr-ear-scale-incr': .6, 'lr-hand-scale-incr': 1, 'lr-foot-scale-incr': 1, 'torso-scale-horiz-incr': 1, 'torso-scale-depth-incr': .6, 'lr-upperarm-fat-incr': .6, 'measure-upperleg-height-decr': .5, 'measure-lowerleg-height-decr': .5})
     m = c.H['spine04']; incha(c, (('spine', 'pelvis', 'root', 'upperleg01'), .15, m + V(0, -.14, -.02), .24), (('spine', 'pelvis'), .05, None, 0), (('upperarm', 'shoulder01', 'clavicle'), .045, None, 0), (('lowerarm',), .022, None, 0), (('upperleg',), .035, None, 0), (('lowerleg',), .02, None, 0), (('neck',), .03, None, 0))
-    olhos(c); presas(c, 1.3); e = couro((.29, .18, .11)); bracadeira(c, e, FERRO, lo=1.4, folga=.016); bandoleira(c, pelame((.34, .25, .16)), s='R', larg=.075, folga=.018)
+    olhos(c, gain=1.5); c.veste('teeth_base', 'teeth', esconde=False, px=64); c.gira('jaw', rot(X, 15)); presas(c, 1.6); e = couro((.29, .18, .11)); bracadeira(c, e, FERRO, lo=1.4, folga=.016); bandoleira(c, pelame((.34, .25, .16)), s='R', larg=.075, folga=.018)
     base(c, (.26, -.14, 25), (.27, .14, 35), .04); c.coluna(20); c.cabeca(-8)
     M = c.segura('R', c.alcance('R', .34, .36, -.66), V(.20, -.80, -.34), V(.9, -.1, 0), .022); c.poe(M, clava(-.14, .95, .022, .10))
     c.segura('L', c.alcance('L', .58, .22, -.74), V(.10, -.88, .45), V(-.9, .1, .1), .010)
@@ -338,17 +339,17 @@ def esqueleto(out):
 
 @receita
 def lobo(out):
-    c, t = lobo_corpo((.36, .35, .34), (.58, .56, .53), (.80, .78, .73), (.80, .78, .74), (.16, .15, .15), (.80, .56, .10))
+    c, t = lobo_corpo((.36, .35, .34), (.58, .56, .53), (.80, .78, .73), (.80, .78, .74), (.16, .15, .15), (.80, .56, .10), pelo=780, comp=.34)
     lobo_pose(c, ((-.45, 0), (.22, .10), (.30, 0), (-.40, 0)), (12, -8), 20, (-9, 5), .10)
-    grava(c.pronto(), 'lobo', out, comprimento=1.05, centro='meio')
+    grava(c.pronto(), 'lobo', out, comprimento=1.05, centro='meio', tris=9000)
 
 @receita
 def cao_sombrio(out):
-    c, t = lobo_corpo((.055, .052, .06), (.075, .07, .08), (.10, .095, .105), (.09, .08, .09), (.03, .03, .035), (.9, .1, .05), luz=(1, .10, .04), pelo=420, comp=.44, semente=5)
+    c, t = lobo_corpo((.055, .052, .06), (.075, .07, .08), (.10, .095, .105), (.09, .08, .09), (.03, .03, .035), (.9, .1, .05), luz=(1, .10, .04), pelo=700, comp=.46, semente=5)
     lobo_pose(c, ((-.50, 0), (.25, .10), (.32, 0), (-.42, 0)), (14, 6), 24, (-5, -6), .16, 24); p = pano((.05, .048, .055), 'nada'); rng = np.random.default_rng(4); v = c.posa(c.body); k = np.unique(c.body.t); k = k[(v[k][:, 1] > -.4) & (v[k][:, 2] > 1.2)]
-    for i in rng.choice(k, 13, replace=False):
+    for i in [rng.choice(q) for q in np.array_split(k[np.argsort(v[k][:, 1])], 13)]:
         L = rng.uniform(.7, 1.3); u = np.linspace(0, 1, 11); h = rng.uniform(0, 6); c.props.append(tubo([v[i] * [.8, 1, 1] + V(.30 * math.sin(5 * a + h) * a, L * .75 * a + .16 * math.sin(7 * a + h) * a, L * .60 * a + .10 * math.sin(6 * a + 2 * h) * a - .05) for a in u], .15 * (1 - u) ** .8 * rng.uniform(.6, 1.1) + .002, p, 5, name='fumaca'))
-    grava(c.pronto(), 'cao-sombrio', out, comprimento=1.15, centro='meio', brilho=2.2)
+    grava(c.pronto(), 'cao-sombrio', out, comprimento=1.15, centro='meio', brilho=2.2, tris=9000)
 
 @receita
 def aranha_gigante(out):
@@ -363,19 +364,26 @@ def cor_dragao(v, t, n, costas, barriga, chifre, asa=None):
 
 @receita
 def dragao_jovem(out):
-    v, t, n = dragao_malha(); g = espessura(v, t); C, N = cor_dragao(v, t, n, (.62, .10, .06), (.78, .54, .24), (.75, .66, .48))
-    asa = (abs(v[:, 0]) > 3.4) & (v[:, 2] > -4.5); fina = asa & (g < .22); C[fina] = mistura((.70, .26, .10), (.40, .08, .05), ruido(v, 1.6, 7) * 1.2)[fina]; C[asa & ~fina] = (.48, .07, .05)
-    cab = v[:, 1] < 2.6; C[cab & (v[:, 2] > 1.75)] = (.74, .64, .46); C[(v[:, 2] < -13.0) & (N[:, 1] < -.35)] = (.16, .12, .10); ol = np.isin(n, [242]); C[ol] = (.8, .62, .08)
-    # O rabo faz a curva, o pescoço se ergue e a cabeça olha para o lado.
-    u = np.clip((v[:, 1] - 19) / 14.4, 0, 1); a = u ** 1.3 * math.radians(105); r = v[:, 1] - 19; raio = 11.; L = np.maximum(r, 0); ang = np.where(r > 0, L / raio, 0); w = v.copy(); m = r > 0; x = v[m, 0]; w[m, 0] = raio * (1 - np.cos(ang[m])) + x * np.cos(ang[m]); w[m, 1] = 19 + raio * np.sin(ang[m]) - x * np.sin(ang[m])
-    c = Bicho(w, t, np.ones((len(v), 1)), {'x': (V(0, 0, 0), Z, None)}, dict(color=CINZA)); b = c.body; b.cor = np.clip(C, 0, .8); grao(b, 5.0, 'escamas', .55, 4, 1, 512); b.ang = 55; b.detail = np.clip(1 - (v[:, 1] - 2) / 2, 0, 1)
-    # Crista ao longo da espinha.
-    for y in np.arange(3.2, 32.5, 1.25):
-        q = (abs(v[:, 1] - y) < .9) & (abs(v[:, 0]) < .8) & (N[:, 2] > .3)
-        if not q.any(): continue
-        i = np.nonzero(q)[0][v[q][:, 2].argmax()]; p = w[i]; h = 1.5 * (1 - abs(y - 11) / 27); d = unit(w[np.nonzero(q)[0][v[q][:, 1].argmax()]] - w[np.nonzero(q)[0][v[q][:, 1].argmin()]] + 1e-6) * [1, 1, 0]; d = unit(d); s = V(-d[1], d[0], 0)
-        c.props.append(tubo([p - Z * .5, p + Z * h * .35 + d * h * .15, p + Z * h * .8 + d * h * .8], [h * .42, h * .28, .02], dict(color=(.30, .06, .05)), 5, name='crista', achata=.6))
-    grava(c.pronto(), 'dragao-jovem', out, largura=1.5, centro='meio')
+    v, t, n = dragao_malha(); C, N = cor_dragao(v, t, n, (.62, .10, .06), (.78, .54, .24), (.75, .66, .48)); osso, chifre = (.44, .06, .045), (.74, .64, .46)
+    cab = v[:, 1] < 2.6; C[cab & (v[:, 2] > 1.75)] = chifre; C[(v[:, 2] < -13.0) & (N[:, 1] < -.35)] = (.16, .12, .10); C[np.isin(n, [242])] = (.8, .62, .08)
+    # As asas da malha de origem saem: as novas são modeladas em asa_dragao.
+    fora = (abs(v[:, 0]) > 2.7) & (v[:, 1] > 4.8) & (v[:, 1] < 18.5) & (v[:, 2] > -3.3); t = t[~fora[t].any(1)]
+    # Dragão jovem: cabeça maior. O rabo faz a curva.
+    k = np.clip((4.2 - v[:, 1]) / 2.6, 0, 1); w = v + (v - [0, 3.4, .2]) * (.24 * k * k * (3 - 2 * k))[:, None]
+    r = w[:, 1] - 19; raio = 11.; m = r > 0; ang = r[m] / raio; x = w[m, 0].copy(); w[m, 0] = raio * (1 - np.cos(ang)) + x * np.cos(ang); w[m, 1] = 19 + raio * np.sin(ang) - x * np.sin(ang)
+    c = Bicho(w, t, np.ones((len(v), 1)), {'x': (V(0, 0, 0), Z, None)}, dict(color=CINZA)); b = c.body; b.cor = np.clip(C, 0, .8); grao(b, 5.0, 'escamas', .55, 4, 1, 512); b.ang = 75; b.detail = np.clip(1 - (v[:, 1] - 2) / 2, 0, 1)
+    for s in (-1, 1): c.props += asa_dragao(s, osso, (.74, .30, .13), (.42, .09, .05), chifre)
+    # Crista ao longo da espinha e ponta de lança no rabo.
+    fim = v[:, 1].max(); esp = []
+    for y in np.linspace(3.4, fim - 1.2, 30):
+        q = np.nonzero((abs(v[:, 1] - y) < .7) & (abs(v[:, 0]) < .8) & (N[:, 2] > .3))[0]
+        if len(q): esp.append((y, w[q[v[q][:, 2].argmax()]]))
+    P = np.array([p for _, p in esp]); T = np.gradient(P, axis=0)
+    for (y, p), d in zip(esp, T):
+        d = unit(d); h = 1.55 * (1 - .75 * abs(y - 9) / 25); up = unit(Z - d * d[2]); c.props.append(tubo([p - up * .5, p + up * h * .35 + d * h * .10, p + up * h * .75 + d * h * .40, p + up * h + d * h * .85], [h * .46, h * .32, h * .16, .02], dict(color=(.30, .055, .045)), 6, name='crista', achata=.45))
+    q = v[:, 1] > fim - .5; p = w[q].mean(0); d = unit(p - w[(v[:, 1] > fim - 3) & (v[:, 1] < fim - 2)].mean(0)); sd = unit(np.cross(d, Z)); up = np.cross(sd, d); lan = [(-1.6, .42, .42), (-.5, .55, .42), (.1, .95, .36), (-.45, 1.85, .10), (.9, 1.25, .30), (2.1, .62, .20), (3.3, .02, .02)]
+    G = np.array([[p + d * a + sd * l * math.cos(q) + up * e * math.sin(q) for q in np.linspace(0, 2 * math.pi, 10, endpoint=False)] for a, l, e in lan]); c.props.append(grade(G, dict(color=(.36, .06, .05)), True, 'ponta', 40))
+    grava(c.pronto(), 'dragao-jovem', out, largura=1.5, centro='meio', tris=9200)
 
 @receita
 def kobold(out):

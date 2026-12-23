@@ -51,7 +51,7 @@ class Part:
         self.v, self.t, self.uv = np.asarray(v, float), np.asarray(t, int), np.asarray(uv, float)
         self.looks = look if isinstance(look, list) else [look]
         self.m = np.zeros(len(self.t), int)
-        self.w, self.ang, self.keep, self.name, self.detail, self.cor = w, ang, keep, name, None, None
+        self.w, self.ang, self.keep, self.name, self.detail, self.cor, self.nor = w, ang, keep, name, None, None, None  # nor: normais prontas (pelo), no lugar das calculadas
 
     def only(self, mask):
         self.t, self.uv, self.m = self.t[mask], self.uv[mask], self.m[mask]
@@ -145,7 +145,7 @@ class Corpo:
         for name, w in (alvos or {}).items():
             # "lr-" aplica nos dois lados.
             for n in (('l-' + name[3:], 'r-' + name[3:]) if name.startswith('lr-') else (name,)):
-                f = self.TS.target_full_path(n)
+                f = self.TS.target_full_path(n) or next(iter(glob.glob(os.path.join(os.path.dirname(importlib.import_module(MPFB).__file__), 'data/targets/expression/units/caucasian', n + '.target.gz'))), None)
                 if not f: raise KeyError(n)
                 self.TS.load_target(h, f, weight=w)
         self.TS.bake_targets(h)
@@ -485,6 +485,7 @@ class Corpo:
             q = Part(self.posa(p), p.t, p.uv, p.looks, None, p.ang, p.keep, p.name); q.m = p.m.copy(); q.detail, q.cor = p.detail, p.cor
             if p is self.body: q.only(~self.hide[q.t].all(1))
             q.w0 = p.w
+            if p.nor is not None: d = self.posa(Part(p.v + p.nor * .01, p.t, p.uv, p.looks, p.w)) - q.v; q.nor = d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
             out.append(q)
         return out + self.props
 

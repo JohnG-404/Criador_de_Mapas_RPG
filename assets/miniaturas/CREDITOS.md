@@ -20,7 +20,7 @@ Os 27 humanoides partem do corpo do [MakeHuman](http://www.makehumancommunity.or
 |---|---|---|
 | [Skeleton with rig](https://opengameart.org/content/skeleton-with-rig) | Gord Goodwin | esqueleto |
 | [3d wolf](https://opengameart.org/content/3d-wolf) | NewDLC | lobo, cao-sombrio |
-| [Dragon](https://opengameart.org/content/dragon) | Bitiquinho | dragao-jovem, cabeça do kobold |
+| [Dragon](https://opengameart.org/content/dragon) | Bitiquinho | corpo do dragao-jovem (as asas são modeladas nas receitas), cabeça do kobold |
 
 ## Texturas
 
