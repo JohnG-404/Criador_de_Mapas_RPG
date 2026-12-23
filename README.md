@@ -21,7 +21,7 @@ Sem instalar e sem criar conta. Para testar rápido, use **Arquivo → Abrir map
 - **Controlar a névoa**: ela se abre conforme a visão dos personagens, e paredes e portas fechadas bloqueiam.
 - **Iluminar masmorras**: num mapa escuro, tochas e fogueiras iluminam, as paredes seguram a luz e os jogadores só veem o que está claro.
 - **Jogar** com tokens e fichas prontas (D&D 5e e horror investigativo), dados 3D e ordem de iniciativa.
-- **Mostrar aos jogadores** numa segunda janela ou por uma sala online, sem as notas do mestre e os inimigos escondidos.
+- **Mostrar aos jogadores** numa segunda janela ou por uma sala online, sem as notas do mestre e os inimigos escondidos. Na sala, cada jogador move o próprio personagem.
 - **Ligar vários mapas** numa campanha, com escadas e portais.
 - **Salvar e exportar**: arquivo `.rpgmap`, nuvem opcional, PNG, PDF em escala real e `.dd2vtt` para mesas virtuais.
 

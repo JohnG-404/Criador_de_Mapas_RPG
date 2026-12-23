@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { shareBaseUrl } from '../desktop';
+import type { SeatTable } from '../online/seats';
+import { RoomPlayers } from './table/RoomPlayers';
 import { ROOM_QUERY } from '../editor/playerSync';
 
 interface Props {
+  seats: SeatTable | null;
   code: string | null;
   peers: number;
   status: 'connecting' | 'online' | 'error' | null;
@@ -16,7 +19,7 @@ export function roomLink(code: string) {
 }
 
 /** Sala online: os jogadores abrem o link e veem o mapa ao vivo, cada um no seu computador. */
-export function OnlineDialog({ code, peers, status, onOpen, onStop, onClose }: Props) {
+export function OnlineDialog({ seats, code, peers, status, onOpen, onStop, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -46,7 +49,7 @@ export function OnlineDialog({ code, peers, status, onOpen, onStop, onClose }: P
         {!code ? (
           <>
             <p className="dialog-text">
-              Abra uma sala e mande o link para os jogadores. Cada um vê o mapa no próprio computador ou celular, ao vivo, com a névoa opaca.
+              Abra uma sala e mande o link para os jogadores. Cada um vê o mapa no próprio computador ou celular, ao vivo, com a névoa opaca, e move o próprio personagem.
               Suas notas e os inimigos escondidos pela névoa não são enviados.
             </p>
             <div className="actions">
@@ -67,6 +70,7 @@ export function OnlineDialog({ code, peers, status, onOpen, onStop, onClose }: P
                   ? (peers === 0 ? 'Sala aberta. Nenhum jogador conectado ainda.' : `${peers} ${peers === 1 ? 'jogador conectado' : 'jogadores conectados'}.`)
                   : 'Conectando…'}
             </p>
+            {seats && <RoomPlayers seats={seats} />}
             <p className="help">"Mostrar esta área" também enquadra a tela dos jogadores online.</p>
             <div className="actions">
               <button type="button" className="danger-text" onClick={onStop}>Encerrar sala</button>

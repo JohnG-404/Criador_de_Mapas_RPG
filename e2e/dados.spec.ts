@@ -48,6 +48,7 @@ test('dados na sala online: públicas chegam aos jogadores, ocultas não, até o
   await expect(player.getByTestId('table-dock')).toBeVisible();
   await player.getByLabel('Seu nome').fill('Ana');
   await player.getByLabel('Seu nome').press('Enter');
+  await player.getByRole('tab', { name: 'Dados' }).click();
 
   // Mestre: a rolagem oculta vem marcada e fica só com ele.
   await sideTab(gm, 'Dados');

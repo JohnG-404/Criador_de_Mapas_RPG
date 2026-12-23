@@ -12,6 +12,8 @@ import { MapView } from '../render/MapView';
 import type { GeneratorKind } from '../core/procgen';
 import { ExportDialog } from './ExportDialog';
 import { OnlineDialog } from './OnlineDialog';
+import { MoveRequests } from './table/MoveRequests';
+import type { SeatTable } from '../online/seats';
 import { CloudDialog } from './CloudDialog';
 import { AccountDialog } from './AccountDialog';
 import { CLOUD_QUERY, CloudError, cloudRefFromUrl, loadFromCloud, setCurrentCloudMap } from '../online/cloud';
@@ -107,6 +109,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   /** Mapa do link que espera o login para abrir. */
   const pendingMapRef = useRef<string | null>(null);
   const [room, setRoom] = useState<{ code: string; peers: number; status: 'connecting' | 'online' | 'error' } | null>(null);
+  const [seats, setSeats] = useState<SeatTable | null>(null);
   const roomRef = useRef<HostedRoom | null>(null);
   const closeOnline = useCallback(() => setOnlineOpen(false), []);
   const openRoom = useCallback(async () => {
@@ -118,6 +121,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         onPeers: (peers) => setRoom((r) => (r && r.code === code ? { ...r, peers } : r)),
         onStatus: (status) => setRoom((r) => (r && r.code === code ? { ...r, status } : r)),
       }, dice);
+      setSeats(roomRef.current.seats);
     } catch {
       setRoom((r) => (r ? { ...r, status: 'error' } : r));
     }
@@ -125,6 +129,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const stopRoom = useCallback(() => {
     roomRef.current?.stop();
     roomRef.current = null;
+    setSeats(null);
     setRoom(null);
   }, []);
   useEffect(() => () => roomRef.current?.stop(), []);
@@ -605,6 +610,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         />
       )}
       <DiceFlash dice={dice} />
+      {seats && <MoveRequests seats={seats} editor={editor} />}
       {sheetOpen && <SheetDialog editor={editor} dice={dice} onClose={closeSheet} notify={notify} />}
       {notice && (
         <div className={`notice${notice.error ? ' error' : ''}`} role={notice.error ? 'alert' : 'status'} data-testid="notice">
@@ -658,6 +664,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       )}
       {onlineOpen && (
         <OnlineDialog
+          seats={seats}
           code={room?.code ?? null}
           peers={room?.peers ?? 0}
           status={room?.status ?? null}
