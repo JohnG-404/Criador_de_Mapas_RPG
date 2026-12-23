@@ -18,6 +18,7 @@ import { AccountDialog } from './AccountDialog';
 import { CLOUD_QUERY, CloudError, cloudRefFromUrl, loadFromCloud, setCurrentCloudMap } from '../online/cloud';
 import { authErrorFromUrl, authStore, shouldStartAuth, startAuth } from '../online/auth';
 import type { HostedRoom } from '../online/room';
+import { MarkBoard } from '../online/marks';
 import { GenerateDialog } from './GenerateDialog';
 import { NewMapDialog } from './NewMapDialog';
 import { ExampleMapDialog } from './ExampleMapDialog';
@@ -54,6 +55,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   });
   const state = useSyncExternalStore(editor.subscribe, editor.getState);
   const [dice] = useState(() => new DiceTable('mestre'));
+  /** Pontos e réguas dos jogadores da sala online. */
+  const [marks] = useState(() => new MarkBoard(editor));
   const layout = useSyncExternalStore(subscribeLayout, currentLayout);
   const desk = layout === 'wide' || layout === 'medium';
   const phone = layout === 'phone';
@@ -119,7 +122,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     try {
       const { hostRoom } = await import('../online/room');
       let status: 'connecting' | 'online' | 'error' = 'connecting';
-      const h = await hostRoom(editor, { onStatus: (s) => { status = s; setRoom((r) => (r ? { ...r, status: s } : r)); } }, dice);
+      const h = await hostRoom(editor, { onStatus: (s) => { status = s; setRoom((r) => (r ? { ...r, status: s } : r)); } }, dice, marks);
       roomRef.current = h;
       // Conta só quem entrou, não quem espera na porta.
       h.seats.subscribe(() => {
@@ -134,7 +137,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     } finally {
       openingRoom.current = false;
     }
-  }, [editor, dice]);
+  }, [editor, dice, marks]);
   const stopRoom = useCallback(() => {
     roomRef.current?.stop();
     roomRef.current = null;
@@ -177,10 +180,10 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     });
     savingRef.current = { flush: saving.flush, failed: false };
     const offClose = beforeDesktopClose(saving.flush);
-    const broadcast = startPlayerBroadcast(editor, dice);
+    const broadcast = startPlayerBroadcast(editor, dice, marks);
     broadcastRef.current = broadcast;
     return () => { offPending(); offClose(); saving.stop(); savingRef.current = null; broadcast.stop(); broadcastRef.current = null; };
-  }, [editor, autosave, dice]);
+  }, [editor, autosave, dice, marks]);
 
   useEffect(() => {
     if (saved.problem === 'damaged') {

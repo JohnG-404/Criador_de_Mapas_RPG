@@ -44,6 +44,12 @@ const STORAGE_KEY = 'atlas-board:acessibilidade';
 
 const FONTS: FontChoice[] = ['tematica', 'simples', 'legivel'];
 const CONTRASTS: ContrastChoice[] = ['normal', 'alto'];
+/** A pessoa pediu menos movimento, aqui ou no sistema? */
+export function reducedMotion() {
+  const { motion } = getA11y();
+  return motion === 'reduzir' || (motion === 'sistema' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
 const MOTIONS: MotionChoice[] = ['sistema', 'reduzir', 'normal'];
 const VISIONS: ColorVision[] = ['normal', 'protanopia', 'deuteranopia', 'tritanopia'];
 

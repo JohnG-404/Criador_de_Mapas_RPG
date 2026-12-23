@@ -8,6 +8,8 @@ import { MapView } from '../render/MapView';
 import { DiceTable } from '../table/DiceTable';
 import type { PlayerSeat } from '../online/seats';
 import type { GuestDoor } from '../online/door';
+import { MarkBoard, type PlayerMarker } from '../online/marks';
+import { MarkTools } from './table/MarkTools';
 import { JoinCard } from './table/JoinCard';
 import { currentLayout } from './layout';
 import { DiceFlash, TableDock, type DockTab } from './table/TableDock';
@@ -32,6 +34,7 @@ export function PlayerApp() {
   // Janela no mesmo navegador (TV, 2º monitor): começa fechado e mostra as rolagens do mestre em 3D.
   const [dock, setDock] = useState<DockTab | null>(room !== null ? 'personagem' : null);
   const [seat, setSeat] = useState<PlayerSeat | null>(null);
+  const [marker, setMarker] = useState<PlayerMarker | null>(null);
   const [door, setDoor] = useState<GuestDoor | null>(null);
   useSyncExternalStore(door?.subscribe ?? noSubscribe, door?.getVersion ?? zero);
   const outside = !!door && door.status !== 'in';
@@ -61,11 +64,17 @@ export function PlayerApp() {
     // Sala online (link do mestre) ou janela no mesmo navegador.
     const onView = (rect: Parameters<MapView['showRect']>[0]) => view.showRect(rect);
     let stop = () => {};
-    if (room === null) stop = listenToGm(onMap, onView, dice);
+    if (room === null) {
+      const board = new MarkBoard(editor);
+      const off = listenToGm(onMap, onView, dice, board);
+      stop = () => { off(); board.stop(); };
+    }
     else if (validRoomCode(room)) {
       joined = joinRoom(editor, room, onMap, onView, setStatus, dice);
       stop = joined.stop;
       view.mover = joined.seat;
+      view.marker = joined.marker;
+      setMarker(joined.marker);
       setSeat(joined.seat);
       setDoor(joined.door);
     } else setStatus('error');
@@ -87,6 +96,7 @@ export function PlayerApp() {
       ) : (
         connected && <button className="dock-open" onClick={() => setDock(seat ? 'personagem' : 'dados')}>🎲 Mesa</button>
       )}
+      {seat && marker && connected && !outside && <MarkTools seat={seat} marker={marker} view={viewRef} />}
       <DiceFlash dice={dice} />
       {seat && connected && <SeatNotice seat={seat} />}
       {outside && <JoinCard door={door} dice={dice} offline={status === 'error'} />}

@@ -58,6 +58,15 @@ describe('personagens da sala', () => {
     expect(r.table.seats.map((s) => [s.name, s.token])).toEqual([['Ana', 'ana'], ['Bia', null]]);
   });
 
+  it('o jogador só ganha Apontar e Medir se o app do mestre conhece as marcas', () => {
+    const r = room();
+    const a = r.enter('Ana');
+    expect(a.canMark).toBe(true);
+    // Mestre num app de desktop antigo.
+    a.receive({ type: 'seats', mode: 'livre', list: [] });
+    expect(a.canMark).toBe(false);
+  });
+
   it('quem sai guarda o personagem, e outro aparelho pode retomar', () => {
     const r = room();
     const a = r.enter('Ana'), b = r.enter('Ana de novo');

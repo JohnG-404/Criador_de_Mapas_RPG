@@ -468,3 +468,18 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 .join-card button:disabled { opacity: .5; cursor: default; }
 .join-card button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 @media (max-width: 480px) { .room-invite { flex-direction: column; } }
+
+/* ---- sala online: mover, apontar e medir (tela do jogador) */
+.mark-tools {
+  position: absolute; left: 12px; bottom: 12px; z-index: 5; display: flex; gap: 4px; padding: 4px; zoom: var(--ui-scale);
+  background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; box-shadow: 0 4px 16px #0008;
+}
+.mark-tools button {
+  display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 600;
+  color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 7px; cursor: pointer;
+}
+.mark-tools button:hover { border-color: var(--btn-hover); }
+.mark-tools button.active { background: linear-gradient(180deg, var(--sel-top), var(--sel-bot)); border-color: var(--accent); color: var(--accent-strong); }
+.mark-tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[data-contrast='alto'] .mark-tools { background: #000; border: 2px solid #fff; }
+[data-contrast='alto'] .mark-tools button.active { background: #ffd400; color: #000; }
