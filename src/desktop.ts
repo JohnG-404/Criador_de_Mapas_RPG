@@ -63,6 +63,22 @@ export function installFullscreenKey() {
   });
 }
 
+/** Se a gravação travar, a janela fecha mesmo assim depois deste tempo. */
+const CLOSE_TIMEOUT_MS = 5000;
+
+/**
+ * Espera `fn` antes de fechar a janela do app. No desktop, fechar a janela
+ * encerra a página sem avisar ("pagehide" não chega). Retorna a função que desliga.
+ */
+export function beforeDesktopClose(fn: () => Promise<unknown>): () => void {
+  if (!isDesktop()) return () => {};
+  const off = import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().onCloseRequested(async () => {
+    await Promise.race([fn().catch(() => {}), new Promise((r) => setTimeout(r, CLOSE_TIMEOUT_MS))]);
+  }));
+  off.catch(() => {});
+  return () => { off.then((f) => f(), () => {}); };
+}
+
 /** Mapa aberto com duplo clique num arquivo .rpgmap, se o app foi aberto assim. */
 export async function initialDesktopMap(): Promise<{ name: string; text: string } | null> {
   if (!isDesktop()) return null;
