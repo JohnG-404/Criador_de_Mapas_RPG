@@ -56,6 +56,7 @@ src-tauri/    app de desktop (Tauri 2): janela, ícones e instaladores
 e2e/          testes no navegador
 assets/       texturas e objetos (estilo escolhido: realista diurno)
 docs/         controles, planejamento, imagens do README e propostas de estilo
+.claude/skills/  guias de PixiJS, three.js e Supabase para agentes de código
 tools/        scripts auxiliares (ex.: refazer as imagens do README)
 ```
 
@@ -118,6 +119,8 @@ A arte vem do SpriteCook, do [Poly Haven](https://polyhaven.com) e do [OpenGameA
 - [Miniaturas 3D](assets/miniaturas/CREDITOS.md)
 - [Tokens e fichas](assets/tokens/CREDITOS.md), com valores do SRD 5.1 (CC BY 4.0)
 - [Arte original do SpriteCook](assets/spritecook/CREDITOS.md)
+
+As [skills para agentes de código](.claude/skills/CREDITOS.md) vêm do PixiJS, do CloudAI-X e do Supabase (MIT).
 
 As fontes Cinzel e Atkinson Hyperlegible usam a SIL Open Font License 1.1.
 
