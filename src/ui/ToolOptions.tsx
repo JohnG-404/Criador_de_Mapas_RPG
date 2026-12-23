@@ -5,8 +5,8 @@ import { SYSTEMS, TOKEN_TEMPLATES, tokenTemplate, type TokenSystem } from '../co
 import { TOKEN_ART_URLS } from '../render/tokenArt';
 import { TERRAINS } from '../core/doc/terrain';
 import { LAYERS, MAX_BRUSH, MIN_BRUSH, TOOLS, type Editor, type EditorState } from '../editor/Editor';
-import { OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures';
-import { WALL_STYLES } from '../core/doc/walls';
+import { OBJECT_THUMB_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures';
+import { IMAGE_WALL_STYLE, WALL_STYLES } from '../core/doc/walls';
 import { LightControls, LightPanel } from './LightPanel';
 import { LinkPanel } from './CampaignPanel';
 import { AreaSelectionPanel } from './AreaSelectionPanel';
@@ -172,12 +172,13 @@ export function ToolOptions({ editor, state, onOpenSheet, onCollapse }: {
               {WALL_STYLES.map((w) => (
                 <button
                   key={w.key}
+                  title={w.key === IMAGE_WALL_STYLE ? 'Bloqueia a visão e o caminho, mas os jogadores não veem a parede (para mapas prontos, com as paredes já na imagem)' : undefined}
                   role="radio"
                   aria-checked={state.wallStyle === w.key}
                   className={state.wallStyle === w.key ? 'active' : ''}
                   onClick={() => editor.setWallStyle(w.key)}
                 >
-                  <span className="swatch" style={{ backgroundImage: `url(${WALL_TEXTURE_URLS[w.key]})` }} />
+                  <span className={`swatch${w.key === IMAGE_WALL_STYLE ? ' swatch-hidden' : ''}`} style={WALL_TEXTURE_URLS[w.key] ? { backgroundImage: `url(${WALL_TEXTURE_URLS[w.key]})` } : undefined} />
                   <span className="terrain-name">{w.name}</span>
                 </button>
               ))}
@@ -214,7 +215,7 @@ export function ToolOptions({ editor, state, onOpenSheet, onCollapse }: {
                 onClick={() => editor.setObjectAsset(a.key)}
                 title={a.name}
               >
-                <img src={OBJECT_TEXTURE_URLS[a.key]} alt="" />
+                <img src={OBJECT_THUMB_URLS[a.key]} alt="" />
                 <span>{a.name}</span>
               </button>
             ))}
@@ -541,7 +542,7 @@ function CustomAssets({ editor, state }: { editor: Editor; state: EditorState })
   const input = useRef<HTMLInputElement>(null);
   const doc = editor.doc;
   useEffect(() => doc.assets.onChange(() => bump((n) => n + 1)), [doc]);
-  const list = doc.assets.all().filter((a) => !a.token);
+  const list = doc.assets.all().filter((a) => !a.token && a.key !== doc.background);
 
   async function onFiles(files: FileList | null) {
     setError('');

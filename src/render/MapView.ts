@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Rectangle, Text } from 'pixi.js';
+import { Application, Container, Graphics, ImageSource, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { getA11y, reducedMotion, subscribeA11y } from '../ui/a11y/settings';
 import { Camera } from '../core/camera/Camera';
 import type { MapDocument } from '../core/doc/MapDocument';
@@ -80,6 +80,10 @@ export class MapView {
   private mapLayer = new Graphics();
   private terrain: TerrainRenderer | null = null;
   private terrainHolder = new Container();
+  /** Imagem de fundo do mapa importado, embaixo do terreno. */
+  private background: Sprite | null = null;
+  /** A janela do jogador recria o mapa a cada edição: a imagem fica pronta para não piscar. */
+  private backgroundTexture: { data: string; texture: Texture } | null = null;
   private elevation: ElevationRenderer | null = null;
   private elevationHolder = new Container();
   private gridLayer = new Graphics();
@@ -373,7 +377,28 @@ export class MapView {
     }
   }
 
+  /** Decodifica a imagem de fundo (ou reaproveita a que já está na tela). */
+  private async loadBackground(doc: MapDocument): Promise<Sprite | null> {
+    const asset = doc.background ? doc.assets.get(doc.background) : undefined;
+    if (!asset) return null;
+    if (this.backgroundTexture?.data !== asset.data) {
+      const img = new Image();
+      img.src = asset.data;
+      try { await img.decode(); } catch { return null; }
+      // Outro mapa foi aberto enquanto esta imagem carregava.
+      if (this.destroyed || this.editor.doc !== doc) return null;
+      const texture = new Texture({ source: new ImageSource({ resource: img, scaleMode: 'linear', autoGenerateMipmaps: true }) });
+      this.backgroundTexture?.texture.destroy(true);
+      this.backgroundTexture = { data: asset.data, texture };
+    }
+    const sprite = new Sprite(this.backgroundTexture.texture);
+    sprite.setSize(asset.w * doc.grid.cellSize, asset.h * doc.grid.cellSize);
+    return sprite;
+  }
+
   private async loadDocument() {
+    this.background?.destroy();
+    this.background = null;
     this.terrain?.destroy();
     this.content?.destroy();
     this.content = null;
@@ -387,13 +412,16 @@ export class MapView {
     const renderer = new TerrainRenderer(this.doc);
     const content = new ContentRenderer(this.doc, this.mode === 'player');
     this.terrain = renderer;
-    await Promise.all([renderer.load(), content.load()]);
+    const [background] = await Promise.all([this.loadBackground(this.doc), renderer.load(), content.load()]);
     if (this.destroyed || this.terrain !== renderer) {
       content.destroy();
+      background?.destroy();
       return;
     }
     renderer.buildAll();
     renderer.onChange = () => this.invalidate();
+    this.background = background;
+    if (background) this.terrainHolder.addChild(background);
     this.terrainHolder.addChild(renderer.container);
     const elevation = new ElevationRenderer(this.doc);
     elevation.buildAll();
@@ -405,7 +433,7 @@ export class MapView {
     content.onChange = () => this.invalidate();
     content.start();
     this.contentHolder.addChild(content.objects, content.walls, content.tokens);
-    this.notesHolder.addChild(content.links, content.notes);
+    this.notesHolder.addChild(content.imageWalls, content.lightPoints, content.links, content.notes);
     const light = new LightRenderer(this.doc, this.mode);
     light.onChange = () => this.invalidate();
     this.light = light;
@@ -460,8 +488,8 @@ export class MapView {
     this.terrainHolder.visible = layers.terrain.visible;
     this.elevationHolder.visible = layers.elevation.visible;
     if (this.content) {
-      this.content.walls.visible = layers.walls.visible;
-      this.content.objects.visible = layers.objects.visible;
+      this.content.walls.visible = this.content.imageWalls.visible = layers.walls.visible;
+      this.content.objects.visible = this.content.lightPoints.visible = layers.objects.visible;
       this.content.tokens.visible = layers.tokens.visible;
       this.content.notes.visible = layers.notes.visible;
       this.content.links.visible = layers.links.visible;

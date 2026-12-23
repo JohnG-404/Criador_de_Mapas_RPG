@@ -17,6 +17,7 @@ Sem instalar e sem criar conta. Para testar rápido, use **Arquivo → Abrir map
 ## O que dá para fazer
 
 - **Desenhar** em grid quadrado ou hexagonal: terrenos, relevo, paredes, portas, objetos e imagens suas. Também dá para gerar masmorras, cavernas e regiões.
+- **Importar mapas prontos** do Dungeondraft e de outros programas (`.dd2vtt`, `.uvtt`), já com paredes, portas e luzes.
 - **Ver em 3D** o mesmo mapa, sem refazer nada.
 - **Controlar a névoa**: ela se abre conforme a visão dos personagens, e paredes e portas fechadas bloqueiam.
 - **Iluminar masmorras**: num mapa escuro, tochas e fogueiras iluminam, as paredes seguram a luz e os jogadores só veem o que está claro.

@@ -111,6 +111,7 @@ export const OBJECT_ASSETS: readonly ObjectAsset[] = [
   { key: 'balde', name: 'Balde', w: 0.45, h: 0.42 },
   { key: 'cesto', name: 'Cesto', w: 0.55, h: 0.42 },
   { key: 'vaso', name: 'Vaso de cerâmica', w: 0.4, h: 0.4 },
+  { key: 'luz', name: 'Ponto de luz', w: 0.6, h: 0.6 },
 ];
 
 /** Imagem importada pelo usuário e guardada dentro do mapa (data URL). */

@@ -58,6 +58,7 @@ html, body, #root { margin: 0; height: 100%; }
 .terrains { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .terrains button { padding: 4px 6px; gap: 6px; font-size: 12px; line-height: 1.15; min-width: 0; }
 .terrains .swatch { width: 24px; height: 24px; background-size: 48px; }
+.swatch-hidden { background: linear-gradient(to top right, transparent 46%, #5fd4ff 46% 54%, transparent 54%); }
 .swatch { width: 30px; height: 30px; border-radius: 6px; background-size: 60px; flex: none; box-shadow: inset 0 0 0 1px #0006; }
 .panel input[type=range] { width: 100%; accent-color: var(--accent); }
 .panel .help { margin: 4px 0 0; font-size: 11px; color: var(--muted); }

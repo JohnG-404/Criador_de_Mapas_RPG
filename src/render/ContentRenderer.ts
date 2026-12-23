@@ -1,8 +1,8 @@
 import { Assets, Container, FillPattern, Graphics, Matrix, Sprite, Text, Texture } from 'pixi.js';
 import type { MapDocument } from '../core/doc/MapDocument';
 import { objectAsset, type MapObject, type Token } from '../core/doc/objects';
-import { darknessHides } from '../core/doc/lighting';
-import { wallStyleOf, type WallSegment } from '../core/doc/walls';
+import { darknessHides, LIGHT_POINT, objectLight } from '../core/doc/lighting';
+import { IMAGE_WALL_STYLE, wallStyleOf, type WallSegment } from '../core/doc/walls';
 import { FLAT_OBJECTS, OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from './objectTextures';
 import { TOKEN_ART_URLS, tokenArtKey } from './tokenArt';
 
@@ -20,6 +20,9 @@ export class ContentRenderer {
   readonly notes = new Container();
   /** Passagens para outros mapas (só o mestre vê). */
   readonly links = new Container();
+  /** O que não tem desenho no mapa: paredes da imagem de fundo e pontos de luz (só o mestre vê). */
+  readonly imageWalls = new Graphics();
+  readonly lightPoints = new Graphics();
   private linkViews = new Map<string, { root: Container; key: string }>();
   private noteViews = new Map<string, { root: Container; key: string }>();
   private wallGfx = new Graphics();
@@ -91,6 +94,8 @@ export class ContentRenderer {
     this.tokens.destroy({ children: true });
     this.notes.destroy({ children: true });
     this.links.destroy({ children: true });
+    this.imageWalls.destroy();
+    this.lightPoints.destroy();
   }
 
   /** Decodifica as imagens importadas pelo usuário e cria as texturas. */
@@ -209,7 +214,8 @@ export class ContentRenderer {
     const cell = this.doc.grid.cellSize;
     const w = cell * 0.3;
     const all = this.doc.walls.all();
-    const walls = all.filter((s) => s.kind === 'wall');
+    const walls = all.filter((s) => s.kind === 'wall' && wallStyleOf(s) !== IMAGE_WALL_STYLE);
+    this.drawImageWalls(all.filter((s) => s.kind === 'wall' && wallStyleOf(s) === IMAGE_WALL_STYLE));
     const doors = all.filter((s) => s.kind === 'door');
     const path = (segs: WallSegment[], dx: number, dy: number) => { for (const s of segs) g.moveTo(s.a.x + dx, s.a.y + dy).lineTo(s.b.x + dx, s.b.y + dy); };
     if (walls.length) {
@@ -233,6 +239,39 @@ export class ContentRenderer {
       g.stroke({ width: w, color: 0x000000, alpha: 0.12, cap: 'round', join: 'round' });
     }
     for (const d of doors) this.drawDoor(g, d, cell);
+  }
+
+  /** Linha fina sobre a parede que já está desenhada na imagem. */
+  private drawImageWalls(walls: WallSegment[]) {
+    const g = this.imageWalls.clear();
+    if (this.playerView || !walls.length) return;
+    const cell = this.doc.grid.cellSize;
+    for (const [width, color, alpha] of [[0.12, 0x0b1620, 0.55], [0.05, 0x5fd4ff, 0.95]]) {
+      for (const s of walls) g.moveTo(s.a.x, s.a.y).lineTo(s.b.x, s.b.y);
+      g.stroke({ width: cell * width, color, alpha, cap: 'round', join: 'round' });
+    }
+  }
+
+  private drawLightPoints() {
+    const g = this.lightPoints.clear();
+    if (this.playerView) return;
+    const r = this.doc.grid.cellSize * 0.13;
+    for (const o of this.doc.objects.all()) {
+      if (o.asset !== LIGHT_POINT) continue;
+      const light = objectLight(o)!;
+      const color = light.off ? 0x8a8f99 : light.color;
+      for (let i = 0; i < 8; i++) {
+        const c = Math.cos((i * Math.PI) / 4), s = Math.sin((i * Math.PI) / 4);
+        g.moveTo(o.x + c * r * 1.45, o.y + s * r * 1.45).lineTo(o.x + c * r * 2.1, o.y + s * r * 2.1);
+      }
+      g.stroke({ width: r * 0.7, color: 0x000000, alpha: 0.7, cap: 'round' });
+      for (let i = 0; i < 8; i++) {
+        const c = Math.cos((i * Math.PI) / 4), s = Math.sin((i * Math.PI) / 4);
+        g.moveTo(o.x + c * r * 1.45, o.y + s * r * 1.45).lineTo(o.x + c * r * 2.1, o.y + s * r * 2.1);
+      }
+      g.stroke({ width: r * 0.35, color, cap: 'round' });
+      g.circle(o.x, o.y, r).fill(color).stroke({ width: r * 0.25, color: 0x000000, alpha: 0.8 });
+    }
   }
 
   private drawDoor(g: Graphics, d: WallSegment, cell: number) {
@@ -294,6 +333,7 @@ export class ContentRenderer {
 
   // ---- objetos
   private syncObjects() {
+    this.drawLightPoints();
     const items = this.doc.objects.all();
     const seen = new Set<string>();
     items.forEach((o, index) => {

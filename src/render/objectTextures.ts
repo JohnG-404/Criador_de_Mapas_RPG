@@ -64,6 +64,12 @@ export const OBJECT_TEXTURE_URLS: Record<string, string> = {
   vaso,
 };
 
+/** Figuras do catálogo: as imagens dos objetos e um ícone para o ponto de luz, que não tem desenho no mapa. */
+export const OBJECT_THUMB_URLS: Record<string, string> = {
+  ...OBJECT_TEXTURE_URLS,
+  luz: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><g stroke="#ffd98a" stroke-width="4" stroke-linecap="round"><path d="M24 4v6M24 38v6M4 24h6M38 24h6M10 10l4 4M34 34l4 4M38 10l-4 4M14 34l-4 4"/></g><circle cx="24" cy="24" r="8" fill="#ffe3b8"/></svg>')}`,
+};
+
 /** Objetos rentes ao chão (sem sombra projetada). */
 export const FLAT_OBJECTS = new Set(['tapete']);
 

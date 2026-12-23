@@ -6,6 +6,7 @@ import type { Cell } from '../core/grid/GridSystem';
 import { beforeDesktopClose, desktopVersion, finishDesktopUpdate, initialDesktopMap, isDesktop, openDesktopPlayerWindow } from '../desktop';
 import { Editor } from '../editor/Editor';
 import { startAutosave, type Autosave, type LoadedAutosave } from '../editor/autosave';
+import { isUvttName, UVTT_EXTENSIONS } from '../core/import/uvtt';
 import { readMapFile, saveMapFile } from '../editor/persistence';
 import { PLAYER_QUERY, startPlayerBroadcast } from '../editor/playerSync';
 import { MapView } from '../render/MapView';
@@ -148,13 +149,15 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const close3d = useCallback(() => setShow3d(false), []);
   const [lastGen, setLastGen] = useState<{ kind: GeneratorKind; seed: string } | null>(null);
   const dialogOpen = newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
-  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean; busy?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
   const broadcastRef = useRef<ReturnType<typeof startPlayerBroadcast> | null>(null);
 
   const notify = useCallback((text: string, error = false) => setNotice({ text, error }), []);
   useEffect(() => {
-    if (!notice) return;
+    // "Importando…" fica até o resultado tomar o lugar dele.
+    if (!notice || notice.busy) return;
     const t = window.setTimeout(() => setNotice(null), notice.error ? 6000 : 2500);
     return () => window.clearTimeout(t);
   }, [notice]);
@@ -204,6 +207,25 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   }, [editor, notify]);
 
   const open = useCallback(() => fileRef.current?.click(), []);
+
+  /** Abre um .rpgmap (troca a campanha) ou importa um mapa pronto (entra na campanha). */
+  const openFile = async (file: File) => {
+    try {
+      if (!isUvttName(file.name)) {
+        editor.loadCampaign(await readMapFile(file));
+        setCurrentCloudMap(null);
+        notify(`Aberto: ${file.name}`);
+        return;
+      }
+      setNotice({ text: `Importando ${file.name}…`, busy: true });
+      const { readUvttFile } = await import('./importMap');
+      const { doc: map, counts } = await readUvttFile(file);
+      if (editor.importMap(map) === 'replaced') setCurrentCloudMap(null);
+      notify(`Importado: ${map.options.name} (${plural(counts.walls, 'parede', 'paredes')}, ${plural(counts.doors, 'porta', 'portas')} e ${plural(counts.lights, 'luz', 'luzes')})`);
+    } catch (err) {
+      notify((err as Error).message || 'Não foi possível abrir o arquivo.', true);
+    }
+  };
 
   // Link de mapa na nuvem (?mapa=id#chave ou ?mapa=id): abre o mapa e limpa o endereço.
   // Ao voltar de um link de e-mail, primeiro lê a sessão da conta do endereço.
@@ -393,6 +415,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     { id: 'gen', label: 'Gerar', icon: 'dice', title: 'Gerar masmorra, caverna ou região a partir de uma semente', onSelect: () => setGenOpen(true) },
     { id: 'example', label: 'Abrir mapa de exemplo', icon: 'maps', title: 'Uma estalagem com adega, personagens e névoa para testar o app (substitui o mapa atual)', onSelect: () => setExampleOpen(true) },
     { id: 'open', label: 'Abrir', icon: 'chest', hint: 'Ctrl+O', separatorBefore: true, title: 'Abrir arquivo .rpgmap', onSelect: open },
+    { id: 'import', label: 'Importar mapa pronto', icon: 'maps', title: 'Mapa do Dungeondraft e de outros programas (.dd2vtt, .uvtt ou .df2vtt), com paredes, portas e luzes. Entra como um mapa novo na campanha', onSelect: () => importRef.current?.click() },
     { id: 'save', label: 'Salvar', icon: 'quill', hint: 'Ctrl+S', title: 'Salvar arquivo .rpgmap', onSelect: () => void save() },
     { id: 'versions', label: 'Versões anteriores', icon: 'scroll', title: 'Cópias que o app guarda sozinho neste navegador, para voltar atrás', onSelect: () => setVersionsOpen(true) },
     { id: 'cloud', label: 'Nuvem', icon: 'cloud', title: 'Salvar e abrir mapas na nuvem, para continuar em outro computador', onSelect: openCloud },
@@ -514,20 +537,25 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         <input
           ref={fileRef}
           type="file"
-          accept=".rpgmap,application/json"
+          accept={['.rpgmap', ...UVTT_EXTENSIONS, 'application/json'].join(',')}
           hidden
           data-testid="open-file"
-          onChange={async (e) => {
+          onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = '';
-            if (!file) return;
-            try {
-              editor.loadCampaign(await readMapFile(file));
-              setCurrentCloudMap(null);
-              notify(`Aberto: ${file.name}`);
-            } catch (err) {
-              notify((err as Error).message || 'Não foi possível abrir o arquivo.', true);
-            }
+            if (file) void openFile(file);
+          }}
+        />
+        <input
+          ref={importRef}
+          type="file"
+          accept={UVTT_EXTENSIONS.join(',')}
+          hidden
+          data-testid="import-map"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void openFile(file);
           }}
         />
       </header>

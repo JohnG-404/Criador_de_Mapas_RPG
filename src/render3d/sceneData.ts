@@ -1,6 +1,7 @@
 import type { MapDocument } from '../core/doc/MapDocument';
 import { isCustomAsset, objectAsset } from '../core/doc/objects';
-import { wallStyleOf } from '../core/doc/walls';
+import { DEFAULT_WALL_STYLE, IMAGE_WALL_STYLE, wallStyleOf } from '../core/doc/walls';
+import { LIGHT_POINT } from '../core/doc/lighting';
 import { tokenArtKey } from '../render/tokenArt';
 import { tokenBodyKey } from './miniModels';
 import { ELEV_ZERO, LEVEL_HEIGHT } from '../core/doc/elevation';
@@ -155,7 +156,8 @@ export function buildSceneData(doc: MapDocument, wallHeight: WallHeight = 'media
 
   for (const s of doc.walls.all()) {
     const ax = s.a.x / cell, az = s.a.y / cell, bx = s.b.x / cell, bz = s.b.y / cell;
-    const style = wallStyleOf(s);
+    const drawn = wallStyleOf(s);
+    const style = drawn === IMAGE_WALL_STYLE ? DEFAULT_WALL_STYLE : drawn;
     if (s.kind === 'wall') {
       // Estende meia espessura em cada ponta para fechar os cantos.
       const f = footing(ax, az, bx, bz);
@@ -193,7 +195,7 @@ export function buildSceneData(doc: MapDocument, wallHeight: WallHeight = 'media
   const props: Prop[] = [];
   for (const o of doc.objects.all()) {
     const a = objectAsset(o.asset);
-    if (!a) continue;
+    if (!a || o.asset === LIGHT_POINT) continue;
     const w = a.w * o.scale, d = a.h * o.scale;
     const p: Prop = {
       id: o.id, asset: o.asset, x: o.x / cell, z: o.y / cell, w, d,
