@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { Editor } from '../editor/Editor';
 import type { MapView } from '../render/MapView';
 import type { View3D } from '../render3d/View3D';
+import { loadMiniStyle, saveMiniStyle, type MiniStyle } from '../render3d/miniModels';
 import { WALL_HEIGHTS, type WallHeight } from '../render3d/sceneData';
 
 const HEIGHT_LABELS: Record<WallHeight, string> = { baixa: 'Baixa', media: 'Média', alta: 'Alta' };
+const MINI_LABELS: Record<MiniStyle, string> = { corpo: 'Com corpo', peao: 'Peão' };
 
 /** Vista 3D por cima da área do mapa. O three.js só é baixado quando ela abre. */
 export function View3DPanel({ editor, view, showGrid, docVersion, onClose }: {
@@ -17,6 +19,7 @@ export function View3DPanel({ editor, view, showGrid, docVersion, onClose }: {
   const host = useRef<HTMLDivElement>(null);
   const v3d = useRef<View3D | null>(null);
   const [wallHeight, setWallHeight] = useState<WallHeight>('media');
+  const [minis, setMinis] = useState<MiniStyle>(loadMiniStyle);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const grid = useRef(showGrid);
   grid.current = showGrid;
@@ -31,6 +34,7 @@ export function View3DPanel({ editor, view, showGrid, docVersion, onClose }: {
             ground: () => view.renderGround(grid.current),
             lightmap: (doc) => view.renderLightmap(doc),
             wallHeight,
+            minis,
             onReady: () => setStatus('ready'),
           });
           (window as unknown as { atlas: Record<string, unknown> }).atlas.view3d = v3d.current;
@@ -50,6 +54,7 @@ export function View3DPanel({ editor, view, showGrid, docVersion, onClose }: {
 
   useEffect(() => { v3d.current?.setDoc(editor.doc); }, [editor, docVersion]);
   useEffect(() => { v3d.current?.setWallHeight(wallHeight); }, [wallHeight]);
+  useEffect(() => { v3d.current?.setMinis(minis); saveMiniStyle(minis); }, [minis]);
   useEffect(() => { v3d.current?.refreshGround(); }, [showGrid]);
 
   useEffect(() => {
@@ -67,6 +72,14 @@ export function View3DPanel({ editor, view, showGrid, docVersion, onClose }: {
           {(Object.keys(WALL_HEIGHTS) as WallHeight[]).map((k) => (
             <button key={k} role="radio" aria-checked={wallHeight === k} className={wallHeight === k ? 'active' : ''} onClick={() => setWallHeight(k)}>
               {HEIGHT_LABELS[k]}
+            </button>
+          ))}
+        </div>
+        <div className="view3d-heights" role="radiogroup" aria-label="Miniaturas">
+          <span>Miniaturas</span>
+          {(Object.keys(MINI_LABELS) as MiniStyle[]).map((k) => (
+            <button key={k} role="radio" aria-checked={minis === k} className={minis === k ? 'active' : ''} onClick={() => setMinis(k)}>
+              {MINI_LABELS[k]}
             </button>
           ))}
         </div>

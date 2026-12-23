@@ -2,6 +2,7 @@ import type { MapDocument } from '../core/doc/MapDocument';
 import { isCustomAsset, objectAsset } from '../core/doc/objects';
 import { wallStyleOf } from '../core/doc/walls';
 import { tokenArtKey } from '../render/tokenArt';
+import { tokenBodyKey } from './miniModels';
 import { ELEV_ZERO, LEVEL_HEIGHT } from '../core/doc/elevation';
 
 /**
@@ -60,6 +61,8 @@ export interface Mini {
   ground: number;
   /** Retrato do token: chave do modelo (assets/tokens) ou id da imagem própria (doc.assets). */
   art?: string;
+  /** Miniatura com corpo (assets/miniaturas), quando o modelo do token tem uma. */
+  body?: string;
 }
 
 export interface SceneData {
@@ -209,6 +212,7 @@ export function buildSceneData(doc: MapDocument, wallHeight: WallHeight = 'media
   const minis: Mini[] = doc.tokens.all().map((t) => ({
     id: t.id, name: t.name, color: t.color, x: t.x / cell, z: t.y / cell, size: t.size, ground: surface(t.x, t.y),
     ...(tokenArtKey(t) ? { art: tokenArtKey(t) } : {}),
+    ...(tokenBodyKey(t) ? { body: tokenBodyKey(t) } : {}),
   }));
 
   const { cols, rows } = doc.grid;
