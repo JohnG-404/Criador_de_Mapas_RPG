@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ELEV_ZERO } from '../core/doc/elevation';
 import { EMPTY } from '../core/doc/terrain';
 import { Editor } from './Editor';
 
@@ -172,5 +173,99 @@ describe('seleção em área', () => {
     const c = e.doc.grid.cellToWorld(e.doc.grid.worldToCell(t)!);
     expect(t.x).toBeCloseTo(c.x); expect(t.y).toBeCloseTo(c.y);
     expect(t.x).not.toBeCloseTo(at(5, 5).x);
+  });
+
+  /** Sala de parede entre dois vértices do grid quadrado. */
+  function room(e: Editor, a: [number, number], b: [number, number]) {
+    const s = e.doc.grid.cellSize;
+    e.setTool('wall');
+    e.pointerDown({ x: a[0] * s, y: a[1] * s }, { shift: true });
+    e.pointerMove({ x: b[0] * s, y: b[1] * s }, { shift: true });
+    e.pointerUp();
+    e.setTool('select');
+  }
+  const wallsOf = (e: Editor) => e.doc.walls.all().map((w) => [w.kind, w.a.x, w.a.y, w.b.x, w.b.y].join()).sort();
+
+  it('a casa inteira anda: paredes, porta, relevo e chão; desfazer volta tudo', () => {
+    const { e, at } = setup();
+    const s = e.doc.grid.cellSize;
+    room(e, [2, 2], [6, 6]);
+    e.setTool('door'); e.pointerDown({ x: 3.5 * s, y: 6 * s - 1 }); e.pointerUp();
+    e.setTool('select');
+    e.doc.elevation.set(3, 5, ELEV_ZERO + 4);
+    const antes = wallsOf(e);
+    expect(antes.some((w) => w.startsWith('door'))).toBe(true);
+    box(e, [2, 2], [5, 5]);
+    const area = e.getState().area!;
+    expect(area.walls).toHaveLength(antes.length);
+    expect(area.elevation).toEqual([{ col: 3, row: 5 }]);
+    e.pointerDown(at(2, 2)); e.pointerMove(at(5, 3)); e.pointerUp();
+    const movidas = e.doc.walls.all().map((w) => [w.kind, w.a.x - 3 * s, w.a.y - s, w.b.x - 3 * s, w.b.y - s].join()).sort();
+    expect(movidas).toEqual(antes);
+    expect(e.doc.elevation.get(6, 6)).toBe(ELEV_ZERO + 4);
+    expect(e.doc.elevation.get(3, 5)).toBe(ELEV_ZERO);
+    e.undo();
+    expect(wallsOf(e)).toEqual(antes);
+    expect(e.doc.elevation.get(3, 5)).toBe(ELEV_ZERO + 4);
+    expect(e.doc.elevation.get(6, 6)).toBe(ELEV_ZERO);
+    expect(e.getState().area!.elevation).toEqual([{ col: 3, row: 5 }]);
+  });
+
+  it('parede que passa da caixa fica no lugar, e o filtro de paredes vale para mover e apagar', () => {
+    const { e, at } = setup();
+    const s = e.doc.grid.cellSize;
+    room(e, [2, 2], [6, 6]);
+    e.setTool('wall'); e.pointerDown({ x: 3 * s, y: 4 * s }); e.pointerMove({ x: 12 * s, y: 4 * s }); e.pointerUp(); e.setTool('select');
+    box(e, [2, 2], [5, 5]);
+    expect(e.getState().area!.walls).toHaveLength(4);
+    e.setAreaFilter('walls', false);
+    const antes = wallsOf(e);
+    e.pointerDown(at(2, 2)); e.pointerMove(at(5, 2)); e.pointerUp();
+    expect(wallsOf(e)).toEqual(antes);
+    e.deleteSelection();
+    expect(wallsOf(e)).toEqual(antes);
+  });
+
+  it('apagar leva paredes e relevo num passo só; camada travada fica de fora', () => {
+    const { e } = setup();
+    room(e, [2, 2], [6, 6]);
+    e.doc.elevation.set(3, 5, ELEV_ZERO - 2);
+    box(e, [2, 2], [5, 5]);
+    e.deleteSelection();
+    expect(e.doc.walls.all()).toHaveLength(0);
+    expect(e.doc.elevation.get(3, 5)).toBe(ELEV_ZERO);
+    e.undo();
+    expect(e.doc.walls.all()).toHaveLength(4);
+    expect(e.doc.elevation.get(3, 5)).toBe(ELEV_ZERO - 2);
+    box(e, [8, 8], [9, 9]);
+    e.selectAll();
+    e.setLayer('walls', { locked: true });
+    e.setLayer('elevation', { visible: false });
+    e.deleteSelection();
+    expect(e.doc.walls.all()).toHaveLength(4);
+    expect(e.doc.elevation.get(3, 5)).toBe(ELEV_ZERO - 2);
+  });
+
+  it('no hexágono, chão, paredes e relevo andam alinhados, mesmo entre linhas pares e ímpares', () => {
+    const e = new Editor({ name: 'h', gridKind: 'hex', cols: 20, rows: 20, fill: 1, cellMeters: 1.5 });
+    const g = e.doc.grid;
+    const at = (col: number, row: number) => g.cellToWorld({ col, row });
+    e.doc.terrain.set(5, 5, 4);
+    e.doc.elevation.set(5, 5, ELEV_ZERO + 3);
+    const poly = g.cellPolygon({ col: 5, row: 5 });
+    e.setTool('wall'); e.pointerDown(poly[0]); e.pointerMove(poly[1]); e.pointerUp(); e.setTool('select');
+    e.pointerDown(at(3, 3)); e.pointerMove(at(8, 8)); e.pointerUp();
+    expect(e.getState().area!.walls).toHaveLength(1);
+    const ids = e.getState().area!.cells.length;
+    e.pointerDown(at(4, 4)); e.pointerMove(at(6, 7)); e.pointerUp();
+    const to = g.worldToCell({ x: at(5, 5).x + at(6, 7).x - at(4, 4).x, y: at(5, 5).y + at(6, 7).y - at(4, 4).y })!;
+    expect(to.row).toBe(8);
+    expect(e.doc.terrain.getCell(to)).toBe(4);
+    expect(e.doc.terrain.get(5, 5)).toBe(1);
+    expect(e.doc.elevation.getCell(to)).toBe(ELEV_ZERO + 3);
+    expect(e.getState().area!.cells).toHaveLength(ids);
+    const w = e.doc.walls.all()[0];
+    const alvo = g.cellPolygon(to);
+    for (const p of [w.a, w.b]) expect(Math.min(...alvo.map((v) => Math.hypot(v.x - p.x, v.y - p.y)))).toBeLessThan(0.01);
   });
 });

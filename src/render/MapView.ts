@@ -592,6 +592,21 @@ export class MapView {
     } else if (cells.length) {
       g.rect(rect.x, rect.y, rect.width, rect.height).fill({ color: AREA_COLORS.terrain, alpha: 0.2 });
     }
+    // Relevo: um triângulo pequeno no meio de cada célula com altura.
+    const relief = this.layers?.elevation.visible ? this.editor.activeElevation(area) : [];
+    if (relief.length && relief.length <= 3000) {
+      const h = cell * 0.2;
+      for (const c of relief) { const m = grid.cellToWorld(c); g.poly([m.x, m.y - h, m.x + h, m.y + h * 0.8, m.x - h, m.y + h * 0.8]); }
+      g.fill({ color: AREA_COLORS.elevation, alpha: 0.85 }).stroke({ width: 1 / z, color: 0x000000, alpha: 0.6 });
+    }
+    // Paredes e portas: traço na cor do tipo por cima do segmento.
+    const walls = this.layers?.walls.visible ? this.editor.activeWalls(area).map((id) => this.doc.walls.get(id)).filter((w) => !!w) : [];
+    if (walls.length) {
+      for (const [width, color, alpha] of [[8 / z, 0x000000, 0.5], [4 / z, AREA_COLORS.walls, 1]] as const) {
+        for (const w of walls) g.moveTo(w.a.x, w.a.y).lineTo(w.b.x, w.b.y);
+        g.stroke({ width, color, alpha, cap: 'round' });
+      }
+    }
     // 3. Borda da caixa: traço escuro por baixo e tracejado claro por cima.
     g.rect(rect.x, rect.y, rect.width, rect.height).stroke({ width: 4 / z, color: 0x000000, alpha: 0.55 });
     dashedRect(g, rect, 8 / z, 5 / z);
@@ -661,6 +676,8 @@ export class MapView {
     // 5. Etiqueta acima do canto superior esquerdo.
     const parts: string[] = [];
     if (cells.length) parts.push(plural(cells.length, 'célula', 'células'));
+    if (relief.length) parts.push(`${relief.length.toLocaleString('pt-BR')} de relevo`);
+    if (walls.length) parts.push(plural(walls.length, 'parede', 'paredes'));
     if (counts.objects) parts.push(plural(counts.objects, 'objeto', 'objetos'));
     if (counts.tokens) parts.push(plural(counts.tokens, 'token', 'tokens'));
     if (counts.notes) parts.push(plural(counts.notes, 'nota', 'notas'));
@@ -839,6 +856,8 @@ export function canvasToBlob(canvas: HTMLCanvasElement, type: 'image/png' | 'ima
 /** Cores da seleção em área por tipo (também usadas no painel). */
 export const AREA_COLORS = {
   terrain: theme.selection,
+  elevation: 0xc8a06a,
+  walls: 0xa6e34b,
   objects: 0xffa24a,
   tokens: 0xff5fa2,
   notes: 0xc59bff,
