@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { liveAction } from './ui';
 
 type Pt = { x: number; y: number };
 type Atlas = {
@@ -92,11 +93,12 @@ test('nota do mestre: criar e escrever', async ({ page }) => {
 
 test('mostrar esta área enquadra a janela dos jogadores', async ({ page }) => {
   const popup = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Janela dos jogadores' }).click();
+  await liveAction(page, 'Janela dos jogadores');
   const player = await popup;
   await ready(player);
   const zoom = () => player.evaluate(() => (window as unknown as { atlas: Atlas }).atlas.view.camera.zoom);
   const before = await zoom();
-  await page.getByRole('button', { name: 'Mostrar esta área' }).click();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Aumentar zoom' }).click();
+  await liveAction(page, 'Mostrar esta área');
   await expect.poll(zoom).toBeGreaterThan(before * 1.5);
 });

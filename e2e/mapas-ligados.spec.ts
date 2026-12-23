@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { fileAction, liveAction } from './ui';
 
 type Doc = { id: string; options: { name: string }; tokens: { size: number; all(): { id: string }[]; put(id: string, t: unknown): void }; grid: { cellToWorld(c: { col: number; row: number }): { x: number; y: number } } };
 type Atlas = {
@@ -27,7 +28,7 @@ test.beforeEach(async ({ page }) => {
 
 test('passagem leva a outro mapa e a janela dos jogadores acompanha', async ({ page }, info) => {
   const popup = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Janela dos jogadores' }).click();
+  await liveAction(page, 'Janela dos jogadores');
   const player = await popup;
   await ready(player);
   const playerMap = () => player.evaluate(() => (window as unknown as { atlas: Atlas }).atlas.editor.doc.options.name);
@@ -65,7 +66,7 @@ test('passagem leva a outro mapa e a janela dos jogadores acompanha', async ({ p
   expect(await playerMap()).toBe('Mapa sem título');
 
   // Volta ao mapa de cima pela lista e atravessa a passagem com o grupo.
-  await maps.getByRole('button', { name: 'Mapa sem título' }).click();
+  await maps.getByRole('button', { name: /^Mapa sem título/ }).click();
   await expect(page.getByTestId('map-info')).toContainText('Mapa sem título');
   await page.keyboard.press('v');
   // Clica no marcador da passagem, onde quer que ele esteja na tela.
@@ -86,7 +87,7 @@ test('passagem leva a outro mapa e a janela dos jogadores acompanha', async ({ p
 
   // Salva a campanha num arquivo só e abre de novo.
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await fileAction(page, 'Salvar');
   const file = await download;
   const path = info.outputPath('campanha.rpgmap');
   await file.saveAs(path);
@@ -95,7 +96,7 @@ test('passagem leva a outro mapa e a janela dos jogadores acompanha', async ({ p
   expect(json.maps).toHaveLength(2);
   expect(json.maps[0].links).toHaveLength(1);
 
-  await page.getByRole('button', { name: 'Novo mapa' }).click();
+  await fileAction(page, 'Novo mapa');
   await expect(page.getByRole('dialog')).toContainText('2 mapas');
   await page.getByRole('button', { name: 'Criar mapa' }).click();
   await expect(maps.getByRole('listitem')).toHaveCount(1);
@@ -105,7 +106,7 @@ test('passagem leva a outro mapa e a janela dos jogadores acompanha', async ({ p
 });
 
 test('a campanha volta depois de recarregar a página', async ({ page }) => {
-  await page.getByRole('button', { name: '+ Adicionar mapa' }).click();
+  await page.getByRole('button', { name: 'Adicionar mapa' }).click();
   await page.getByRole('dialog').getByLabel('Nome').fill('Cidade');
   await page.getByRole('button', { name: 'Criar mapa' }).click();
   const maps = page.getByTestId('maps-panel');

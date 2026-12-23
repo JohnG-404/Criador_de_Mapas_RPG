@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { fileAction } from './ui';
 
 type Win = { atlas: { editor: { setTool(t: string): void; pointerDown(p: { x: number; y: number }): void; pointerUp(): void; doc: { tokens: { size: number } } } } };
 
@@ -14,7 +15,7 @@ test('nuvem: salva o mapa, abre pelo link em outra aba e atualiza', async ({ con
     editor.pointerDown({ x: 100, y: 100 }); editor.pointerUp();
   });
 
-  await page.getByRole('button', { name: 'Nuvem' }).click();
+  await fileAction(page, 'Nuvem');
   await expect(page.getByText('Este mapa ainda não está na nuvem.')).toBeVisible();
   await page.getByRole('button', { name: 'Salvar na nuvem' }).click();
   const link = await page.getByTestId('cloud-link').inputValue();
@@ -36,7 +37,7 @@ test('nuvem: salva o mapa, abre pelo link em outra aba e atualiza', async ({ con
     editor.setTool('token');
     editor.pointerDown({ x: 200, y: 200 }); editor.pointerUp();
   });
-  await other.getByRole('button', { name: 'Nuvem' }).click();
+  await fileAction(other, 'Nuvem');
   await other.getByRole('button', { name: 'Atualizar na nuvem' }).click();
   await expect(other.getByText('Mapa salvo na nuvem')).toBeVisible();
   expect(await other.getByTestId('cloud-link').inputValue()).toBe(link);
