@@ -7,3 +7,6 @@ playwright-report/
 .DS_Store
 .vite/
 *.tsbuildinfo
+# Chave que assina as atualizações do app: nunca vai para o repositório.
+*.key
+chave-atualizacao/

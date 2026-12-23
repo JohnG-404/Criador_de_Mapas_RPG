@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "atualizacao",
+  "description": "Só a janela do mestre procura e instala atualizações",
+  "windows": ["main"],
+  "permissions": ["updater:default"]
+}

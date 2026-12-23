@@ -3,7 +3,7 @@ import { TERRAINS } from '../core/doc/terrain';
 import { parseCampaign } from '../core/doc/serialize';
 import { ELEV_ZERO } from '../core/doc/elevation';
 import type { Cell } from '../core/grid/GridSystem';
-import { beforeDesktopClose, initialDesktopMap, isDesktop, openDesktopPlayerWindow } from '../desktop';
+import { beforeDesktopClose, desktopVersion, finishDesktopUpdate, initialDesktopMap, isDesktop, openDesktopPlayerWindow } from '../desktop';
 import { Editor } from '../editor/Editor';
 import { startAutosave, type Autosave, type LoadedAutosave } from '../editor/autosave';
 import { readMapFile, saveMapFile } from '../editor/persistence';
@@ -22,6 +22,8 @@ import { GenerateDialog } from './GenerateDialog';
 import { NewMapDialog } from './NewMapDialog';
 import { ExampleMapDialog } from './ExampleMapDialog';
 import { VersionsDialog } from './VersionsDialog';
+import { UpdateBanner } from './UpdateBanner';
+import { useAppUpdate } from './useAppUpdate';
 import { ToolOptions } from './ToolOptions';
 import { useShortcuts } from './useShortcuts';
 import { AccessibilityDialog } from './a11y/AccessibilityDialog';
@@ -154,16 +156,30 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     return () => window.clearTimeout(t);
   }, [notice]);
 
+  /** Grava o que estiver pendente. Rejeita se o último salvamento falhou. */
+  const savingRef = useRef<{ flush: () => Promise<void>; failed: boolean } | null>(null);
+  const flushSave = useCallback(async () => {
+    await savingRef.current?.flush();
+    // O resultado chega por aviso, logo depois de a gravação terminar.
+    await new Promise((r) => setTimeout(r, 0));
+    if (savingRef.current?.failed) throw new Error('Não foi possível salvar o mapa.');
+  }, []);
+  const update = useAppUpdate(flushSave, notify);
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => { desktopVersion().then(setVersion, () => {}); }, []);
+
   useEffect(() => {
     const offPending = editor.onDocChange(() => setSaveState((st) => (st.pending ? st : { ...st, pending: true })));
     const saving = startAutosave(editor, autosave, (ok, pending) => {
       setSaveState(ok ? { at: Date.now(), pending, failed: false } : (st) => ({ ...st, pending, failed: true }));
       if (ok) setFailHidden(false);
+      if (savingRef.current) savingRef.current.failed = !ok;
     });
+    savingRef.current = { flush: saving.flush, failed: false };
     const offClose = beforeDesktopClose(saving.flush);
     const broadcast = startPlayerBroadcast(editor, dice);
     broadcastRef.current = broadcast;
-    return () => { offPending(); offClose(); saving.stop(); broadcast.stop(); broadcastRef.current = null; };
+    return () => { offPending(); offClose(); saving.stop(); savingRef.current = null; broadcast.stop(); broadcastRef.current = null; };
   }, [editor, autosave, dice]);
 
   useEffect(() => {
@@ -223,9 +239,14 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       .catch((e: Error) => notify(e.message || 'Não foi possível abrir o mapa da nuvem.', true));
   }, [auth.account, editor, notify]);
 
-  // App de desktop: mapa aberto com duplo clique num arquivo .rpgmap.
+  // App de desktop: mapa aberto com duplo clique num arquivo .rpgmap. Logo depois de
+  // uma atualização, continua do mapa salvo (o arquivo pode ser mais antigo que ele).
   useEffect(() => {
-    initialDesktopMap()
+    finishDesktopUpdate()
+      .then((updated) => {
+        if (updated) notify(`Atlas Board atualizado para a versão ${updated}`);
+        return updated ? null : initialDesktopMap();
+      })
       .then((file) => {
         if (!file) return;
         editor.loadCampaign(parseCampaign(file.text));
@@ -373,6 +394,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     { id: 'versions', label: 'Versões anteriores', icon: 'scroll', title: 'Cópias que o app guarda sozinho neste navegador, para voltar atrás', onSelect: () => setVersionsOpen(true) },
     { id: 'cloud', label: 'Nuvem', icon: 'cloud', title: 'Salvar e abrir mapas na nuvem, para continuar em outro computador', onSelect: openCloud },
     { id: 'export', label: 'Exportar', icon: 'export', separatorBefore: true, title: 'Imagem PNG, arquivo para mesa virtual ou PDF para imprimir', onSelect: () => setExportOpen(true) },
+    ...(isDesktop() ? [{ id: 'update', label: 'Procurar atualizações', icon: 'portal' as const, hint: version ? `v${version}` : undefined, separatorBefore: true, title: 'Ver se há uma versão nova do app e instalar', onSelect: () => void update.look(true) }] : []),
   ];
   const liveItems: MenuItem[] = [
     { id: 'window', label: 'Janela dos jogadores', icon: 'players', title: 'Abre uma janela só com o mapa e a névoa opaca, para mostrar aos jogadores', onSelect: openPlayerWindow },
@@ -635,6 +657,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           <button className="primary" onClick={() => void save()}>Salvar arquivo</button>
           <button onClick={() => setFailHidden(true)}>Fechar aviso</button>
         </div>
+      )}
+      {(!saveState.failed || failHidden) && (
+        <UpdateBanner state={update.state} roomOpen={room !== null} onInstall={() => void update.install()} onLater={update.later} />
       )}
       {versionsOpen && (
         <VersionsDialog
