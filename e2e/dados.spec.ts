@@ -158,11 +158,12 @@ test('ficha completa: atributos, perícias e ataques rolam na mesa', async ({ pa
 });
 
 test('dado 3D aparece na tela ao rolar', async ({ page }) => {
+  test.slow(); // sem placa de vídeo (CI), montar a cena 3D demora
   await page.goto('/');
   await ready(page);
   await sideTab(page, 'Dados');
   await page.getByRole('button', { name: 'Rolar d20' }).click();
-  await expect(page.locator('.palco.ativo canvas')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('.palco.ativo canvas')).toBeVisible({ timeout: 40_000 });
   await expect(page.locator('.palco .palco-total')).toHaveText(/^\d+$/, { timeout: 10_000 });
   await expect(page.locator('.palco.ativo')).toHaveCount(0, { timeout: 10_000 });
   await expect(rolls(page).first().getByTestId('roll-total')).toHaveText(/^\d+$/);
