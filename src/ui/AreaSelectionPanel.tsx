@@ -4,6 +4,8 @@ import { AREA_COLORS } from '../render/MapView';
 
 const KIND_NAMES: Record<AreaKind, [string, string]> = {
   terrain: ['célula', 'células'],
+  elevation: ['célula de relevo', 'células de relevo'],
+  walls: ['parede ou porta', 'paredes e portas'],
   objects: ['objeto', 'objetos'],
   tokens: ['token', 'tokens'],
   notes: ['nota', 'notas'],
@@ -38,7 +40,7 @@ export function AreaSelectionPanel({ editor, state }: { editor: Editor; state: E
             <label>
               <input type="checkbox" checked={filter[k]} onChange={(e) => editor.setAreaFilter(k, e.target.checked)} />
               <span className="area-swatch" style={{ background: hex(AREA_COLORS[k]) }} aria-hidden="true" />
-              <span className="area-name">{k === 'terrain' ? 'Terreno' : KIND_NAMES[k][1][0].toUpperCase() + KIND_NAMES[k][1].slice(1)}</span>
+              <span className="area-name">{k === 'terrain' ? 'Terreno' : k === 'elevation' ? 'Relevo' : KIND_NAMES[k][1][0].toUpperCase() + KIND_NAMES[k][1].slice(1)}</span>
               <span className="area-count">{count(area, k).toLocaleString('pt-BR')}</span>
             </label>
           </li>

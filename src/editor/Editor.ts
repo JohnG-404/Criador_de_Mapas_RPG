@@ -19,6 +19,7 @@ import { cleanSheet, tokenTemplate, type TokenSheet } from '../core/doc/tokenTem
 import { InitiativeCommand, nextTurn, prevTurn, pruneEntries, removeEntry, upsertEntries, EMPTY_INITIATIVE, type Initiative } from '../core/doc/initiative';
 import { rollExpression } from '../core/dice/dice';
 import { initiativeExpr, initiativeTiebreak } from '../core/sheets/systems';
+import type { TerrainLayer } from '../core/doc/TerrainLayer';
 import { brushAmount, clampLevel, distanceToStroke, ELEV_ZERO, smoothedLevel, type ElevMode } from '../core/doc/elevation';
 
 export type ToolId = 'pan' | 'select' | 'brush' | 'eraser' | 'bucket' | 'elevation' | 'wall' | 'door' | 'object' | 'token' | 'fog' | 'ruler' | 'note' | 'link';
@@ -58,15 +59,19 @@ export interface LayerState { visible: boolean; locked: boolean }
 export type SelectableLayer = 'objects' | 'tokens' | 'notes' | 'links';
 export type Selection = { layer: SelectableLayer; id: string } | null;
 
-/** O que a seleção em área pode pegar: terreno (células) e cada camada de itens. */
-export type AreaKind = 'terrain' | SelectableLayer;
-export const AREA_KINDS: AreaKind[] = ['terrain', 'objects', 'tokens', 'notes', 'links'];
+/** O que a seleção em área pode pegar: terreno e relevo (células), paredes e cada camada de itens. */
+export type AreaKind = 'terrain' | 'elevation' | 'walls' | SelectableLayer;
+export const AREA_KINDS: AreaKind[] = ['terrain', 'elevation', 'walls', 'objects', 'tokens', 'notes', 'links'];
 
 /** Resultado de arrastar uma caixa com Selecionar: células e itens dentro dela. */
 export interface AreaSelection {
   /** Retângulo arrastado, em coordenadas do mundo. */
   rect: Rect;
   cells: Cell[];
+  /** Células com relevo (nível diferente de zero). */
+  elevation: Cell[];
+  /** Paredes e portas inteiras dentro da caixa. */
+  walls: string[];
   objects: string[];
   tokens: string[];
   notes: string[];
@@ -154,7 +159,8 @@ export class Editor {
   private boxDrag: { a: Point; b: Point; add: boolean } | null = null;
   private groupDrag: {
     start: Point; anchor: { layer: SelectableLayer; id: string } | null; before: { layer: SelectableLayer; item: MapObject | Token | Note | MapLink }[];
-    rect: Rect; cells: Cell[]; moveTerrain: boolean; delta: Point; moved: boolean;
+    walls: WallSegment[]; ref: Cell;
+    rect: Rect; cells: Cell[]; elevation: Cell[]; moveTerrain: boolean; moveElevation: boolean; delta: Point; moved: boolean;
   } | null = null;
   private moveDrag: { layer: SelectableLayer; id: string; dx: number; dy: number; before: MapObject | Token | Note | MapLink; moved: boolean } | null = null;
   /** Todos os mapas da campanha (o atual incluso), na ordem da lista. */
@@ -189,7 +195,7 @@ export class Editor {
       autoReveal: true,
       selection: null,
       area: null,
-      areaFilter: { terrain: true, objects: true, tokens: true, notes: true, links: true },
+      areaFilter: { terrain: true, elevation: true, walls: true, objects: true, tokens: true, notes: true, links: true },
       layers: {
         terrain: { visible: true, locked: false },
         elevation: { visible: true, locked: false },
@@ -1020,16 +1026,24 @@ export class Editor {
     const grid = this.doc.grid;
     const inside = (p: Point) => p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
     const cells: Cell[] = [];
+    const elevation: Cell[] = [];
     const range = grid.cellRangeInRect(rect);
-    if (range && this.layerUsable('terrain')) {
+    const terrainOn = this.layerUsable('terrain'), elevOn = this.layerUsable('elevation');
+    if (range && (terrainOn || elevOn)) {
       for (let row = range.minRow; row <= range.maxRow; row++) {
         for (let col = range.minCol; col <= range.maxCol; col++) {
-          if (inside(grid.cellToWorld({ col, row }))) cells.push({ col, row });
+          if (!inside(grid.cellToWorld({ col, row }))) continue;
+          if (terrainOn) cells.push({ col, row });
+          if (elevOn && this.doc.elevation.get(col, row) !== ELEV_ZERO) elevation.push({ col, row });
         }
       }
     }
     const ids = (l: SelectableLayer) => (this.layerUsable(l) ? this.layerOf(l).all().filter(inside).map((i) => i.id) : []);
-    return { rect, cells, objects: ids('objects'), tokens: ids('tokens'), notes: ids('notes'), links: ids('links') };
+    // As paredes ficam na borda das células: meia célula de folga pega as que contornam a caixa.
+    const m = grid.cellSize / 2 + 0.01;
+    const near = (p: Point) => p.x >= rect.x - m && p.x <= rect.x + rect.width + m && p.y >= rect.y - m && p.y <= rect.y + rect.height + m;
+    const walls = this.layerUsable('walls') ? this.doc.walls.all().filter((w) => near(w.a) && near(w.b)).map((w) => w.id) : [];
+    return { rect, cells, elevation, walls, objects: ids('objects'), tokens: ids('tokens'), notes: ids('notes'), links: ids('links') };
   }
 
   /** Ids de uma camada que a seleção em área considera agora (respeita o filtro). */
@@ -1038,6 +1052,12 @@ export class Editor {
   }
   activeCells(area: AreaSelection): Cell[] {
     return this.state.areaFilter.terrain ? area.cells : [];
+  }
+  activeElevation(area: AreaSelection): Cell[] {
+    return this.state.areaFilter.elevation ? area.elevation : [];
+  }
+  activeWalls(area: AreaSelection): string[] {
+    return this.state.areaFilter.walls ? area.walls : [];
   }
 
   setAreaFilter(kind: AreaKind, on: boolean) {
@@ -1053,7 +1073,12 @@ export class Editor {
 
   private pruneArea(area: AreaSelection): AreaSelection {
     const keep = (l: SelectableLayer) => area[l].filter((id) => !!this.layerOf(l).get(id));
-    return { ...area, objects: keep('objects'), tokens: keep('tokens'), notes: keep('notes'), links: keep('links') };
+    return {
+      ...area,
+      elevation: area.elevation.filter((c) => this.doc.elevation.getCell(c) !== ELEV_ZERO),
+      walls: area.walls.filter((id) => !!this.doc.walls.get(id)),
+      objects: keep('objects'), tokens: keep('tokens'), notes: keep('notes'), links: keep('links'),
+    };
   }
 
   private finishBox() {
@@ -1070,11 +1095,15 @@ export class Editor {
     const prev = this.state.area;
     if (add && prev) {
       const merge = (x: string[], y: string[]) => [...new Set([...x, ...y])];
-      const seen = new Set(prev.cells.map((c) => c.row * this.doc.grid.cols + c.col));
+      const mergeCells = (x: Cell[], y: Cell[]) => {
+        const seen = new Set(x.map((c) => c.row * this.doc.grid.cols + c.col));
+        return [...x, ...y.filter((c) => !seen.has(c.row * this.doc.grid.cols + c.col))];
+      };
       const x0 = Math.min(prev.rect.x, rect.x), y0 = Math.min(prev.rect.y, rect.y);
       area = {
         rect: { x: x0, y: y0, width: Math.max(prev.rect.x + prev.rect.width, rect.x + rect.width) - x0, height: Math.max(prev.rect.y + prev.rect.height, rect.y + rect.height) - y0 },
-        cells: [...prev.cells, ...area.cells.filter((c) => !seen.has(c.row * this.doc.grid.cols + c.col))],
+        cells: mergeCells(prev.cells, area.cells), elevation: mergeCells(prev.elevation, area.elevation),
+        walls: merge(prev.walls, area.walls),
         objects: merge(prev.objects, area.objects), tokens: merge(prev.tokens, area.tokens),
         notes: merge(prev.notes, area.notes), links: merge(prev.links, area.links),
       };
@@ -1092,20 +1121,27 @@ export class Editor {
       }
     }
     const cells = this.activeCells(area);
-    // O terreno anda junto em células inteiras (no hex, por ora, só os itens andam).
-    const moveTerrain = cells.length > 0 && this.doc.grid.kind === 'square';
-    this.groupDrag = { start: p, anchor, before, rect: area.rect, cells: area.cells, moveTerrain, delta: { x: 0, y: 0 }, moved: false };
+    const walls = this.activeWalls(area).map((id) => this.doc.walls.get(id)).filter((w): w is WallSegment => !!w);
+    this.groupDrag = {
+      start: p, anchor, before, walls, rect: area.rect, cells: area.cells, elevation: area.elevation,
+      ref: this.doc.grid.worldToCell(p) ?? area.cells[0] ?? { col: 0, row: 0 },
+      moveTerrain: cells.length > 0, moveElevation: this.activeElevation(area).length > 0, delta: { x: 0, y: 0 }, moved: false,
+    };
   }
 
   private dragGroup(p: Point) {
     const d = this.groupDrag!;
-    const size = this.doc.grid.cellSize;
+    const grid = this.doc.grid;
     let dx = p.x - d.start.x, dy = p.y - d.start.y;
     const anchor = d.anchor && d.before.find((b) => b.layer === d.anchor!.layer && b.item.id === d.anchor!.id)?.item;
-    if (d.moveTerrain || !anchor) {
-      // Com terreno junto, anda de célula em célula para tudo continuar alinhado.
-      dx = Math.round(dx / size) * size;
-      dy = Math.round(dy / size) * size;
+    if (d.moveTerrain || d.moveElevation || d.walls.length || !anchor) {
+      // Terreno, relevo e paredes andam de célula em célula para tudo continuar alinhado.
+      // A distância entre dois centros de célula serve para o grid todo, inclusive o hexagonal.
+      const from = grid.cellToWorld(d.ref);
+      const cell = grid.worldToCell({ x: from.x + dx, y: from.y + dy });
+      if (!cell) return;
+      const to = grid.cellToWorld(cell);
+      dx = to.x - from.x; dy = to.y - from.y;
     } else {
       // O item agarrado encaixa como de costume; os outros andam o mesmo tanto.
       const raw = { x: anchor.x + dx, y: anchor.y + dy };
@@ -1123,9 +1159,11 @@ export class Editor {
       touched.add(layer);
     }
     touched.forEach((l) => this.layerOf(l).emit());
+    for (const w of d.walls) this.doc.walls.put(w.id, { ...w, a: this.shiftVertex(w.a, dx, dy), b: this.shiftVertex(w.b, dx, dy) });
+    if (d.walls.length) this.doc.walls.emit();
     d.moved = dx !== 0 || dy !== 0;
     const area = this.state.area;
-    if (area) this.set({ area: { ...area, rect: { ...d.rect, x: d.rect.x + dx, y: d.rect.y + dy }, cells: this.shiftCells(d.cells, dx, dy), covered: [] } });
+    if (area) this.set({ area: { ...area, rect: { ...d.rect, x: d.rect.x + dx, y: d.rect.y + dy }, cells: this.shiftCells(d.cells, dx, dy), elevation: this.shiftCells(d.elevation, dx, dy), covered: [] } });
   }
 
   private finishGroup() {
@@ -1133,18 +1171,9 @@ export class Editor {
     this.groupDrag = null;
     if (!d.moved) return;
     const extra: Command[] = [];
-    if (d.moveTerrain) {
-      const cmd = new PaintCommand(this.doc.terrain, 'Mover seleção');
-      const src = this.doc.terrain;
-      const values = d.cells.map((c) => src.getCell(c));
-      // O lugar de onde o terreno saiu recebe o terreno de fundo ao redor da área.
-      const fill = this.surroundingTerrain(d.cells);
-      for (const c of d.cells) cmd.paint(c.col, c.row, fill);
-      const moved = this.shiftCells(d.cells, d.delta.x, d.delta.y, false);
-      moved.forEach((c, i) => { if (c) cmd.paint(c.col, c.row, values[i]); });
-      src.flush();
-      extra.push(cmd);
-    }
+    // O lugar de onde o terreno e o relevo saíram recebe o que há em volta.
+    if (d.moveTerrain) extra.push(this.moveCells(this.doc.terrain, d.cells, d.delta, this.surroundingValue(this.doc.terrain, d.cells, EMPTY)));
+    if (d.moveElevation) extra.push(this.moveCells(this.doc.elevation, d.elevation, d.delta, this.surroundingValue(this.doc.elevation, d.elevation, ELEV_ZERO)));
     const groups = new Map<SelectableLayer, [string, MapObject | Token | Note | MapLink][]>();
     for (const { layer, item } of d.before) {
       const after = this.layerOf(layer).get(item.id)!;
@@ -1152,8 +1181,16 @@ export class Editor {
       if (!groups.has(layer)) groups.set(layer, []);
       groups.get(layer)!.push([item.id, after]);
     }
-    if (this.state.area) extra.push(this.areaMoveCommand({ rect: d.rect, cells: d.cells }, { rect: this.state.area.rect, cells: this.state.area.cells }));
-    this.commitGroup('Mover seleção', [...groups].map(([l, changes]) => ({ layer: this.layerOf(l), changes })), extra);
+    const wallChanges = d.walls.map((w): [string, WallSegment] => {
+      const after = this.doc.walls.get(w.id)!;
+      this.doc.walls.put(w.id, w);
+      return [w.id, after];
+    });
+    if (this.state.area) {
+      const { rect, cells, elevation } = this.state.area;
+      extra.push(this.areaMoveCommand({ rect: d.rect, cells: d.cells, elevation: d.elevation }, { rect, cells, elevation }));
+    }
+    this.commitGroup('Mover seleção', [...groups].map(([l, changes]) => ({ layer: this.layerOf(l), changes })), extra, wallChanges);
     // Avisa o que já estava no lugar de destino e ficou por baixo.
     const area = this.state.area;
     if (area) {
@@ -1165,7 +1202,7 @@ export class Editor {
   }
 
   /** Desfazer/refazer uma movimentação também leva a caixa, se ela ainda for a mesma. */
-  private areaMoveCommand(from: Pick<AreaSelection, 'rect' | 'cells'>, to: Pick<AreaSelection, 'rect' | 'cells'>): Command {
+  private areaMoveCommand(from: Pick<AreaSelection, 'rect' | 'cells' | 'elevation'>, to: Pick<AreaSelection, 'rect' | 'cells' | 'elevation'>): Command {
     const go = (a: typeof from, b: typeof from) => {
       const area = this.state.area;
       if (area && sameRect(area.rect, a.rect)) this.set({ area: { ...area, ...b, covered: [] } });
@@ -1182,22 +1219,39 @@ export class Editor {
     this.set({ area: next });
   }
 
-  /** Terreno mais comum nas células vizinhas à área (fora dela); vazio se não houver. */
-  private surroundingTerrain(cells: Cell[]): number {
+  /** Valor mais comum nas células vizinhas à área (fora dela); `none` se não houver. No terreno, vazio não conta. */
+  private surroundingValue(layer: TerrainLayer, cells: Cell[], none: number): number {
     const grid = this.doc.grid;
     const inside = new Set(cells.map((c) => c.row * grid.cols + c.col));
     const counts = new Map<number, number>();
     for (const c of cells) {
       for (const n of grid.neighbors(c)) {
         if (inside.has(n.row * grid.cols + n.col)) continue;
-        const v = this.doc.terrain.getCell(n);
-        if (v === EMPTY) continue;
+        const v = layer.getCell(n);
+        if (layer === this.doc.terrain && v === EMPTY) continue;
         counts.set(v, (counts.get(v) ?? 0) + 1);
       }
     }
-    let best = EMPTY, max = 0;
+    let best = none, max = 0;
     counts.forEach((n, v) => { if (n > max) { max = n; best = v; } });
     return best;
+  }
+
+  /** Leva os valores das células para o lugar novo e preenche o antigo com `fill`. */
+  private moveCells(layer: TerrainLayer, cells: Cell[], delta: Point, fill: number): Command {
+    const cmd = new PaintCommand(layer, 'Mover seleção');
+    const values = cells.map((c) => layer.getCell(c));
+    for (const c of cells) cmd.paint(c.col, c.row, fill);
+    this.shiftCells(cells, delta.x, delta.y, false).forEach((c, i) => { if (c) cmd.paint(c.col, c.row, values[i]); });
+    cmd.flush();
+    return cmd;
+  }
+
+  /** Canto de célula deslocado, encaixado de novo no vértice exato (sem acumular arredondamento). */
+  private shiftVertex(p: Point, dx: number, dy: number): Point {
+    const to = { x: p.x + dx, y: p.y + dy };
+    const v = snapToVertex(this.doc.grid, to);
+    return Math.hypot(v.x - to.x, v.y - to.y) < 0.5 ? v : to;
   }
 
   /** Células deslocadas por (dx, dy) em pixels; as que saem do mapa somem (ou viram null). */
@@ -1205,11 +1259,9 @@ export class Editor {
   private shiftCells(cells: Cell[], dx: number, dy: number, drop: false): (Cell | null)[];
   private shiftCells(cells: Cell[], dx: number, dy: number, drop = true) {
     const grid = this.doc.grid;
-    if (grid.kind !== 'square') return cells;
-    const dc = Math.round(dx / grid.cellSize), dr = Math.round(dy / grid.cellSize);
     const out = cells.map((c) => {
-      const n = { col: c.col + dc, row: c.row + dr };
-      return n.col >= 0 && n.row >= 0 && n.col < grid.cols && n.row < grid.rows ? n : null;
+      const w = grid.cellToWorld(c);
+      return grid.worldToCell({ x: w.x + dx, y: w.y + dy });
     });
     return drop ? out.filter((c): c is Cell => c !== null) : out;
   }
@@ -1226,10 +1278,17 @@ export class Editor {
       this.doc.terrain.flush();
       extra.push(cmd);
     }
+    const relief = this.activeElevation(area);
+    if (relief.length) {
+      const cmd = new PaintCommand(this.doc.elevation, 'Apagar seleção');
+      for (const c of relief) cmd.paint(c.col, c.row, ELEV_ZERO);
+      cmd.flush();
+      extra.push(cmd);
+    }
     const groups = (['objects', 'tokens', 'notes', 'links'] as SelectableLayer[]).map((l) => ({
       layer: this.layerOf(l), changes: this.activeIds(area, l).map((id) => [id, null] as [string, null]),
     }));
-    this.commitGroup('Apagar seleção', groups, extra);
+    this.commitGroup('Apagar seleção', groups, extra, this.activeWalls(area).map((id) => [id, null]));
     this.set({ area: null });
   }
 
@@ -1253,9 +1312,15 @@ export class Editor {
     this.history.push(cmd);
   }
 
-  private commitGroup(label: string, groups: { layer: ItemLayer<MapObject | Token | Note | MapLink>; changes: [string, MapObject | Token | Note | MapLink | null][] }[], extra: Command[] = []) {
+  private commitGroup(label: string, groups: { layer: ItemLayer<MapObject | Token | Note | MapLink>; changes: [string, MapObject | Token | Note | MapLink | null][] }[], extra: Command[] = [], walls: [string, WallSegment | null][] = []) {
     const parts: Command[] = [...extra];
     let tokens = false;
+    if (walls.length) {
+      const cmd = new ItemsCommand(this.doc.walls, label);
+      for (const [id, w] of walls) cmd.set(id, w);
+      this.doc.walls.emit();
+      parts.push(cmd);
+    }
     for (const g of groups) {
       if (!g.changes.length) continue;
       const cmd = new ItemsCommand(g.layer, label);
@@ -1264,7 +1329,8 @@ export class Editor {
       parts.push(cmd);
       if ((g.layer as unknown) === this.doc.tokens) tokens = true;
     }
-    if (tokens) {
+    // Tokens e paredes que saem do lugar podem revelar mais da névoa.
+    if (tokens || walls.length) {
       const fog = this.state.autoReveal ? this.visionFogCommand() : null;
       if (fog) parts.push(fog);
       const ini = this.doc.initiative.get();
@@ -1511,5 +1577,5 @@ function sameRect(a: Rect, b: Rect) {
 }
 
 function nonEmptyArea(a: AreaSelection): AreaSelection | null {
-  return a.cells.length || a.objects.length || a.tokens.length || a.notes.length || a.links.length ? a : null;
+  return a.cells.length || a.elevation.length || a.walls.length || a.objects.length || a.tokens.length || a.notes.length || a.links.length ? a : null;
 }
