@@ -255,6 +255,9 @@ export class Editor {
     const sel = this.state.selection;
     const dropSel = sel && sel.layer === id && (!layers[id].visible || layers[id].locked);
     this.set({ layers, ...(dropSel ? { selection: null } : {}) });
+    // O que ficou oculto ou travado sai da seleção em área, para não ser alterado sem querer.
+    const area = this.state.area;
+    if (area && (id === 'terrain' || id in area) && !this.layerUsable(id)) this.set({ area: nonEmptyArea({ ...area, [id === 'terrain' ? 'cells' : id]: [], covered: area.covered?.filter((c) => c.layer !== id) }) });
   }
   /** A camada da ferramenta atual está visível e destravada? */
   get toolLayerEditable() {
@@ -555,7 +558,7 @@ export class Editor {
     this.ruler = null;
     this.doc = doc;
     this.history.clear();
-    this.set({ docVersion: this.state.docVersion + 1, selection: null });
+    this.set({ docVersion: this.state.docVersion + 1, selection: null, area: null });
   }
 
   // ---- passagens
@@ -749,11 +752,15 @@ export class Editor {
   }
 
   // ---- seleção (objetos e tokens)
-  clearSelection() { if (this.state.selection || this.state.area) this.set({ selection: null, area: null }); }
+  clearSelection() {
+    this.endGestures();
+    if (this.hasSelection) this.set({ selection: null, area: null });
+  }
 
   get hasSelection() { return this.state.selection !== null || this.state.area !== null; }
 
   deleteSelection() {
+    this.endGestures();
     if (this.state.area) return this.deleteArea();
     const sel = this.state.selection;
     if (!sel) return;
@@ -1039,6 +1046,7 @@ export class Editor {
 
   /** Seleciona o mapa inteiro (Ctrl+A). */
   selectAll() {
+    this.endGestures();
     if (this.state.tool !== 'select') this.setTool('select');
     this.set({ selection: null, area: this.areaInRect(this.doc.grid.worldBounds()) });
   }
@@ -1071,8 +1079,7 @@ export class Editor {
         notes: merge(prev.notes, area.notes), links: merge(prev.links, area.links),
       };
     }
-    const empty = !area.cells.length && !area.objects.length && !area.tokens.length && !area.notes.length && !area.links.length;
-    this.set({ selection: null, area: empty ? null : area });
+    this.set({ selection: null, area: nonEmptyArea(area) });
     this.refreshOverlay();
   }
 
@@ -1109,7 +1116,10 @@ export class Editor {
     d.delta = { x: dx, y: dy };
     const touched = new Set<SelectableLayer>();
     for (const { layer, item } of d.before) {
-      this.layerOf(layer).put(item.id, { ...item, x: item.x + dx, y: item.y + dy });
+      const to = { x: item.x + dx, y: item.y + dy };
+      // No hexágono o deslocamento não cai sempre num centro: cada token encaixa na sua célula.
+      const snapped = layer === 'tokens' && this.doc.grid.kind !== 'square' ? this.snapCellCenter(to) : to;
+      this.layerOf(layer).put(item.id, { ...item, ...snapped });
       touched.add(layer);
     }
     touched.forEach((l) => this.layerOf(l).emit());
@@ -1142,6 +1152,7 @@ export class Editor {
       if (!groups.has(layer)) groups.set(layer, []);
       groups.get(layer)!.push([item.id, after]);
     }
+    if (this.state.area) extra.push(this.areaMoveCommand({ rect: d.rect, cells: d.cells }, { rect: this.state.area.rect, cells: this.state.area.cells }));
     this.commitGroup('Mover seleção', [...groups].map(([l, changes]) => ({ layer: this.layerOf(l), changes })), extra);
     // Avisa o que já estava no lugar de destino e ficou por baixo.
     const area = this.state.area;
@@ -1151,6 +1162,15 @@ export class Editor {
         .flatMap((l) => under[l].filter((id) => !area[l].includes(id)).map((id) => ({ layer: l, id })));
       this.set({ area: { ...area, covered } });
     }
+  }
+
+  /** Desfazer/refazer uma movimentação também leva a caixa, se ela ainda for a mesma. */
+  private areaMoveCommand(from: Pick<AreaSelection, 'rect' | 'cells'>, to: Pick<AreaSelection, 'rect' | 'cells'>): Command {
+    const go = (a: typeof from, b: typeof from) => {
+      const area = this.state.area;
+      if (area && sameRect(area.rect, a.rect)) this.set({ area: { ...area, ...b, covered: [] } });
+    };
+    return { label: 'Mover caixa', apply: () => go(from, to), revert: () => go(to, from), isEmpty: () => true };
   }
 
   /** Põe na seleção os itens que ficaram por baixo depois de mover. */
@@ -1226,7 +1246,7 @@ export class Editor {
   /** Cobre ou revela a névoa nas células da área (independe do filtro de terreno). */
   fogArea(hide: boolean) {
     const area = this.state.area;
-    if (!area) return;
+    if (!area || !this.layerUsable('fog')) return;
     const cmd = new PaintCommand(this.doc.fog, hide ? 'Cobrir seleção com névoa' : 'Revelar seleção');
     for (const c of area.cells) cmd.paint(c.col, c.row, hide ? FOG_HIDDEN : FOG_CLEAR);
     this.doc.fog.flush();
@@ -1484,4 +1504,12 @@ function freeCellsAround(doc: MapDocument, p: Point, count: number): Point[] {
 
 function insideRect(r: Rect, p: Point) {
   return p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
+}
+
+function sameRect(a: Rect, b: Rect) {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+function nonEmptyArea(a: AreaSelection): AreaSelection | null {
+  return a.cells.length || a.objects.length || a.tokens.length || a.notes.length || a.links.length ? a : null;
 }

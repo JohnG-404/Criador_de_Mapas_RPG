@@ -105,4 +105,72 @@ describe('seleção em área', () => {
     expect(e.getState().area!.tokens).toHaveLength(2);
     expect(e.getState().area!.covered).toEqual([]);
   });
+
+  it('desfazer e refazer levam a caixa junto com o que ela moveu', () => {
+    const { e, at } = setup();
+    box(e, [2, 2], [5, 5]);
+    const antes = e.getState().area!;
+    e.pointerDown(at(2, 2)); e.pointerMove(at(7, 2)); e.pointerUp();
+    const depois = e.getState().area!;
+    e.undo();
+    expect(e.getState().area!.rect).toEqual(antes.rect);
+    expect(e.getState().area!.cells).toEqual(antes.cells);
+    e.redo();
+    expect(e.getState().area!.rect).toEqual(depois.rect);
+    expect(e.getState().area!.cells).toEqual(depois.cells);
+  });
+
+  it('camada travada ou oculta sai da seleção e não é apagada', () => {
+    const { e } = setup();
+    e.selectAll();
+    e.setLayer('tokens', { locked: true });
+    e.setLayer('objects', { visible: false });
+    e.setLayer('terrain', { locked: true });
+    e.deleteSelection();
+    expect(e.doc.tokens.all()).toHaveLength(2);
+    expect(e.doc.objects.all()).toHaveLength(1);
+    expect(e.doc.terrain.get(3, 3)).toBe(1);
+  });
+
+  it('névoa travada não muda', () => {
+    const { e } = setup();
+    box(e, [2, 2], [5, 5]);
+    e.setLayer('fog', { locked: true });
+    const antes = e.doc.fog.get(3, 3);
+    e.fogArea(true); e.fogArea(false);
+    expect(e.doc.fog.get(3, 3)).toBe(antes);
+    expect(e.history.undoLabel).not.toMatch(/névoa|Revelar/);
+  });
+
+  it('trocar de mapa limpa a seleção', () => {
+    const { e } = setup();
+    box(e, [2, 2], [5, 5]);
+    e.newMap({ name: 'outro', gridKind: 'square', cols: 20, rows: 20, fill: 1, cellMeters: 1.5 });
+    expect(e.getState().area).toBeNull();
+  });
+
+  it('apagar no meio do arraste não perde o desfazer', () => {
+    const { e, at } = setup();
+    box(e, [2, 2], [5, 5]);
+    const antes = JSON.stringify(e.doc.tokens.all());
+    e.pointerDown(at(2, 2)); e.pointerMove(at(7, 2));
+    e.deleteSelection();
+    e.pointerUp();
+    expect(e.doc.tokens.all()).toHaveLength(1);
+    e.undo(); e.undo();
+    expect(JSON.parse(JSON.stringify(e.doc.tokens.all()))).toEqual(expect.arrayContaining(JSON.parse(antes)));
+  });
+
+  it('no hexágono, os tokens param no centro da célula', () => {
+    const e = new Editor({ name: 'h', gridKind: 'hex', cols: 20, rows: 20, fill: 1, cellMeters: 1.5 });
+    const at = (col: number, row: number) => e.doc.grid.cellToWorld({ col, row });
+    e.setTool('token'); e.pointerDown(at(5, 5)); e.pointerUp();
+    e.setTool('select');
+    box(e, [3, 3], [7, 7]);
+    e.pointerDown(at(3, 3)); e.pointerMove(at(6, 6)); e.pointerUp();
+    const t = e.doc.tokens.all()[0];
+    const c = e.doc.grid.cellToWorld(e.doc.grid.worldToCell(t)!);
+    expect(t.x).toBeCloseTo(c.x); expect(t.y).toBeCloseTo(c.y);
+    expect(t.x).not.toBeCloseTo(at(5, 5).x);
+  });
 });

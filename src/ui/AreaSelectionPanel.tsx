@@ -21,6 +21,8 @@ export function AreaSelectionPanel({ editor, state }: { editor: Editor; state: E
   const area = state.area!;
   const filter = state.areaFilter;
   const kinds = AREA_KINDS.filter((k) => count(area, k) > 0);
+  const fog = state.layers.fog;
+  const fogOff = !fog.visible || fog.locked;
   const active = kinds.filter((k) => filter[k]);
   const summary = active.map((k) => `${count(area, k).toLocaleString('pt-BR')} ${KIND_NAMES[k][count(area, k) === 1 ? 0 : 1]}`).join(', ');
   const terrain = TERRAINS.find((t) => t.id === state.terrain);
@@ -60,8 +62,8 @@ export function AreaSelectionPanel({ editor, state }: { editor: Editor; state: E
         )}
         {area.cells.length > 0 && (
           <div className="row-buttons">
-            <button onClick={() => editor.fogArea(false)}>Revelar névoa</button>
-            <button onClick={() => editor.fogArea(true)}>Cobrir com névoa</button>
+            <button disabled={fogOff} title={fogOff ? 'A camada Névoa está oculta ou travada' : undefined} onClick={() => editor.fogArea(false)}>Revelar névoa</button>
+            <button disabled={fogOff} title={fogOff ? 'A camada Névoa está oculta ou travada' : undefined} onClick={() => editor.fogArea(true)}>Cobrir com névoa</button>
           </div>
         )}
         <button className="danger" disabled={!active.length} onClick={() => editor.deleteArea()}>
