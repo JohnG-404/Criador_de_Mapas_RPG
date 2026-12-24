@@ -136,6 +136,33 @@ test('gera uma masmorra com semente e desfaz', async ({ page }) => {
   await expect(counts).toHaveText(first!);
 });
 
+test('gera vila, taverna e casa mobiliadas, e só em grid quadrado', async ({ page }) => {
+  const counts = page.getByTestId('content-counts');
+  let before = await counts.textContent();
+  for (const name of ['Vila', 'Taverna', 'Casa']) {
+    await fileAction(page, 'Gerar');
+    await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check();
+    await page.getByLabel('Semente').fill('corvo');
+    await page.getByRole('button', { name: 'Gerar', exact: true }).last().click();
+    await expect(counts).not.toHaveText(before!);
+    await expect(counts).not.toContainText(/^0 paredes| 0 objetos/);
+    before = await counts.textContent();
+  }
+  // As ruas entram no mesmo passo do histórico.
+  const paths = () => page.evaluate(() => (window as unknown as { atlas: { editor: { doc: { paths: { size: number } } } } }).atlas.editor.doc.paths.size);
+  expect(await paths()).toBeGreaterThan(0);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
+  await expect(counts).toContainText('0 paredes · 0 objetos');
+  expect(await paths()).toBe(0);
+
+  await fileAction(page, 'Novo mapa');
+  await page.getByRole('dialog').getByText('Hexagonal').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Criar' }).click();
+  await fileAction(page, 'Gerar');
+  await expect(page.getByRole('radio', { name: /^Vila/ })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: /^Caverna/ })).toBeEnabled();
+});
+
 test('exporta para mesa virtual (.dd2vtt) com paredes e imagem', async ({ page }) => {
   await page.evaluate(() => {
     const { editor } = (window as unknown as { atlas: { editor: { generate(k: string, s: number): void } } }).atlas;

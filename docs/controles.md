@@ -18,7 +18,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Apagar parede ou porta | Alt + clique com Parede ou Porta |
 | Objetos | Objeto (O): escolha no painel e clique; Shift solta sem encaixe |
 | Imagem própria | Ferramenta Objeto (`O`) e **Importar imagem…** (PNG, WebP ou JPEG). A imagem fica guardada dentro do arquivo `.rpgmap` |
-| Gerar mapa | Menu **Arquivo → Gerar**: masmorra (só grid quadrado), caverna ou região, a partir de uma semente. Substitui terreno, estradas, rios, paredes e objetos (os tokens ficam) e dá para desfazer |
+| Gerar mapa | Menu **Arquivo → Gerar**: masmorra, caverna, região, vila, taverna ou casa, a partir de uma semente. Vila, taverna e casa já saem com paredes, portas e móveis; o tamanho acompanha o do mapa (uma casa fica bem em 28 × 24, uma taverna em 36 × 30, uma vila em 60 × 40 ou mais). Masmorra, vila, taverna e casa precisam de grid quadrado. Substitui terreno, estradas, rios, paredes e objetos (os tokens ficam) e dá para desfazer |
 | Desfazer / refazer | Ctrl+Z / Ctrl+Shift+Z (ou Ctrl+Y) |
 
 ## Selecionar e navegar

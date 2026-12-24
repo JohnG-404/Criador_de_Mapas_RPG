@@ -47,6 +47,7 @@ export const LIGHT_POINT = 'luz';
 const OBJECT_LIGHTS: Record<string, LightSpec> = {
   tocha: TORCH_LIGHT,
   fogueira: { radius: 8, color: '#ff9a4d' },
+  lareira: { radius: 7, color: '#ff9a4d' },
   [LIGHT_POINT]: { radius: 6, color: '#ffe3b8' },
 };
 

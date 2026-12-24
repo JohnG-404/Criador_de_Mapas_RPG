@@ -35,12 +35,20 @@ import comoda from '../../assets/objetos/realista/comoda.webp';
 import balde from '../../assets/objetos/realista/balde.webp';
 import cesto from '../../assets/objetos/realista/cesto.webp';
 import vaso from '../../assets/objetos/realista/vaso.webp';
+import balcao from '../../assets/objetos/realista/balcao.webp';
+import barraca from '../../assets/objetos/realista/barraca.webp';
+import cama from '../../assets/objetos/realista/cama.webp';
+import camaCasal from '../../assets/objetos/realista/cama-casal.webp';
+import estante from '../../assets/objetos/realista/estante.webp';
+import lareira from '../../assets/objetos/realista/lareira.webp';
+import poco from '../../assets/objetos/realista/poco.webp';
 import circuloMagico from '../../assets/objetos/realista/circulo-magico.webp';
 import pisoPedra from '../../assets/terreno/realista/piso-pedra.webp';
 
 /**
  * Imagens dos objetos do estilo "Realista diurno".
  * As oito primeiras foram geradas no SpriteCook; as demais são modelos CC0 do Poly Haven
+ * ou feitos pelo projeto,
  * renderizados de cima no Blender (veja assets/objetos/realista/CREDITOS.md).
  */
 export const OBJECT_TEXTURE_URLS: Record<string, string> = {
@@ -63,6 +71,13 @@ export const OBJECT_TEXTURE_URLS: Record<string, string> = {
   balde,
   cesto,
   vaso,
+  cama,
+  'cama-casal': camaCasal,
+  estante,
+  balcao,
+  lareira,
+  poco,
+  barraca,
   'circulo-magico': circuloMagico,
 };
 

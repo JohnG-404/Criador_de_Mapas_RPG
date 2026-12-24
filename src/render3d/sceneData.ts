@@ -141,6 +141,7 @@ export const PROP_HEIGHTS: Record<string, number> = {
   tronco: 0.25, 'mesa-redonda': 0.5, 'mesa-piquenique': 0.5, 'rochas-quebradas': 0.35,
   'rocha-grande': 0.95, 'pedra-vermelha': 0.25, 'rocha-escura': 0.45, 'galho-seco': 0.15,
   samambaia: 0.5, fogueira: 0.25, estatua: 1.4, 'mesa-pequena': 0.5, banco: 0.3,
+  cama: 0.5, 'cama-casal': 0.6, estante: 1, balcao: 0.7, lareira: 0.9, poco: 0.8, barraca: 1.5,
   banquinho: 0.3, cadeira: 0.6, comoda: 0.6, balde: 0.3, cesto: 0.3, vaso: 0.45,
 };
 

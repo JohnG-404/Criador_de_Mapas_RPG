@@ -4,6 +4,9 @@
 //   node tools/modelos-3d.mjs            (todos)
 //   node tools/modelos-3d.mjs barril     (só alguns)
 //
+// Os que têm `raw` são montados por tools/objetos-blender.py: rode ele antes e diga a
+// pasta de saída, como em `OBJETOS=/tmp/objetos node tools/modelos-3d.mjs cama poco`.
+//
 // Cada modelo sai centralizado, com a base em y = 0 e largura (x) igual a 1:
 // no app basta multiplicar pela largura do objeto. São os mesmos modelos que
 // deram origem aos desenhos do 2D, na mesma orientação.
@@ -57,6 +60,14 @@ const MODELS = {
   'barril': { id: 'wine_barrel_01', tris: 3000, alt: 0.95 },
   'bau': { id: 'treasure_chest', tris: 5000, tint: [0.62, 0.72, 0.6], alt: 0.55 },
   'mesa': { id: 'wooden_table_02', tris: 500, tint: [0.62, 0.66, 0.6], alt: 0.26 },
+  // Feitos pelo projeto em tools/objetos-blender.py.
+  'cama': { raw: true, tris: 5000 },
+  'cama-casal': { raw: true, tris: 7000, alt: 0.6 },
+  'estante': { raw: true, tris: 4000 },
+  'balcao': { raw: true, tris: 3500 },
+  'lareira': { raw: true, tris: 6000 },
+  'poco': { raw: true, tris: 6000 },
+  'barraca': { raw: true, tris: 8000 },
   // Montados aqui (ver tree, bush e rocks).
   'arvore': { make: tree },
   'arbusto': { make: bush },
@@ -89,12 +100,21 @@ async function reduce(doc, tris) {
   }
 }
 
-async function build(asset, { make, ...options }) {
-  const doc = make ? await make() : await fromPolyHaven(options);
+async function build(asset, { make, raw, ...options }) {
+  const doc = make ? await make() : raw ? await fromBlender(asset, options) : await fromPolyHaven(options);
   await finish(asset, doc, options);
 }
 
 const sceneOf = (doc) => doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0];
+
+/** Modelo bruto gravado por tools/objetos-blender.py. */
+async function fromBlender(asset, { tris }) {
+  if (!process.env.OBJETOS) throw new Error(`${asset}: rode tools/objetos-blender.py e passe a pasta em OBJETOS`);
+  const doc = (await io.read(path(process.env.OBJETOS, `${asset}.glb`))).setLogger(new Logger(Logger.Verbosity.WARN));
+  await doc.transform(prune(), dedup(), flatten(), join(), weld());
+  await reduce(doc, tris);
+  return doc;
+}
 
 async function fromPolyHaven({ id, tris, node, smooth, turn }) {
   const doc = await download(id);
@@ -284,5 +304,5 @@ async function finish(asset, doc, { tint, alt = Infinity }) {
 
 mkdirSync(OUT, { recursive: true });
 const only = process.argv.slice(2);
-const jobs = Object.entries(MODELS).filter(([k]) => !only.length || only.includes(k));
+const jobs = Object.entries(MODELS).filter(([k, m]) => (only.length ? only.includes(k) : !m.raw || process.env.OBJETOS));
 while (jobs.length) await Promise.all(jobs.splice(0, 4).map(([k, m]) => build(k, m)));

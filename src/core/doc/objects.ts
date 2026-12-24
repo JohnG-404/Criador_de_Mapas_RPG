@@ -12,7 +12,7 @@ export interface MapObject extends Item {
   /** Graus, sentido horário. */
   rot: number;
   scale: number;
-  /** Luz própria. Ausente = a padrão do catálogo (só tocha e fogueira têm), ver lighting.ts. */
+  /** Luz própria. Ausente = a padrão do catálogo (só tocha, fogueira e lareira têm), ver lighting.ts. */
   light?: LightSpec;
   /** Brilho de magia. Ausente = o padrão do catálogo (só o círculo mágico tem), ver effects.ts. */
   glow?: GlowSpec;
@@ -116,6 +116,14 @@ export const OBJECT_ASSETS: readonly ObjectAsset[] = [
   { key: 'balde', name: 'Balde', w: 0.45, h: 0.42 },
   { key: 'cesto', name: 'Cesto', w: 0.55, h: 0.42 },
   { key: 'vaso', name: 'Vaso de cerâmica', w: 0.4, h: 0.4 },
+  { key: 'cama-casal', name: 'Cama de casal', w: 1.9, h: 2.6 },
+  // Feitos pelo projeto no Blender (tools/objetos-blender.py).
+  { key: 'cama', name: 'Cama', w: 1.1, h: 2.08 },
+  { key: 'estante', name: 'Estante de livros', w: 1.6, h: 0.5 },
+  { key: 'balcao', name: 'Balcão', w: 2, h: 0.79 },
+  { key: 'lareira', name: 'Lareira', w: 2, h: 0.87 },
+  { key: 'poco', name: 'Poço', w: 1.8, h: 1.62 },
+  { key: 'barraca', name: 'Barraca de feira', w: 2.6, h: 1.9 },
   { key: 'luz', name: 'Ponto de luz', w: 0.6, h: 0.6 },
   // Desenho próprio, feito para o efeito de brilho (ver effects.ts).
   { key: 'circulo-magico', name: 'Círculo mágico', w: 3, h: 3 },
