@@ -1,5 +1,5 @@
 import { Color, Container, Mesh, MeshGeometry, Shader } from 'pixi.js';
-import { mapGlows, type GlowSource } from '../core/doc/effects';
+import { glowSeed, mapGlows, type GlowSource } from '../core/doc/effects';
 import type { MapDocument } from '../core/doc/MapDocument';
 import { effectsClock, EFFECTS_VERTEX, GLOW_FRAGMENT } from './effectsShader';
 
@@ -58,16 +58,13 @@ export class GlowRenderer {
   }
 
   private build(g: GlowSource): GlowMesh {
-    // A semente sai do id: dois brilhos lado a lado não pulsam juntos, e o mesmo brilho é igual em todas as telas.
-    let seed = 0;
-    for (const ch of g.id) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
     const shader = Shader.from({
       gl: { vertex: EFFECTS_VERTEX, fragment: GLOW_FRAGMENT, name: 'brilho-magico' },
       resources: {
         effectsClock,
         glowUniforms: {
           uGlow: { value: new Float32Array(Color.shared.setValue(g.color).toArray().slice(0, 3)), type: 'vec3<f32>' },
-          uSeed: { value: seed / 997, type: 'f32' },
+          uSeed: { value: glowSeed(g.id), type: 'f32' },
         },
       },
     });
