@@ -54,4 +54,10 @@ test('sala online: jogador entra pelo link e recebe o mapa ao vivo, sem as notas
   });
   await expect.poll(count).toEqual([2, 0]);
   await expect(gm.getByRole('button', { name: /Mesa ao vivo, sala online com 1 jogador/ })).toBeVisible();
+
+  // O som do mapa também: na sala ele já começa ligado.
+  await gm.keyboard.press('f');
+  await gm.getByRole('radio', { name: 'Taverna' }).click();
+  await expect(player.getByTestId('sound-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(player.getByTestId('sound-toggle')).toHaveAttribute('data-sound', 'playing');
 });

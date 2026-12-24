@@ -47,6 +47,8 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Chuva e névoa no ar | Efeitos (`F`): chuva **Fraca** ou **Forte** e névoa **Leve** ou **Densa**, juntas ou não. Ficam fora das salas fechadas por paredes e portas, a não ser que você marque **Também dentro das salas fechadas**. É só clima: quem esconde áreas dos jogadores é a Névoa de guerra |
 | Água em movimento | A água pintada no mapa se mexe sozinha. Para deixá-la parada, desmarque **Água em movimento** em Efeitos (`F`) |
 | Brilho de magia | Efeitos (`F`): clique no chão para pôr um círculo mágico, ou num objeto ou token para ele brilhar (de novo para apagar). Raio e cor no painel, também com Selecionar. Quem está escondido não brilha na tela dos jogadores |
+| Som ambiente | Efeitos (`F`): escolha um dos 10 sons (chuva, taverna, caverna…) e o volume. Cada mapa tem o seu, e a troca de mapa troca o som aos poucos. O editor toca o som do mapa aberto; os jogadores ouvem o do mapa em que estão |
+| Silenciar só neste aparelho | Botão de alto-falante, ao lado do zoom no editor e no canto da tela dos jogadores. Na sala online cada jogador também tem o próprio volume. A **Janela dos jogadores** começa muda, porque fica no mesmo computador do editor |
 | Parar os efeitos | Aba Camadas, olho de **Efeitos animados** (só para você), ou **reduzir movimento** em Acessibilidade. No 3D eles ainda não aparecem |
 | Visão no escuro | Selecione um personagem de jogador e preencha **Visão no escuro (células)**: até onde ele enxerga sem luz num mapa escuro |
 | Notas do mestre | Nota (A): clique no mapa e escreva; só o mestre vê |

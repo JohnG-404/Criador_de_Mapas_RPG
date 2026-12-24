@@ -8,6 +8,7 @@ import { LAYERS, MAX_BRUSH, MIN_BRUSH, TOOLS, type Editor, type EditorState } fr
 import { OBJECT_THUMB_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures';
 import { IMAGE_WALL_STYLE, WALL_STYLES } from '../core/doc/walls';
 import { EffectsPanel, GlowControls } from './EffectsPanel';
+import type { Ambience } from '../audio/useAmbience';
 import { LightControls, LightPanel } from './LightPanel';
 import { LinkPanel } from './CampaignPanel';
 import { AreaSelectionPanel } from './AreaSelectionPanel';
@@ -20,9 +21,10 @@ import { TERRAIN_TEXTURE_URLS } from '../render/terrainTextures';
  * Opções da ferramenta escolhida (e da seleção). Fica à esquerda, ao lado do
  * trilho de ferramentas; no tablet vira gaveta e no celular, folha.
  */
-export function ToolOptions({ editor, state, onOpenSheet, onCollapse }: {
+export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }: {
   editor: Editor;
   state: EditorState;
+  ambience: Ambience;
   onOpenSheet?: () => void;
   /** Recolher o painel (ou fechar a gaveta/folha). */
   onCollapse?: () => void;
@@ -96,7 +98,7 @@ export function ToolOptions({ editor, state, onOpenSheet, onCollapse }: {
       )}
 
       {tool === 'light' && <LightPanel editor={editor} />}
-      {tool === 'effects' && <EffectsPanel editor={editor} />}
+      {tool === 'effects' && <EffectsPanel editor={editor} ambience={ambience} />}
 
       {tool === 'elevation' && (
         <section>
