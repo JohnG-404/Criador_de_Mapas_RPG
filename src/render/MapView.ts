@@ -3,13 +3,14 @@ import { getA11y, reducedMotion, subscribeA11y } from '../ui/a11y/settings';
 import { Camera } from '../core/camera/Camera';
 import type { MapDocument } from '../core/doc/MapDocument';
 import { objectAsset } from '../core/doc/objects';
+import { pathShape, type MapPath } from '../core/doc/paths';
 import { sameCell, type Cell, type CellRange, type Point } from '../core/grid/GridSystem';
 import type { AreaSelection, Editor, LayerId, LayerState, MapMark } from '../editor/Editor';
 import { playerColor } from '../table/rolls';
 import { ContentRenderer } from './ContentRenderer';
 import { FogRenderer } from './FogRenderer';
 import { LightRenderer } from './LightRenderer';
-import { effectsClock } from './effectsShader';
+import { effectsClock, EFFECTS_FRAME_MS, effectsTime, STILL_TIME_S } from './effectsShader';
 import { GlowRenderer } from './GlowRenderer';
 import { WeatherRenderer } from './WeatherRenderer';
 import { ElevationRenderer } from './ElevationRenderer';
@@ -59,13 +60,6 @@ const MAJOR_EVERY = 10;
 const ZOOM_STEP = 1.2;
 /** Maior lado (px) de uma imagem exportada; texturas maiores falham em muitas GPUs. */
 const MAX_EXPORT_SIDE = 8192;
-
-/** Intervalo entre quadros quando só os efeitos se mexem (30 por segundo). */
-const EFFECTS_FRAME_MS = 33;
-/** Volta do relógio dos efeitos, para o tempo não perder precisão no shader. */
-const EFFECTS_LOOP_S = 3600;
-/** Instante mostrado quando os efeitos estão parados (movimento reduzido e imagens exportadas). */
-const STILL_TIME_S = 12;
 
 type Drag =
   | { kind: 'pan'; pointerId: number; last: Point }
@@ -535,6 +529,7 @@ export class MapView {
     this.lightHolder.visible = layers.light.visible;
     this.weatherHolder.visible = this.glowHolder.visible = layers.effects.visible;
     this.terrainHolder.visible = layers.terrain.visible;
+    this.terrain?.setPathsVisible(layers.paths.visible);
     this.elevationHolder.visible = layers.elevation.visible;
     if (this.content) {
       this.content.walls.visible = this.content.imageWalls.visible = layers.walls.visible;
@@ -602,7 +597,7 @@ export class MapView {
     const shown = this.mode === 'player' || !!this.layers?.effects.visible;
     const flow = shown && !still && !this.doc.weather.get().stillWater && this.terrainHolder.visible;
     if (u.uFlow !== (flow ? 1 : 0)) { u.uFlow = flow ? 1 : 0; this.dirty = true; }
-    u.uTime = still ? STILL_TIME_S : (now / 1000) % EFFECTS_LOOP_S;
+    u.uTime = effectsTime(now, still);
     const animate = !still && shown && !this.effectsPaused
       && (!!this.weather?.active || !!this.glows?.active || (flow && !!this.terrain?.hasWaterIn(this.camera.visibleWorldRect())));
     const flag = animate ? 'animados' : 'parados';
@@ -712,7 +707,7 @@ export class MapView {
     const g = this.overlayLayer.clear();
     const z = this.camera.zoom;
     const cell = this.doc.grid.cellSize;
-    const { wallPreview, doorPreview, eraseTarget, ruler, marquee } = this.editor.overlay;
+    const { wallPreview, doorPreview, eraseTarget, pathPreview, erasePath, ruler, marquee } = this.editor.overlay;
     this.drawRuler(ruler, z);
     const area = this.editor.getState().tool === 'select' ? this.editor.getState().area : null;
     this.areaLabel.visible = false;
@@ -735,6 +730,13 @@ export class MapView {
       g.moveTo(eraseTarget.a.x, eraseTarget.a.y).lineTo(eraseTarget.b.x, eraseTarget.b.y)
         .stroke({ width: cell * 0.36, color: theme.danger, alpha: 0.6, cap: 'round' });
     }
+    if (pathPreview) {
+      g.circle(pathPreview.center.x, pathPreview.center.y, pathPreview.radius)
+        .fill({ color: theme.hoverFill, alpha: 0.25 }).stroke({ width: 1.5 / z, color: theme.hoverFill, alpha: 1 });
+    }
+    if (erasePath) this.tracePath(g, erasePath, theme.danger, z);
+    const path = this.editor.selectedPath();
+    if (path && this.layers?.paths.visible && this.layers.terrain.visible) this.tracePath(g, path, theme.selection, z);
     const pad = 3 / z;
     const obj = this.editor.selectedObject();
     if (obj && this.layers?.objects.visible) {
@@ -756,6 +758,17 @@ export class MapView {
     const tok = this.editor.selectedToken();
     if (tok && this.layers?.tokens.visible) {
       g.circle(tok.x, tok.y, (tok.size * cell) / 2 * 0.9 + pad).stroke({ width: 2 / z, color: theme.selection, alpha: 1 });
+    }
+  }
+
+  /** Destaca uma estrada ou rio: a linha do meio e a largura em cada ponta. */
+  private tracePath(g: Graphics, path: MapPath, color: number, z: number) {
+    const { samples, count } = pathShape(path, this.doc.grid.cellSize);
+    for (const [width, c, alpha] of [[6 / z, 0x000000, 0.5], [3 / z, color, 1]] as const) {
+      g.moveTo(samples[0], samples[1]);
+      for (let i = 1; i < count; i++) g.lineTo(samples[i * 3], samples[i * 3 + 1]);
+      g.stroke({ width, color: c, alpha, cap: 'round', join: 'round' });
+      for (const i of [0, count - 1]) g.circle(samples[i * 3], samples[i * 3 + 1], samples[i * 3 + 2]).stroke({ width, color: c, alpha });
     }
   }
 
@@ -908,6 +921,9 @@ export class MapView {
         g.stroke({ width, color, alpha, cap: 'round' });
       }
     }
+    // Estradas e rios inteiros dentro da caixa.
+    const paths = this.layers?.paths.visible ? this.editor.activeIds(area, 'paths').map((id) => this.doc.paths.get(id)).filter((p) => !!p) : [];
+    for (const p of paths) this.tracePath(g, p, AREA_COLORS.paths, z);
     // 3. Borda da caixa: traço escuro por baixo e tracejado claro por cima.
     g.rect(rect.x, rect.y, rect.width, rect.height).stroke({ width: 4 / z, color: 0x000000, alpha: 0.55 });
     dashedRect(g, rect, 8 / z, 5 / z);
@@ -978,6 +994,7 @@ export class MapView {
     const parts: string[] = [];
     if (cells.length) parts.push(plural(cells.length, 'célula', 'células'));
     if (relief.length) parts.push(`${relief.length.toLocaleString('pt-BR')} de relevo`);
+    if (paths.length) parts.push(plural(paths.length, 'estrada ou rio', 'estradas e rios'));
     if (walls.length) parts.push(plural(walls.length, 'parede', 'paredes'));
     if (counts.objects) parts.push(plural(counts.objects, 'objeto', 'objetos'));
     if (counts.tokens) parts.push(plural(counts.tokens, 'token', 'tokens'));
@@ -1212,7 +1229,7 @@ const ARROWS: Record<string, Point | undefined> = {
 };
 
 function mods(e: PointerEvent) {
-  return { shift: e.shiftKey, alt: e.altKey };
+  return { shift: e.shiftKey, alt: e.altKey, ...(e.pointerType === 'pen' ? { pressure: e.pressure } : {}) };
 }
 
 function isTypingTarget(t: EventTarget | null) {
@@ -1229,6 +1246,7 @@ export function canvasToBlob(canvas: HTMLCanvasElement, type: 'image/png' | 'ima
 export const AREA_COLORS = {
   terrain: theme.selection,
   elevation: 0xc8a06a,
+  paths: 0x5fd4c4,
   walls: 0xa6e34b,
   objects: 0xffa24a,
   tokens: 0xff5fa2,

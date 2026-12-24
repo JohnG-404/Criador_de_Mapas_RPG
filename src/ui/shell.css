@@ -160,7 +160,7 @@
 .rail-key { position: absolute; top: 2px; right: 4px; font-size: 8.5px; color: var(--muted); }
 .rail-options-toggle { margin-bottom: 4px; border-color: var(--btn-border); }
 
-/* Janelas baixas (notebook 720 px): trilho mais justo para as 16 ferramentas caberem sem rolar. */
+/* Janelas baixas (notebook 720 px): trilho mais justo para as 17 ferramentas caberem sem rolar. */
 @media (max-height: 860px) {
   .rail-group-name { display: none; }
   .rail-group + .rail-group { margin-top: 3px; padding-top: 3px; }

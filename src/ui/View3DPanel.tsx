@@ -9,10 +9,11 @@ const HEIGHT_LABELS: Record<WallHeight, string> = { baixa: 'Baixa', media: 'Méd
 const MINI_LABELS: Record<MiniStyle, string> = { corpo: 'Com corpo', peao: 'Peão' };
 
 /** Vista 3D por cima da área do mapa. O three.js só é baixado quando ela abre. */
-export function View3DPanel({ editor, view, showGrid, docVersion, onClose }: {
+export function View3DPanel({ editor, view, showGrid, showEffects, docVersion, onClose }: {
   editor: Editor;
   view: MapView;
   showGrid: boolean;
+  showEffects: boolean;
   docVersion: number;
   onClose: () => void;
 }) {
@@ -23,6 +24,8 @@ export function View3DPanel({ editor, view, showGrid, docVersion, onClose }: {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const grid = useRef(showGrid);
   grid.current = showGrid;
+  const effects = useRef(showEffects);
+  effects.current = showEffects;
 
   useEffect(() => {
     let alive = true;
@@ -35,6 +38,7 @@ export function View3DPanel({ editor, view, showGrid, docVersion, onClose }: {
             lightmap: (doc) => view.renderLightmap(doc),
             wallHeight,
             minis,
+            effects: effects.current,
             onReady: () => setStatus('ready'),
           });
           (window as unknown as { atlas: Record<string, unknown> }).atlas.view3d = v3d.current;
@@ -56,6 +60,7 @@ export function View3DPanel({ editor, view, showGrid, docVersion, onClose }: {
   useEffect(() => { v3d.current?.setWallHeight(wallHeight); }, [wallHeight]);
   useEffect(() => { v3d.current?.setMinis(minis); saveMiniStyle(minis); }, [minis]);
   useEffect(() => { v3d.current?.refreshGround(); }, [showGrid]);
+  useEffect(() => { v3d.current?.setEffects(showEffects); }, [showEffects]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };

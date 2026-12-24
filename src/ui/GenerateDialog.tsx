@@ -37,7 +37,7 @@ export function GenerateDialog({ hex, initial, onGenerate, onCancel }: Props) {
         }}
       >
         <h2 id="gen-title">Gerar mapa</h2>
-        <p className="warn">Substitui o terreno, as paredes e os objetos do mapa atual. Os tokens ficam. Dá para desfazer com Ctrl+Z.</p>
+        <p className="warn">Substitui o terreno, as estradas, os rios, as paredes e os objetos do mapa atual. Os tokens ficam. Dá para desfazer com Ctrl+Z.</p>
         <div className="gen-kinds" role="radiogroup" aria-label="Tipo de mapa">
           {GENERATORS.map((g) => {
             const disabled = hex && g.squareOnly;

@@ -5,6 +5,7 @@ import { AREA_COLORS } from '../render/MapView';
 const KIND_NAMES: Record<AreaKind, [string, string]> = {
   terrain: ['célula', 'células'],
   elevation: ['célula de relevo', 'células de relevo'],
+  paths: ['estrada ou rio', 'estradas e rios'],
   walls: ['parede ou porta', 'paredes e portas'],
   objects: ['objeto', 'objetos'],
   tokens: ['token', 'tokens'],

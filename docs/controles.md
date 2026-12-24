@@ -10,14 +10,15 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 |---|---|
 | Pintar | Botão esquerdo com Pincel (B), Borracha (E) ou Balde (G) |
 | Escolher terreno | Painel à esquerda ou teclas 1 a 9 (os nove primeiros da lista) |
-| Tamanho do pincel | Controle deslizante ou `[` e `]` |
+| Tamanho do pincel | Controle deslizante ou `[` e `]` (com Estrada e rio, mudam a largura) |
+| Estradas e rios | Estrada e rio (`C`): escolha **Estrada** ou **Rio** e arraste. O traço fica suave sozinho e não segue as células; Shift faz uma reta. **Largura no começo** e **Largura no fim** deixam um rio nascer fino e desaguar largo, e uma caneta com pressão também muda a largura. Clique num que já existe para mudar largura e piso, Alt + clique apaga. Ficam por cima do terreno, então o Pincel e a Borracha não mexem neles. Uma estrada desenhada sobre um rio passa por cima dele, também no 3D |
 | Relevo | Ferramenta Relevo (`L`): subir, baixar, aplainar e suavizar com o pincel (`Alt` inverte subir e baixar). Aparece sombreado no 2D e com altura de verdade no 3D |
 | Paredes | Parede (W): arraste entre cantos de células; com Shift cria uma sala |
 | Portas | Porta (D): clique numa borda de célula; clicar de novo volta a ser parede |
 | Apagar parede ou porta | Alt + clique com Parede ou Porta |
 | Objetos | Objeto (O): escolha no painel e clique; Shift solta sem encaixe |
 | Imagem própria | Ferramenta Objeto (`O`) e **Importar imagem…** (PNG, WebP ou JPEG). A imagem fica guardada dentro do arquivo `.rpgmap` |
-| Gerar mapa | Menu **Arquivo → Gerar**: masmorra (só grid quadrado), caverna ou região, a partir de uma semente. Substitui terreno, paredes e objetos (os tokens ficam) e dá para desfazer |
+| Gerar mapa | Menu **Arquivo → Gerar**: masmorra (só grid quadrado), caverna ou região, a partir de uma semente. Substitui terreno, estradas, rios, paredes e objetos (os tokens ficam) e dá para desfazer |
 | Desfazer / refazer | Ctrl+Z / Ctrl+Shift+Z (ou Ctrl+Y) |
 
 ## Selecionar e navegar
@@ -25,7 +26,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Ação | Como |
 |---|---|
 | Selecionar | Selecionar (V): clique e arraste para mover; R gira (Shift+R ao contrário), `[` `]` mudam o tamanho, Delete apaga, Esc solta |
-| Selecionar uma área | Selecionar (V): arraste a partir de um espaço vazio. O painel mostra o que entrou (terreno, relevo, paredes e portas, objetos, tokens, notas e passagens), com filtro por tipo. Uma parede entra quando está inteira dentro da caixa. Arraste dentro da caixa para mover tudo junto; Shift + arrastar soma outra área; Ctrl+A pega o mapa todo; Delete apaga; Esc limpa |
+| Selecionar uma área | Selecionar (V): arraste a partir de um espaço vazio. O painel mostra o que entrou (terreno, relevo, estradas e rios, paredes e portas, objetos, tokens, notas e passagens), com filtro por tipo. Paredes, estradas e rios entram quando estão inteiros dentro da caixa. Arraste dentro da caixa para mover tudo junto; Shift + arrastar soma outra área; Ctrl+A pega o mapa todo; Delete apaga; Esc limpa |
 | Abrir e fechar portas | Selecionar (V): clique na porta |
 | Mover o mapa | Botão direito ou do meio, Espaço + arrastar, ferramenta Mover (H) ou setas |
 | Zoom | Roda do mouse, pinça no trackpad, `+` e `-`; `0` enquadra o mapa |
@@ -44,12 +45,12 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Névoa de guerra | Névoa (N): Cobrir ou Revelar com o pincel, Alt inverte; botões Cobrir tudo e Revelar tudo |
 | Luz e escuridão | Luz (`I`): escolha **Claro**, **Penumbra** ou **Escuro** para o mapa. Clique no mapa para pôr uma tocha, numa tocha ou fogueira para apagar ou acender, e num token para ele carregar uma tocha. Paredes e portas fechadas bloqueiam a luz. No escuro, os personagens só enxergam o que está iluminado, e inimigos fora da luz somem da tela dos jogadores. Mapas antigos abrem em Claro, como antes |
 | Fonte de luz | Selecione um objeto ou token e marque **Emite luz**: dá para mudar o alcance e a cor |
-| Chuva e névoa no ar | Efeitos (`F`): chuva **Fraca** ou **Forte** e névoa **Leve** ou **Densa**, juntas ou não. Ficam fora das salas fechadas por paredes e portas, a não ser que você marque **Também dentro das salas fechadas**. É só clima: quem esconde áreas dos jogadores é a Névoa de guerra |
-| Água em movimento | A água pintada no mapa se mexe sozinha. Para deixá-la parada, desmarque **Água em movimento** em Efeitos (`F`) |
-| Brilho de magia | Efeitos (`F`): clique no chão para pôr um círculo mágico, ou num objeto ou token para ele brilhar (de novo para apagar). Raio e cor no painel, também com Selecionar. Quem está escondido não brilha na tela dos jogadores |
+| Chuva e névoa no ar | Efeitos (`F`): chuva **Fraca** ou **Forte** e névoa **Leve** ou **Densa**, juntas ou não. Ficam fora das salas fechadas por paredes e portas, a não ser que você marque **Também dentro das salas fechadas**. É só clima: quem esconde áreas dos jogadores é a Névoa de guerra. Também aparecem na vista 3D |
+| Água em movimento | A água pintada no mapa se mexe sozinha. Para deixá-la parada, desmarque **Água em movimento** em Efeitos (`F`). Na vista 3D a água fica parada |
+| Brilho de magia | Efeitos (`F`): clique no chão para pôr um círculo mágico, ou num objeto ou token para ele brilhar (de novo para apagar). Raio e cor no painel, também com Selecionar. Quem está escondido não brilha na tela dos jogadores. Na vista 3D, o brilho sobe do chão com faíscas |
 | Som ambiente | Efeitos (`F`): escolha um dos 10 sons (chuva, taverna, caverna…) e o volume. Cada mapa tem o seu, e a troca de mapa troca o som aos poucos. O editor toca o som do mapa aberto; os jogadores ouvem o do mapa em que estão |
 | Silenciar só neste aparelho | Botão de alto-falante, ao lado do zoom no editor e no canto da tela dos jogadores. Na sala online cada jogador também tem o próprio volume. A **Janela dos jogadores** começa muda, porque fica no mesmo computador do editor |
-| Parar os efeitos | Aba Camadas, olho de **Efeitos animados** (só para você), ou **reduzir movimento** em Acessibilidade. No 3D eles ainda não aparecem |
+| Parar os efeitos | Aba Camadas, olho de **Efeitos animados** (só para você), ou **reduzir movimento** em Acessibilidade. Vale também na vista 3D |
 | Visão no escuro | Selecione um personagem de jogador e preencha **Visão no escuro (células)**: até onde ele enxerga sem luz num mapa escuro |
 | Notas do mestre | Nota (A): clique no mapa e escreva; só o mestre vê |
 

@@ -32,6 +32,7 @@ import { AccessibilityDialog } from './a11y/AccessibilityDialog';
 import { UiIcon } from './icons';
 import { DiceTable } from '../table/DiceTable';
 import { DiceFlash } from './table/TableDock';
+import { topPathAt } from '../core/doc/paths';
 import { TOOLS, type ToolId } from '../editor/Editor';
 import { currentLayout, nextRegion, subscribeLayout } from './layout';
 import { MenuButton, type MenuItem } from './shell/Menu';
@@ -412,7 +413,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const doc = editor.doc;
   const opts = doc.options;
   const hoverLevel = hover ? doc.elevation.getCell(hover) - ELEV_ZERO : 0;
-  const hoverTerrain = hover ? TERRAINS.find((t) => t.id === doc.terrain.getCell(hover))?.name ?? 'Vazio' : null;
+  const hoverPath = hover ? topPathAt(doc.paths.all(), doc.grid.cellSize, doc.grid.cellToWorld(hover)) : undefined;
+  const hoverTerrain = hover ? TERRAINS.find((t) => t.id === (hoverPath?.terrain ?? doc.terrain.getCell(hover)))?.name ?? 'Vazio' : null;
   const focusPoint = useCallback((p: { x: number; y: number }) => viewRef.current?.centerOn(p), []);
   const openCloud = useCallback(() => { void startAuth(); setCloudOpen(true); }, []);
 
@@ -601,7 +603,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         </div>
         {show3d && viewRef.current && (
           <Suspense fallback={null}>
-            <View3DPanel editor={editor} view={viewRef.current} showGrid={state.showGrid} docVersion={state.docVersion} onClose={close3d} />
+            <View3DPanel editor={editor} view={viewRef.current} showGrid={state.showGrid} showEffects={state.layers.effects.visible} docVersion={state.docVersion} onClose={close3d} />
           </Suspense>
         )}
       </div>

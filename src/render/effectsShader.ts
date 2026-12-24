@@ -9,6 +9,18 @@ export const effectsClock = new UniformGroup({
   uFlow: { value: 0, type: 'f32' },
 });
 
+/** Intervalo entre quadros quando só os efeitos se mexem (30 por segundo). */
+export const EFFECTS_FRAME_MS = 33;
+/** Volta do relógio dos efeitos, para o tempo não perder precisão no shader. */
+const EFFECTS_LOOP_S = 3600;
+/** Instante mostrado quando os efeitos estão parados (movimento reduzido e imagens exportadas). */
+export const STILL_TIME_S = 12;
+
+/** Hora dos efeitos num quadro (`now` em ms). */
+export function effectsTime(now: number, still: boolean) {
+  return still ? STILL_TIME_S : (now / 1000) % EFFECTS_LOOP_S;
+}
+
 export const EFFECTS_VERTEX = /* glsl */ `
 in vec2 aPosition;
 in vec2 aUV;

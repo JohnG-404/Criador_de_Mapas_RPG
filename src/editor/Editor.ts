@@ -7,7 +7,8 @@ import { parseMap, serializeDoc, type Campaign } from '../core/doc/serialize';
 import { checkWalk, type WalkResult } from '../core/doc/movement';
 import { AmbientCommand, cellsSeenByPlayers, clampRadius, objectLight, TORCH_LIGHT, type Ambient, type LightSpec } from '../core/doc/lighting';
 import type { ItemLayer } from '../core/doc/ItemLayer';
-import { EMPTY, TERRAINS } from '../core/doc/terrain';
+import { EMPTY, TERRAINS, WATER_ID } from '../core/doc/terrain';
+import { clampPathWidth, hitPath, isRiver, MIN_PATH_CELLS, PATH_WIDTH_STEP, pathFromStroke, pathInRect, ROAD_TERRAINS, topPathAt, type MapPath, type PathMode, type StrokePoint } from '../core/doc/paths';
 import {
   DEFAULT_WALL_STYLE, hitSegment, nearestEdge, rectangleSegments, samePoint, snapToVertex, styleField, subtractCollinear, type WallSegment,
 } from '../core/doc/walls';
@@ -25,8 +26,8 @@ import { initiativeExpr, initiativeTiebreak } from '../core/sheets/systems';
 import type { TerrainLayer } from '../core/doc/TerrainLayer';
 import { brushAmount, clampLevel, distanceToStroke, ELEV_ZERO, smoothedLevel, type ElevMode } from '../core/doc/elevation';
 
-export type ToolId = 'pan' | 'select' | 'brush' | 'eraser' | 'bucket' | 'elevation' | 'wall' | 'door' | 'object' | 'token' | 'fog' | 'ruler' | 'note' | 'link' | 'light' | 'effects';
-export type LayerId = 'terrain' | 'elevation' | 'walls' | 'objects' | 'tokens' | 'fog' | 'light' | 'effects' | 'notes' | 'links';
+export type ToolId = 'pan' | 'select' | 'brush' | 'eraser' | 'bucket' | 'elevation' | 'path' | 'wall' | 'door' | 'object' | 'token' | 'fog' | 'ruler' | 'note' | 'link' | 'light' | 'effects';
+export type LayerId = 'terrain' | 'paths' | 'elevation' | 'walls' | 'objects' | 'tokens' | 'fog' | 'light' | 'effects' | 'notes' | 'links';
 export type FogMode = 'reveal' | 'hide';
 
 export const TOOLS: { id: ToolId; name: string; key: string; layer: LayerId | null }[] = [
@@ -36,6 +37,7 @@ export const TOOLS: { id: ToolId; name: string; key: string; layer: LayerId | nu
   { id: 'eraser', name: 'Borracha', key: 'e', layer: 'terrain' },
   { id: 'bucket', name: 'Balde', key: 'g', layer: 'terrain' },
   { id: 'elevation', name: 'Relevo', key: 'l', layer: 'elevation' },
+  { id: 'path', name: 'Estrada e rio', key: 'c', layer: 'paths' },
   { id: 'wall', name: 'Parede', key: 'w', layer: 'walls' },
   { id: 'door', name: 'Porta', key: 'd', layer: 'walls' },
   { id: 'object', name: 'Objeto', key: 'o', layer: 'objects' },
@@ -58,17 +60,20 @@ export const LAYERS: { id: LayerId; name: string }[] = [
   { id: 'objects', name: 'Objetos' },
   { id: 'walls', name: 'Paredes e portas' },
   { id: 'elevation', name: 'Relevo' },
+  { id: 'paths', name: 'Estradas e rios' },
   { id: 'terrain', name: 'Terreno' },
 ];
 
 export interface LayerState { visible: boolean; locked: boolean }
 
-export type SelectableLayer = 'objects' | 'tokens' | 'notes' | 'links';
+export type SelectableLayer = 'objects' | 'tokens' | 'notes' | 'links' | 'paths';
+const ITEM_LAYERS: SelectableLayer[] = ['paths', 'objects', 'tokens', 'notes', 'links'];
+type AreaItem = MapObject | Token | Note | MapLink | MapPath;
 export type Selection = { layer: SelectableLayer; id: string } | null;
 
 /** O que a seleção em área pode pegar: terreno e relevo (células), paredes e cada camada de itens. */
 export type AreaKind = 'terrain' | 'elevation' | 'walls' | SelectableLayer;
-export const AREA_KINDS: AreaKind[] = ['terrain', 'elevation', 'walls', 'objects', 'tokens', 'notes', 'links'];
+export const AREA_KINDS: AreaKind[] = ['terrain', 'elevation', 'paths', 'walls', 'objects', 'tokens', 'notes', 'links'];
 
 /** Resultado de arrastar uma caixa com Selecionar: células e itens dentro dela. */
 export interface AreaSelection {
@@ -83,6 +88,8 @@ export interface AreaSelection {
   tokens: string[];
   notes: string[];
   links: string[];
+  /** Estradas e rios inteiros dentro da caixa. */
+  paths: string[];
   /** Itens que já estavam onde a área foi solta e ficaram por baixo (não foram movidos). */
   covered?: { layer: SelectableLayer; id: string }[];
 }
@@ -92,6 +99,10 @@ export interface Overlay {
   wallPreview: { segments: [Point, Point][]; snap: Point } | null;
   doorPreview: { a: Point; b: Point } | null;
   eraseTarget: WallSegment | null;
+  /** Grossura do traço de estrada ou rio sob o mouse. */
+  pathPreview: { center: Point; radius: number } | null;
+  /** Estrada ou rio que Alt + clique apagaria. */
+  erasePath: MapPath | null;
   ruler: Ruler | null;
   /** Caixa sendo arrastada com Selecionar e o que ela pegaria se soltar agora. */
   marquee: AreaSelection | null;
@@ -102,6 +113,9 @@ export interface Ruler { a: Point; b: Point; cells: number; meters: number }
 
 export const MIN_BRUSH = 1;
 export const MAX_BRUSH = 9;
+
+/** Teclas apertadas durante o gesto e, na caneta, a força (0 a 1). */
+export interface PointerMods { shift?: boolean; alt?: boolean; pressure?: number }
 
 /** Traço de um movimento pedido ou em andamento (sala online). */
 export interface MoveGuide {
@@ -135,6 +149,12 @@ export interface EditorState {
   brushSize: number;
   showGrid: boolean;
   objectAsset: string;
+  /** O que a ferramenta Estrada e rio desenha. */
+  pathMode: PathMode;
+  /** Piso das próximas estradas. */
+  roadTerrain: number;
+  /** Largura no começo e no fim dos próximos traços, em células. */
+  pathWidths: Record<PathMode, [number, number]>;
   /** Tema das próximas paredes desenhadas. */
   wallStyle: string;
   tokenColor: string;
@@ -189,13 +209,15 @@ export class Editor {
   private replaceListeners = new Set<(old: Campaign) => void>();
   private stroke: { cmd: PaintCommand; last: Point; value: number; elev?: { mode: ElevMode; amounts: Map<number, number>; target: number } } | null = null;
   private wallDrag: { start: Point; end: Point; rect: boolean } | null = null;
+  /** Traço de estrada ou rio em andamento: o gesto cru e o caminho provisório no documento. */
+  private pathDrag: { id: string; raw: StrokePoint[]; terrain: number; w0: number; w1: number } | null = null;
   private boxDrag: { a: Point; b: Point; add: boolean } | null = null;
   private groupDrag: {
-    start: Point; anchor: { layer: SelectableLayer; id: string } | null; before: { layer: SelectableLayer; item: MapObject | Token | Note | MapLink }[];
+    start: Point; anchor: { layer: SelectableLayer; id: string } | null; before: { layer: SelectableLayer; item: AreaItem }[];
     walls: WallSegment[]; ref: Cell;
     rect: Rect; cells: Cell[]; elevation: Cell[]; moveTerrain: boolean; moveElevation: boolean; delta: Point; moved: boolean;
   } | null = null;
-  private moveDrag: { layer: SelectableLayer; id: string; dx: number; dy: number; before: MapObject | Token | Note | MapLink; moved: boolean } | null = null;
+  private moveDrag: { layer: SelectableLayer; id: string; dx: number; dy: number; before: AreaItem; moved: boolean } | null = null;
   /** Todos os mapas da campanha (o atual incluso), na ordem da lista. */
   private mapList: MapDocument[];
   /** Mapa que a janela e a sala dos jogadores mostram. */
@@ -206,7 +228,7 @@ export class Editor {
   private ruler: Ruler | null = null;
   private hoverPoint: Point | null = null;
   private hoverAlt = false;
-  overlay: Overlay = { wallPreview: null, doorPreview: null, eraseTarget: null, ruler: null, marquee: null };
+  overlay: Overlay = { wallPreview: null, doorPreview: null, eraseTarget: null, pathPreview: null, erasePath: null, ruler: null, marquee: null };
   private overlayListeners = new Set<() => void>();
   /** Movimentos de jogadores a desenhar por cima do mapa. */
   guides: MoveGuide[] = [];
@@ -225,6 +247,9 @@ export class Editor {
       brushSize: 2,
       showGrid: true,
       objectAsset: OBJECT_ASSETS[0].key,
+      pathMode: 'road',
+      roadTerrain: ROAD_TERRAINS[0],
+      pathWidths: { road: [1.5, 1.5], river: [1, 3] },
       wallStyle: DEFAULT_WALL_STYLE,
       tokenColor: TOKEN_COLORS[0],
       tokenTemplate: null,
@@ -234,9 +259,10 @@ export class Editor {
       autoReveal: true,
       selection: null,
       area: null,
-      areaFilter: { terrain: true, elevation: true, walls: true, objects: true, tokens: true, notes: true, links: true },
+      areaFilter: { terrain: true, elevation: true, paths: true, walls: true, objects: true, tokens: true, notes: true, links: true },
       layers: {
         terrain: { visible: true, locked: false },
+        paths: { visible: true, locked: false },
         elevation: { visible: true, locked: false },
         walls: { visible: true, locked: false },
         objects: { visible: true, locked: false },
@@ -410,6 +436,8 @@ export class Editor {
       const id = newId(w.kind === 'door' ? 'd' : 'w');
       walls.set(id, { id, ...w });
     }
+    const paths = new ItemsCommand(doc.paths, 'Estradas e rios');
+    for (const p of doc.paths.all()) paths.set(p.id, null);
     const objects = new ItemsCommand(doc.objects, 'Objetos gerados');
     for (const o of doc.objects.all()) objects.set(o.id, null);
     for (const o of result.objects) {
@@ -418,10 +446,11 @@ export class Editor {
     }
     doc.terrain.flush();
     doc.fog.flush();
+    doc.paths.emit();
     doc.walls.emit();
     doc.objects.emit();
     this.set({ selection: null });
-    this.history.push(new CompositeCommand('Gerar mapa', [terrain, fog, walls, objects]));
+    this.history.push(new CompositeCommand('Gerar mapa', [terrain, paths, fog, walls, objects]));
   }
 
   /** Troca o documento (mapa novo, arquivo aberto, salvamento automático): vira uma campanha de um mapa só. */
@@ -697,7 +726,7 @@ export class Editor {
   }
 
   // ---- gestos
-  pointerDown(p: Point, mods: { shift?: boolean; alt?: boolean } = {}) {
+  pointerDown(p: Point, mods: PointerMods = {}) {
     const { tool } = this.state;
     const grid = this.doc.grid;
     if (!this.toolLayerEditable) return;
@@ -709,6 +738,7 @@ export class Editor {
       this.refreshOverlay();
       return;
     }
+    if (tool === 'path') return mods.alt ? this.erasePathAt(p) : this.startPath(p, mods);
     if (tool === 'note') return this.placeNote(p);
     if (tool === 'link') return this.placeLink(p);
     if (tool === 'wall' || tool === 'door') {
@@ -761,7 +791,8 @@ export class Editor {
     }
   }
 
-  pointerMove(p: Point, mods: { shift?: boolean; alt?: boolean } = {}) {
+  pointerMove(p: Point, mods: PointerMods = {}) {
+    if (this.pathDrag) return this.dragPath(p, mods);
     if (this.wallDrag) {
       this.wallDrag.end = snapToVertex(this.doc.grid, p);
       this.wallDrag.rect = !!mods.shift;
@@ -787,6 +818,7 @@ export class Editor {
   }
 
   pointerUp() {
+    if (this.pathDrag) return this.finishPath();
     if (this.wallDrag) return this.finishWall();
     if (this.moveDrag) return this.finishMove();
     if (this.boxDrag) return this.finishBox();
@@ -804,7 +836,7 @@ export class Editor {
     this.refreshOverlay();
   }
 
-  get isStroking() { return this.stroke !== null || this.wallDrag !== null || this.moveDrag !== null || this.boxDrag !== null || this.groupDrag !== null; }
+  get isStroking() { return this.stroke !== null || this.pathDrag !== null || this.wallDrag !== null || this.moveDrag !== null || this.boxDrag !== null || this.groupDrag !== null; }
 
   /** Distância em células (diagonal conta 1 no grid quadrado, como na maioria dos sistemas) e em metros. */
   measure(a: Point, b: Point): Ruler {
@@ -841,6 +873,7 @@ export class Editor {
     if (sel.layer === 'objects') this.commit(this.doc.objects, 'Apagar objeto', [[sel.id, null]]);
     else if (sel.layer === 'notes') this.commit(this.doc.notes, 'Apagar nota', [[sel.id, null]]);
     else if (sel.layer === 'links') this.commit(this.doc.links, 'Apagar passagem', [[sel.id, null]]);
+    else if (sel.layer === 'paths') this.commit(this.doc.paths, this.selectedPath()?.terrain === WATER_ID ? 'Apagar rio' : 'Apagar estrada', [[sel.id, null]]);
     else this.commit(this.doc.tokens, 'Apagar token', [[sel.id, null]]);
     this.set({ selection: null });
   }
@@ -854,6 +887,7 @@ export class Editor {
   /** Objetos: multiplica a escala. Tokens: muda o tamanho em células. */
   resizeSelection(step: 1 | -1) {
     const sel = this.state.selection;
+    if (sel?.layer === 'paths') return this.stepPathWidth(step);
     if (sel?.layer === 'tokens') {
       const t = this.doc.tokens.get(sel.id);
       if (!t) return;
@@ -1157,6 +1191,9 @@ export class Editor {
       const o = this.doc.objects.all().reverse().find((o) => hitObject(o, cell, p));
       if (o) hit = { layer: 'objects', id: o.id };
     }
+    // Estradas e rios ocupam muito mapa: só arrastam depois de selecionados, para uma caixa poder começar em cima deles.
+    const path = this.selectedPath();
+    if (!hit && path && this.layerUsable('paths') && hitPath(path, cell, p)) hit = { layer: 'paths', id: path.id };
     // Pegou um item que está na seleção em área: arrasta o grupo todo.
     const area = this.state.area;
     if (hit && area && this.activeIds(area, hit.layer).includes(hit.id)) return this.startGroupDrag(p, hit, area);
@@ -1189,7 +1226,7 @@ export class Editor {
     const item = layer.get(d.id);
     if (!item) return;
     const raw = { x: p.x + d.dx, y: p.y + d.dy };
-    const pos = d.layer === 'notes' || free ? raw : d.layer === 'tokens' || d.layer === 'links' ? this.snapCellCenter(raw) : this.snapHalf(raw);
+    const pos = d.layer === 'notes' || d.layer === 'paths' || free ? raw : d.layer === 'tokens' || d.layer === 'links' ? this.snapCellCenter(raw) : this.snapHalf(raw);
     if (pos.x === item.x && pos.y === item.y) return;
     d.moved = true;
     layer.put(d.id, { ...item, ...pos });
@@ -1205,7 +1242,7 @@ export class Editor {
     if (!after) return;
     // O item já está na posição final; o comando guarda o "antes" para desfazer.
     layer.put(d.id, d.before);
-    const label = { objects: 'Mover objeto', notes: 'Mover nota', links: 'Mover passagem', tokens: 'Mover token' }[d.layer];
+    const label = { objects: 'Mover objeto', notes: 'Mover nota', links: 'Mover passagem', paths: isRiver(d.before as MapPath) ? 'Mover rio' : 'Mover estrada', tokens: 'Mover token' }[d.layer];
     this.commit(layer, label, [[d.id, after]]);
   }
 
@@ -1259,7 +1296,9 @@ export class Editor {
     const m = grid.cellSize / 2 + 0.01;
     const near = (p: Point) => p.x >= rect.x - m && p.x <= rect.x + rect.width + m && p.y >= rect.y - m && p.y <= rect.y + rect.height + m;
     const walls = this.layerUsable('walls') ? this.doc.walls.all().filter((w) => near(w.a) && near(w.b)).map((w) => w.id) : [];
-    return { rect, cells, elevation, walls, objects: ids('objects'), tokens: ids('tokens'), notes: ids('notes'), links: ids('links') };
+    const map = grid.worldBounds();
+    const paths = this.layerUsable('paths') ? this.doc.paths.all().filter((p) => pathInRect(p, grid.cellSize, rect, map)).map((p) => p.id) : [];
+    return { rect, cells, elevation, walls, paths, objects: ids('objects'), tokens: ids('tokens'), notes: ids('notes'), links: ids('links') };
   }
 
   /** Ids de uma camada que a seleção em área considera agora (respeita o filtro). */
@@ -1293,7 +1332,7 @@ export class Editor {
       ...area,
       elevation: area.elevation.filter((c) => this.doc.elevation.getCell(c) !== ELEV_ZERO),
       walls: area.walls.filter((id) => !!this.doc.walls.get(id)),
-      objects: keep('objects'), tokens: keep('tokens'), notes: keep('notes'), links: keep('links'),
+      objects: keep('objects'), tokens: keep('tokens'), notes: keep('notes'), links: keep('links'), paths: keep('paths'),
     };
   }
 
@@ -1303,7 +1342,9 @@ export class Editor {
     const rect = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) };
     // Um clique sem arrastar limpa a seleção.
     if (rect.width < this.doc.grid.cellSize * 0.2 && rect.height < this.doc.grid.cellSize * 0.2) {
-      if (!add) this.set({ area: null });
+      const path = this.layerUsable('paths') ? topPathAt(this.doc.paths.all(), this.doc.grid.cellSize, a) : undefined;
+      if (path) this.set({ selection: { layer: 'paths', id: path.id }, area: null });
+      else if (!add) this.set({ area: null });
       this.refreshOverlay();
       return;
     }
@@ -1322,6 +1363,7 @@ export class Editor {
         walls: merge(prev.walls, area.walls),
         objects: merge(prev.objects, area.objects), tokens: merge(prev.tokens, area.tokens),
         notes: merge(prev.notes, area.notes), links: merge(prev.links, area.links),
+        paths: merge(prev.paths, area.paths),
       };
     }
     this.set({ selection: null, area: nonEmptyArea(area) });
@@ -1329,8 +1371,8 @@ export class Editor {
   }
 
   private startGroupDrag(p: Point, anchor: { layer: SelectableLayer; id: string } | null, area: AreaSelection) {
-    const before: { layer: SelectableLayer; item: MapObject | Token | Note | MapLink }[] = [];
-    for (const l of ['objects', 'tokens', 'notes', 'links'] as SelectableLayer[]) {
+    const before: { layer: SelectableLayer; item: AreaItem }[] = [];
+    for (const l of ITEM_LAYERS) {
       for (const id of this.activeIds(area, l)) {
         const item = this.layerOf(l).get(id);
         if (item) before.push({ layer: l, item });
@@ -1361,7 +1403,7 @@ export class Editor {
     } else {
       // O item agarrado encaixa como de costume; os outros andam o mesmo tanto.
       const raw = { x: anchor.x + dx, y: anchor.y + dy };
-      const snapped = d.anchor!.layer === 'notes' ? raw : d.anchor!.layer === 'objects' ? this.snapHalf(raw) : this.snapCellCenter(raw);
+      const snapped = d.anchor!.layer === 'notes' || d.anchor!.layer === 'paths' ? raw : d.anchor!.layer === 'objects' ? this.snapHalf(raw) : this.snapCellCenter(raw);
       dx = snapped.x - anchor.x; dy = snapped.y - anchor.y;
     }
     if (dx === d.delta.x && dy === d.delta.y) return;
@@ -1390,7 +1432,7 @@ export class Editor {
     // O lugar de onde o terreno e o relevo saíram recebe o que há em volta.
     if (d.moveTerrain) extra.push(this.moveCells(this.doc.terrain, d.cells, d.delta, this.surroundingValue(this.doc.terrain, d.cells, EMPTY)));
     if (d.moveElevation) extra.push(this.moveCells(this.doc.elevation, d.elevation, d.delta, this.surroundingValue(this.doc.elevation, d.elevation, ELEV_ZERO)));
-    const groups = new Map<SelectableLayer, [string, MapObject | Token | Note | MapLink][]>();
+    const groups = new Map<SelectableLayer, [string, AreaItem][]>();
     for (const { layer, item } of d.before) {
       const after = this.layerOf(layer).get(item.id)!;
       this.layerOf(layer).put(item.id, item);
@@ -1411,7 +1453,8 @@ export class Editor {
     const area = this.state.area;
     if (area) {
       const under = this.areaInRect(area.rect);
-      const covered = (['objects', 'tokens', 'notes', 'links'] as SelectableLayer[])
+      // Estradas e rios passam por baixo de tudo: não contam como cobertos.
+      const covered = ITEM_LAYERS.filter((l) => l !== 'paths')
         .flatMap((l) => under[l].filter((id) => !area[l].includes(id)).map((id) => ({ layer: l, id })));
       this.set({ area: { ...area, covered } });
     }
@@ -1501,7 +1544,7 @@ export class Editor {
       cmd.flush();
       extra.push(cmd);
     }
-    const groups = (['objects', 'tokens', 'notes', 'links'] as SelectableLayer[]).map((l) => ({
+    const groups = ITEM_LAYERS.map((l) => ({
       layer: this.layerOf(l), changes: this.activeIds(area, l).map((id) => [id, null] as [string, null]),
     }));
     this.commitGroup('Apagar seleção', groups, extra, this.activeWalls(area).map((id) => [id, null]));
@@ -1528,7 +1571,7 @@ export class Editor {
     this.history.push(cmd);
   }
 
-  private commitGroup(label: string, groups: { layer: ItemLayer<MapObject | Token | Note | MapLink>; changes: [string, MapObject | Token | Note | MapLink | null][] }[], extra: Command[] = [], walls: [string, WallSegment | null][] = []) {
+  private commitGroup(label: string, groups: { layer: ItemLayer<AreaItem>; changes: [string, AreaItem | null][] }[], extra: Command[] = [], walls: [string, WallSegment | null][] = []) {
     const parts: Command[] = [...extra];
     let tokens = false;
     let lights = false;
@@ -1559,8 +1602,98 @@ export class Editor {
     this.history.push(parts.length > 1 ? new CompositeCommand(label, parts) : parts[0]);
   }
 
-  private layerOf(id: SelectableLayer): ItemLayer<MapObject | Token | Note | MapLink> {
-    return this.doc[id] as ItemLayer<MapObject | Token | Note | MapLink>;
+  private layerOf(id: SelectableLayer): ItemLayer<AreaItem> {
+    return this.doc[id] as ItemLayer<AreaItem>;
+  }
+
+  // ---- estradas e rios
+  /** Troca entre estrada e rio, ou o piso da estrada. Com um caminho selecionado, muda ele. */
+  setPathStyle(mode: PathMode, roadTerrain = this.state.roadTerrain) {
+    const sel = this.selectedPath();
+    this.set({ tool: sel ? this.state.tool : 'path', pathMode: mode, roadTerrain });
+    const terrain = mode === 'river' ? WATER_ID : roadTerrain;
+    if (sel && sel.terrain !== terrain) this.commit(this.doc.paths, 'Mudar piso', [[sel.id, { ...sel, terrain }]]);
+  }
+
+  /** Largura no começo e no fim, em células: do caminho selecionado ou dos próximos traços. */
+  get pathWidth(): [number, number] {
+    const sel = this.selectedPath();
+    return sel ? [sel.w0, sel.w1] : this.state.pathWidths[this.state.pathMode];
+  }
+
+  setPathWidth(start: number, end: number) {
+    const w0 = clampPathWidth(start), w1 = clampPathWidth(end);
+    const sel = this.selectedPath();
+    if (sel) {
+      if (sel.w0 !== w0 || sel.w1 !== w1) this.commit(this.doc.paths, 'Largura', [[sel.id, { ...sel, w0, w1 }]]);
+    } else this.set({ pathWidths: { ...this.state.pathWidths, [this.state.pathMode]: [w0, w1] } });
+    this.refreshOverlay();
+  }
+
+  /** Alarga ou estreita as duas pontas juntas ([ e ]). */
+  stepPathWidth(step: 1 | -1) {
+    const [a, b] = this.pathWidth;
+    this.setPathWidth(a + step * PATH_WIDTH_STEP, b + step * PATH_WIDTH_STEP);
+  }
+
+  selectedPath() {
+    const sel = this.state.selection;
+    return sel?.layer === 'paths' ? this.doc.paths.get(sel.id) ?? null : null;
+  }
+
+  private startPath(p: Point, mods: PointerMods) {
+    const { pathMode, roadTerrain, pathWidths } = this.state;
+    const [w0, w1] = pathWidths[pathMode];
+    this.pathDrag = { id: newId('c'), raw: [this.strokePoint(p, mods)], terrain: pathMode === 'river' ? WATER_ID : roadTerrain, w0, w1 };
+    this.refreshOverlay();
+  }
+
+  /** O traço pode sair um pouco do mapa, para a estrada terminar na borda e não antes dela. */
+  private strokePoint(p: Point, mods: PointerMods): StrokePoint {
+    const b = this.doc.grid.worldBounds();
+    const m = this.doc.grid.cellSize * 3;
+    return {
+      x: Math.min(b.x + b.width + m, Math.max(b.x - m, p.x)),
+      y: Math.min(b.y + b.height + m, Math.max(b.y - m, p.y)),
+      p: mods.pressure ? 0.4 + 1.2 * mods.pressure : 1,
+    };
+  }
+
+  private dragPath(p: Point, mods: PointerMods) {
+    const d = this.pathDrag!;
+    const next = this.strokePoint(p, mods);
+    // Shift: reta do começo até aqui.
+    if (mods.shift) d.raw = [d.raw[0], next];
+    else d.raw.push(next);
+    this.doc.paths.put(d.id, pathFromStroke(d.raw, this.doc.grid.cellSize, d));
+    this.doc.paths.emit();
+    this.refreshOverlay();
+  }
+
+  private finishPath() {
+    const { id, raw } = this.pathDrag!;
+    this.pathDrag = null;
+    const path = this.doc.paths.get(id);
+    // O caminho provisório sai para o comando guardar que antes não havia nada.
+    this.doc.paths.put(id, null);
+    const cell = this.doc.grid.cellSize;
+    if (path && raw.some((q) => this.doc.grid.worldToCell(q))) {
+      this.set({ selection: null });
+      this.commit(this.doc.paths, isRiver(path) ? 'Rio' : 'Estrada', [[id, path]]);
+    } else {
+      this.doc.paths.emit();
+      // Um clique sem arrastar seleciona o que já existe ali, para ajustar.
+      const far = raw.some((q) => Math.hypot(q.x - raw[0].x, q.y - raw[0].y) >= cell * MIN_PATH_CELLS);
+      const hit = far ? undefined : topPathAt(this.doc.paths.all(), cell, raw[0]);
+      this.set({ selection: hit ? { layer: 'paths', id: hit.id } : null });
+    }
+    this.refreshOverlay();
+  }
+
+  private erasePathAt(p: Point) {
+    const hit = topPathAt(this.doc.paths.all(), this.doc.grid.cellSize, p);
+    if (hit) this.commit(this.doc.paths, isRiver(hit) ? 'Apagar rio' : 'Apagar estrada', [[hit.id, null]]);
+    this.refreshOverlay();
   }
 
   // ---- paredes e portas
@@ -1695,17 +1828,23 @@ export class Editor {
       else if (tool === 'wall') wallPreview = { segments: [], snap: snapToVertex(grid, this.hoverPoint) };
       else doorPreview = nearestEdge(grid, this.hoverPoint);
     }
+    let pathPreview: Overlay['pathPreview'] = null;
+    let erasePath: Overlay['erasePath'] = null;
+    if (this.hoverPoint && editable && tool === 'path' && !this.pathDrag) {
+      if (this.hoverAlt) erasePath = topPathAt(this.doc.paths.all(), grid.cellSize, this.hoverPoint) ?? null;
+      else pathPreview = { center: this.hoverPoint, radius: (this.state.pathWidths[this.state.pathMode][0] * grid.cellSize) / 2 };
+    }
     let marquee: AreaSelection | null = null;
     if (this.boxDrag) {
       const { a, b } = this.boxDrag;
       marquee = this.areaInRect({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
     }
-    this.overlay = { wallPreview, doorPreview, eraseTarget, ruler: this.ruler, marquee };
+    this.overlay = { wallPreview, doorPreview, eraseTarget, pathPreview, erasePath, ruler: this.ruler, marquee };
     this.overlayListeners.forEach((fn) => fn());
   }
 
   private endGestures() {
-    if (this.stroke || this.wallDrag || this.moveDrag || this.rulerDrag || this.boxDrag || this.groupDrag) this.pointerUp();
+    if (this.stroke || this.pathDrag || this.wallDrag || this.moveDrag || this.rulerDrag || this.boxDrag || this.groupDrag) this.pointerUp();
   }
 
   private paintSegment(a: Point, b: Point) {
@@ -1796,5 +1935,5 @@ function sameRect(a: Rect, b: Rect) {
 }
 
 function nonEmptyArea(a: AreaSelection): AreaSelection | null {
-  return a.cells.length || a.elevation.length || a.walls.length || a.objects.length || a.tokens.length || a.notes.length || a.links.length ? a : null;
+  return a.cells.length || a.elevation.length || a.walls.length || a.objects.length || a.tokens.length || a.notes.length || a.links.length || a.paths.length ? a : null;
 }

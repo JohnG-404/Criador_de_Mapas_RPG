@@ -8,7 +8,8 @@ import { CanvasTexture, SRGBColorSpace, Texture, Vector2, type Material, type Me
  */
 export class SceneLightmap {
   private white = whiteTexture();
-  private uniforms = { uLightmap: { value: this.white as Texture }, uLightSize: { value: new Vector2(1, 1) } };
+  /** Também lidos pelos shaders dos efeitos (chuva e névoa escurecem junto com o mapa). */
+  readonly uniforms = { uLightmap: { value: this.white as Texture }, uLightSize: { value: new Vector2(1, 1) } };
 
   /** Troca o mapa de luz (null = mapa claro, sem efeito). Tamanho do mundo em células. */
   set(canvas: HTMLCanvasElement | null, width: number, depth: number) {
