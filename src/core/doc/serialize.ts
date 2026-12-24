@@ -4,6 +4,7 @@ import { DEFAULT_VISION, isCustomAsset, OBJECT_ASSETS } from './objects';
 import { styleField, type WallSegment } from './walls';
 import { cleanSheet, tokenTemplate } from './tokenTemplates';
 import { cleanInitiative, type Initiative } from './initiative';
+import { cleanGlow, cleanWeather, CLEAR_WEATHER, sameWeather, type Weather } from './effects';
 import { AMBIENTS, cleanLight, type Ambient } from './lighting';
 import { clampLevel, ELEV_ZERO, hasRelief } from './elevation';
 
@@ -33,6 +34,8 @@ export interface MapFile {
   initiative?: Initiative;
   /** Luz ambiente (ausente = claro, como nos arquivos antigos). */
   ambient?: Ambient;
+  /** Clima (ausente = tempo limpo, como nos arquivos antigos). */
+  weather?: Weather;
 }
 
 export const FORMAT = 'atlas-board-map';
@@ -60,6 +63,7 @@ export function serializeDoc(doc: MapDocument): MapFile {
     ...(doc.background ? { background: doc.background } : {}),
     ...(doc.initiative.get().entries.length ? { initiative: doc.initiative.get() } : {}),
     ...(doc.ambient.get() !== 'claro' ? { ambient: doc.ambient.get() } : {}),
+    ...(sameWeather(doc.weather.get(), CLEAR_WEATHER) ? {} : { weather: doc.weather.get() }),
   };
 }
 
@@ -125,7 +129,7 @@ export function parseMap(text: string | MapFile): MapDocument {
   doc.assets.emit();
   for (const ob of arr(f.objects)) {
     if (typeof ob?.id === 'string' && assets.has(ob.asset) && finite(ob.x) && finite(ob.y)) {
-      doc.objects.put(ob.id, { id: ob.id, asset: ob.asset, x: ob.x, y: ob.y, rot: finite(ob.rot) ? ob.rot : 0, scale: finite(ob.scale) && ob.scale > 0 ? ob.scale : 1, ...lightField(ob.light) });
+      doc.objects.put(ob.id, { id: ob.id, asset: ob.asset, x: ob.x, y: ob.y, rot: finite(ob.rot) ? ob.rot : 0, scale: finite(ob.scale) && ob.scale > 0 ? ob.scale : 1, ...lightField(ob.light), ...glowField(ob.glow) });
     }
   }
   for (const t of arr(f.tokens)) {
@@ -138,6 +142,7 @@ export function parseMap(text: string | MapFile): MapDocument {
         ...(t.pc ? { pc: true, vision: finite(t.vision) && t.vision > 0 ? Math.min(60, t.vision) : DEFAULT_VISION } : {}),
         ...(t.pc && finite(t.darkvision) && t.darkvision > 0 ? { darkvision: Math.min(60, Math.round(t.darkvision)) } : {}),
         ...lightField(t.light),
+        ...glowField(t.glow),
         ...(tokenTemplate(t.template) ? { template: t.template } : {}),
         ...(typeof t.art === 'string' && isCustomAsset(t.art) && assets.has(t.art) ? { art: t.art } : {}),
         ...(cleanSheet(t.sheet) ? { sheet: cleanSheet(t.sheet) } : {}),
@@ -160,6 +165,7 @@ export function parseMap(text: string | MapFile): MapDocument {
   }
   const ambient = AMBIENTS.find((a) => a.key === f.ambient);
   if (ambient) doc.ambient.set(ambient.key);
+  if (f.weather) doc.weather.set(cleanWeather(f.weather));
   if (f.initiative) doc.initiative.set(cleanInitiative(f.initiative, (id) => !!doc.tokens.get(id)));
   return doc;
 }
@@ -167,6 +173,11 @@ export function parseMap(text: string | MapFile): MapDocument {
 function lightField(raw: unknown) {
   const light = cleanLight(raw);
   return light ? { light } : {};
+}
+
+function glowField(raw: unknown) {
+  const glow = cleanGlow(raw);
+  return glow ? { glow } : {};
 }
 
 function validMapId(v: unknown): v is string {

@@ -35,6 +35,7 @@ import comoda from '../../assets/objetos/realista/comoda.webp';
 import balde from '../../assets/objetos/realista/balde.webp';
 import cesto from '../../assets/objetos/realista/cesto.webp';
 import vaso from '../../assets/objetos/realista/vaso.webp';
+import circuloMagico from '../../assets/objetos/realista/circulo-magico.webp';
 import pisoPedra from '../../assets/terreno/realista/piso-pedra.webp';
 
 /**
@@ -62,6 +63,7 @@ export const OBJECT_TEXTURE_URLS: Record<string, string> = {
   balde,
   cesto,
   vaso,
+  'circulo-magico': circuloMagico,
 };
 
 /** Figuras do catálogo: as imagens dos objetos e um ícone para o ponto de luz, que não tem desenho no mapa. */
@@ -71,7 +73,7 @@ export const OBJECT_THUMB_URLS: Record<string, string> = {
 };
 
 /** Objetos rentes ao chão (sem sombra projetada). */
-export const FLAT_OBJECTS = new Set(['tapete']);
+export const FLAT_OBJECTS = new Set(['tapete', 'circulo-magico']);
 
 /**
  * Textura do topo das paredes, por tema (ver WALL_STYLES). "pedra" é a do

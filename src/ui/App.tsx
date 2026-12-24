@@ -102,6 +102,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const [genOpen, setGenOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [show3d, setShow3d] = useState(false);
+  // Com o 3D na frente, o mapa 2D não gasta a placa de vídeo com efeitos.
+  useEffect(() => { if (viewRef.current) viewRef.current.effectsPaused = show3d; }, [show3d]);
   const [onlineOpen, setOnlineOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
   const [a11yOpen, setA11yOpen] = useState(false);

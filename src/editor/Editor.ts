@@ -1,5 +1,6 @@
 import { ItemsCommand, newId } from '../core/doc/ItemLayer';
 import { FOG_CLEAR, FOG_HIDDEN, isBlankMap, MapDocument, type NewMapOptions } from '../core/doc/MapDocument';
+import { clampGlowRadius, defaultGlow, MAGIC_CIRCLE, objectGlow, WeatherCommand, type GlowSpec, type Weather } from '../core/doc/effects';
 import { CUSTOM_ASSET_PREFIX, DEFAULT_VISION, hitLink, hitNote, hitObject, hitToken, OBJECT_ASSETS, TOKEN_COLORS, type MapLink, type MapObject, type Note, type Token } from '../core/doc/objects';
 import { parseMap, serializeDoc, type Campaign } from '../core/doc/serialize';
 import { checkWalk, type WalkResult } from '../core/doc/movement';
@@ -23,8 +24,8 @@ import { initiativeExpr, initiativeTiebreak } from '../core/sheets/systems';
 import type { TerrainLayer } from '../core/doc/TerrainLayer';
 import { brushAmount, clampLevel, distanceToStroke, ELEV_ZERO, smoothedLevel, type ElevMode } from '../core/doc/elevation';
 
-export type ToolId = 'pan' | 'select' | 'brush' | 'eraser' | 'bucket' | 'elevation' | 'wall' | 'door' | 'object' | 'token' | 'fog' | 'ruler' | 'note' | 'link' | 'light';
-export type LayerId = 'terrain' | 'elevation' | 'walls' | 'objects' | 'tokens' | 'fog' | 'light' | 'notes' | 'links';
+export type ToolId = 'pan' | 'select' | 'brush' | 'eraser' | 'bucket' | 'elevation' | 'wall' | 'door' | 'object' | 'token' | 'fog' | 'ruler' | 'note' | 'link' | 'light' | 'effects';
+export type LayerId = 'terrain' | 'elevation' | 'walls' | 'objects' | 'tokens' | 'fog' | 'light' | 'effects' | 'notes' | 'links';
 export type FogMode = 'reveal' | 'hide';
 
 export const TOOLS: { id: ToolId; name: string; key: string; layer: LayerId | null }[] = [
@@ -40,6 +41,7 @@ export const TOOLS: { id: ToolId; name: string; key: string; layer: LayerId | nu
   { id: 'token', name: 'Token', key: 't', layer: 'tokens' },
   { id: 'fog', name: 'Névoa', key: 'n', layer: 'fog' },
   { id: 'light', name: 'Luz', key: 'i', layer: 'light' },
+  { id: 'effects', name: 'Efeitos', key: 'f', layer: 'effects' },
   { id: 'ruler', name: 'Régua', key: 'm', layer: null },
   { id: 'note', name: 'Nota', key: 'a', layer: 'notes' },
   { id: 'link', name: 'Passagem', key: 'p', layer: 'links' },
@@ -50,6 +52,7 @@ export const LAYERS: { id: LayerId; name: string }[] = [
   { id: 'links', name: 'Passagens' },
   { id: 'fog', name: 'Névoa de guerra' },
   { id: 'light', name: 'Luz e escuridão' },
+  { id: 'effects', name: 'Efeitos animados' },
   { id: 'tokens', name: 'Tokens' },
   { id: 'objects', name: 'Objetos' },
   { id: 'walls', name: 'Paredes e portas' },
@@ -239,6 +242,7 @@ export class Editor {
         tokens: { visible: true, locked: false },
         fog: { visible: true, locked: false },
         light: { visible: true, locked: false },
+        effects: { visible: true, locked: false },
         notes: { visible: true, locked: false },
         links: { visible: true, locked: false },
       },
@@ -717,6 +721,7 @@ export class Editor {
     if (tool === 'object') return this.placeObject(p, !!mods.shift);
     if (tool === 'token') return this.placeToken(p);
     if (tool === 'light') return this.lightAt(p);
+    if (tool === 'effects') return this.glowAt(p);
     if (tool === 'bucket') {
       const start = grid.worldToCell(p);
       if (!start) return;
@@ -1060,6 +1065,52 @@ export class Editor {
     if (!this.layerUsable('objects') || !this.doc.grid.worldToCell(p)) return;
     const id = newId('o');
     this.commit(this.doc.objects, 'Tocha', [[id, { id, asset: 'tocha', ...this.snapCellCenter(p), rot: 0, scale: 1 }]]);
+    this.set({ selection: { layer: 'objects', id } });
+  }
+
+  // ---- efeitos animados
+  /** Muda a chuva, a névoa do clima ou a água do mapa aberto. */
+  setWeather(patch: Partial<Weather>) {
+    const { weather } = this.doc;
+    const cmd = new WeatherCommand(weather, weather.get(), { ...weather.get(), ...patch });
+    if (cmd.isEmpty()) return;
+    cmd.apply();
+    this.history.push(cmd);
+  }
+
+  /** Brilho de magia do objeto ou token selecionado (undefined = não brilha). */
+  selectedGlow(): GlowSpec | undefined {
+    const o = this.selectedObject();
+    return o ? objectGlow(o) : this.selectedToken()?.glow;
+  }
+
+  /** Acende, apaga ou ajusta o brilho do objeto ou token selecionado. */
+  updateGlow(patch: { on?: boolean; radius?: number; color?: string }) {
+    const item = this.selectedObject() ?? this.selectedToken();
+    if (!item) return;
+    const cur = this.selectedGlow();
+    const base = cur ?? defaultGlow(item);
+    const on = patch.on ?? !!(cur && !cur.off);
+    const glow: GlowSpec = { radius: clampGlowRadius(patch.radius ?? base.radius), color: patch.color ?? base.color, ...(on ? {} : { off: true }) };
+    const label = patch.on === undefined ? 'Ajustar brilho' : on ? 'Acender brilho' : 'Apagar brilho';
+    if ('asset' in item) this.commit(this.doc.objects, label, [[item.id, { ...item, glow }]]);
+    else this.commit(this.doc.tokens, label, [[item.id, { ...item, glow }]]);
+  }
+
+  /** Ferramenta Efeitos: acende ou apaga o brilho do que está sob o clique; no vazio, põe um círculo mágico. */
+  private glowAt(p: Point) {
+    const cell = this.doc.grid.cellSize;
+    const t = this.layerUsable('tokens') ? this.doc.tokens.all().reverse().find((t) => hitToken(t, cell, p)) : undefined;
+    const o = this.layerUsable('objects') && !t ? this.doc.objects.all().reverse().find((o) => hitObject(o, cell, p)) : undefined;
+    if (t || o) {
+      this.set({ selection: t ? { layer: 'tokens', id: t.id } : { layer: 'objects', id: o!.id } });
+      const cur = this.selectedGlow();
+      this.updateGlow({ on: !cur || !!cur.off });
+      return;
+    }
+    if (!this.layerUsable('objects') || !this.doc.grid.worldToCell(p)) return;
+    const id = newId('o');
+    this.commit(this.doc.objects, 'Círculo mágico', [[id, { id, asset: MAGIC_CIRCLE, ...this.snapCellCenter(p), rot: 0, scale: 1 }]]);
     this.set({ selection: { layer: 'objects', id } });
   }
 

@@ -2,6 +2,7 @@ import type { Item } from './ItemLayer';
 import type { Point } from '../grid/GridSystem';
 import type { TokenSheet } from './tokenTemplates';
 import type { LightSpec } from './lighting';
+import type { GlowSpec } from './effects';
 
 /** Objeto colocado no mapa (árvore, mesa, baú...). Posição = centro, em pixels do mundo. */
 export interface MapObject extends Item {
@@ -13,6 +14,8 @@ export interface MapObject extends Item {
   scale: number;
   /** Luz própria. Ausente = a padrão do catálogo (só tocha e fogueira têm), ver lighting.ts. */
   light?: LightSpec;
+  /** Brilho de magia. Ausente = o padrão do catálogo (só o círculo mágico tem), ver effects.ts. */
+  glow?: GlowSpec;
 }
 
 /** Ficha de personagem ou criatura. */
@@ -31,6 +34,8 @@ export interface Token extends Item {
   darkvision?: number;
   /** Luz que o token carrega (tocha, lampião, magia). */
   light?: LightSpec;
+  /** Brilho de magia em volta do token. */
+  glow?: GlowSpec;
   /** Modelo de origem (arte e sistema), ver tokenTemplates.ts. */
   template?: string;
   /** Imagem própria do token: id de uma imagem em doc.assets (vale mais que a arte do modelo). */
@@ -112,6 +117,8 @@ export const OBJECT_ASSETS: readonly ObjectAsset[] = [
   { key: 'cesto', name: 'Cesto', w: 0.55, h: 0.42 },
   { key: 'vaso', name: 'Vaso de cerâmica', w: 0.4, h: 0.4 },
   { key: 'luz', name: 'Ponto de luz', w: 0.6, h: 0.6 },
+  // Desenho próprio, feito para o efeito de brilho (ver effects.ts).
+  { key: 'circulo-magico', name: 'Círculo mágico', w: 3, h: 3 },
 ];
 
 /** Imagem importada pelo usuário e guardada dentro do mapa (data URL). */
