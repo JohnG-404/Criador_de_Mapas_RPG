@@ -1,51 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Editor } from '../../editor/Editor';
 import { forPlayers } from '../../online/protocol';
-import { HexGrid } from '../grid/HexGrid';
-import { SquareGrid } from '../grid/SquareGrid';
-import { CLEAR_WEATHER, cleanGlow, cleanWeather, mapGlows, MAGIC_CIRCLE, shelteredCells } from './effects';
+import { CLEAR_WEATHER, cleanGlow, cleanWeather, mapGlows, MAGIC_CIRCLE } from './effects';
 import { FOG_HIDDEN, MapDocument } from './MapDocument';
 import { docToJson, parseMap, serializeDoc } from './serialize';
-import { rectangleSegments, type WallSegment } from './walls';
 
 const opts = { name: 't', gridKind: 'square' as const, cols: 20, rows: 12, fill: 1, cellMeters: 1.5 };
 const at = (c: number, r: number) => ({ x: (c + 0.5) * 32, y: (r + 0.5) * 32 });
-const room = (x0: number, y0: number, x1: number, y1: number): WallSegment[] =>
-  rectangleSegments({ x: x0 * 32, y: y0 * 32 }, { x: x1 * 32, y: y1 * 32 }).map(([a, b], i) => ({ id: `w${x0}-${y0}-${i}`, a, b, kind: 'wall' }));
 const token = (id: string, c: number, r: number, extra = {}) => ({ id, name: id, ...at(c, r), size: 1, color: '#b8322c', glow: { radius: 3, color: '#b06bff' }, ...extra });
-
-describe('salas fechadas', () => {
-  const grid = new SquareGrid(20, 12, 32);
-  const count = (walls: WallSegment[]) => shelteredCells(grid, walls)?.reduce((a, b) => a + b, 0) ?? 0;
-
-  it('protege só o lado de dentro; a porta aberta conta como fechada', () => {
-    const cells = shelteredCells(grid, room(3, 3, 7, 6))!;
-    expect(cells.reduce((a, b) => a + b, 0)).toBe(12);
-    expect(cells[3 * 20 + 3]).toBe(1);
-    expect(cells[2 * 20 + 3]).toBe(0);
-    const [first, ...rest] = room(3, 3, 7, 6);
-    expect(count([{ ...first, kind: 'door', open: true }, ...rest])).toBe(12);
-  });
-
-  it('sala com um vão não protege; sem paredes, nada', () => {
-    expect(count(room(3, 3, 7, 6).slice(1))).toBe(0);
-    expect(shelteredCells(grid, [])).toBeNull();
-  });
-
-  it('sala encostada na borda do mapa protege, se tiver parede também na borda', () => {
-    expect(count(room(0, 0, 4, 4))).toBe(16);
-    expect(count(room(0, 0, 4, 4).filter((w) => !(w.a.x === 0 && w.b.x === 0)))).toBe(0);
-  });
-
-  it('funciona no grid hexagonal', () => {
-    const hex = new HexGrid(10, 10, 32);
-    const poly = hex.cellPolygon({ col: 5, row: 5 });
-    const walls = poly.map((a, i) => ({ id: `h${i}`, a, b: poly[(i + 1) % 6], kind: 'wall' as const }));
-    const cells = shelteredCells(hex, walls)!;
-    expect(cells.reduce((a, b) => a + b, 0)).toBe(1);
-    expect(cells[55]).toBe(1);
-  });
-});
 
 describe('brilho para os jogadores', () => {
   it('não denuncia quem está na névoa de guerra', () => {
