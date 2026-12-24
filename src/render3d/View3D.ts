@@ -190,6 +190,7 @@ export class View3D {
       // O mapa de luz é refeito em toda reconstrução; as miniaturas são a camada mais barata.
       d.ambient.onChange(() => this.schedule(['minis'])),
       d.terrain.onChange(() => this.schedule(ALL_LAYERS)),
+      d.paths.onChange(() => this.schedule(ALL_LAYERS)),
       d.elevation.onChange(() => this.schedule(ALL_LAYERS)),
     ];
   }

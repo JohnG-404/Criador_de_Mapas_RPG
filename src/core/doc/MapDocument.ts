@@ -8,6 +8,7 @@ import { ELEV_ZERO, hasRelief } from './elevation';
 import type { WallSegment } from './walls';
 import { InitiativeStore } from './initiative';
 import { AmbientStore } from './lighting';
+import type { MapPath } from './paths';
 import { WeatherStore } from './effects';
 
 export interface NewMapOptions {
@@ -29,6 +30,8 @@ export const FOG_HIDDEN = 1;
 export class MapDocument {
   readonly grid: GridSystem;
   readonly terrain: TerrainLayer;
+  /** Estradas e rios à mão livre, por cima do terreno (ver paths.ts). */
+  readonly paths = new ItemLayer<MapPath>();
   readonly walls = new ItemLayer<WallSegment>();
   readonly objects = new ItemLayer<MapObject>();
   readonly tokens = new ItemLayer<Token>();
@@ -64,6 +67,6 @@ export class MapDocument {
 
 /** Mapa recém-criado, sem nada desenhado. */
 export function isBlankMap(d: MapDocument): boolean {
-  if (d.walls.size || d.objects.size || d.tokens.size || d.notes.size || d.links.size || d.background || hasRelief(d.elevation)) return false;
+  if (d.paths.size || d.walls.size || d.objects.size || d.tokens.size || d.notes.size || d.links.size || d.background || hasRelief(d.elevation)) return false;
   return d.terrain.toArray().every((v) => v === d.options.fill) && d.fog.toArray().every((v) => v === 0);
 }

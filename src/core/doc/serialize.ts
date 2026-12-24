@@ -6,6 +6,7 @@ import { cleanSheet, tokenTemplate } from './tokenTemplates';
 import { cleanInitiative, type Initiative } from './initiative';
 import { cleanGlow, cleanWeather, CLEAR_WEATHER, sameWeather, type Weather } from './effects';
 import { AMBIENTS, cleanLight, type Ambient } from './lighting';
+import { cleanPaths, type MapPath } from './paths';
 import { clampLevel, ELEV_ZERO, hasRelief } from './elevation';
 
 /** Formato do arquivo .rpgmap (JSON). */
@@ -20,6 +21,8 @@ export interface MapFile {
   fog: string;
   /** Elevação (ausente em mapas planos e em arquivos antigos). */
   elevation?: string;
+  /** Estradas e rios à mão livre (ausente = nenhum, como nos arquivos antigos). */
+  paths?: MapPath[];
   walls: WallSegment[];
   objects: MapObject[];
   tokens: Token[];
@@ -54,6 +57,7 @@ export function serializeDoc(doc: MapDocument): MapFile {
     terrain: encodeLayer(doc.terrain.toArray()),
     fog: encodeLayer(doc.fog.toArray()),
     ...(hasRelief(doc.elevation) ? { elevation: encodeLayer(doc.elevation.toArray()) } : {}),
+    ...(doc.paths.size ? { paths: doc.paths.all() } : {}),
     walls: doc.walls.all(),
     objects: doc.objects.all(),
     tokens: doc.tokens.all(),
@@ -105,6 +109,7 @@ export function parseMap(text: string | MapFile): MapDocument {
     for (let i = 0; i < e.length; i++) e[i] = clampLevel(e[i] - ELEV_ZERO) + ELEV_ZERO;
     doc.elevation.loadArray(e);
   }
+  for (const p of cleanPaths(f.paths)) doc.paths.put(p.id, p);
   for (const w of arr(f.walls)) {
     if (isPoint(w?.a) && isPoint(w?.b) && typeof w.id === 'string') {
       const kind = w.kind === 'door' ? 'door' : 'wall';

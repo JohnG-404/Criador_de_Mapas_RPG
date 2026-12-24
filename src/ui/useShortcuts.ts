@@ -37,6 +37,7 @@ export function useShortcuts(editor: Editor, enabled: boolean) {
       if (e.key === '[' || e.key === ']') {
         const step = e.key === ']' ? 1 : -1;
         if (hasSelection) editor.resizeSelection(step);
+        else if (editor.getState().tool === 'path') editor.stepPathWidth(step);
         else editor.setBrushSize(editor.getState().brushSize + step);
         e.preventDefault();
         return;

@@ -1,9 +1,10 @@
 import { Assets, BufferImageSource, Container, Geometry, Mesh, Shader, Texture } from 'pixi.js';
 import type { MapDocument } from '../core/doc/MapDocument';
 import { TERRAINS, WATER_ID } from '../core/doc/terrain';
+import { pathShape, type MapPath } from '../core/doc/paths';
 import type { Rect } from '../core/grid/GridSystem';
 import { CHUNK_SIZE, chunkKey, type ChunkKey, type DirtyCells } from '../core/doc/TerrainLayer';
-import { buildChunkMask, MASK_BLUR, MASK_LAYERS, MASK_MARGIN_CELLS, MASK_SLOTS, type ChunkMask } from './terrainMask';
+import { buildChunkMask, cellRangeRect, MASK_BLUR, MASK_LAYERS, MASK_MARGIN_CELLS, MASK_SLOTS, type ChunkMask } from './terrainMask';
 import { effectsClock } from './effectsShader';
 import { terrainFragment, TERRAIN_VERTEX } from './terrainShader';
 import { TERRAIN_TEXTURE_URLS, TEXTURE_CELLS } from './terrainTextures';
@@ -32,6 +33,9 @@ export class TerrainRenderer {
   private fragment = terrainFragment(MASK_SLOTS);
   private pending = new Set<ChunkKey>();
   private unsubscribe: (() => void) | null = null;
+  /** Estradas e rios já desenhados, para refazer só os chunks dos que mudaram. */
+  private drawn: MapPath[] = [];
+  private showPaths = true;
   onChange: (() => void) | null = null;
 
   constructor(private doc: MapDocument) {}
@@ -52,8 +56,59 @@ export class TerrainRenderer {
 
   buildAll() {
     const t = this.doc.terrain;
+    this.drawn = this.visiblePaths();
     for (let cy = 0; cy < t.chunksY; cy++) for (let cx = 0; cx < t.chunksX; cx++) this.buildChunk(cx, cy);
-    this.unsubscribe = t.onChange((_chunks, cells) => this.markDirty(cells));
+    const offTerrain = t.onChange((_chunks, cells) => this.markDirty(cells));
+    const offPaths = this.doc.paths.onChange(() => this.syncPaths());
+    this.unsubscribe = () => { offTerrain(); offPaths(); };
+  }
+
+  /** Mostra ou esconde as estradas e os rios (camada própria no editor). */
+  setPathsVisible(on: boolean) {
+    if (on === this.showPaths) return;
+    this.showPaths = on;
+    this.syncPaths();
+  }
+
+  private visiblePaths() { return this.showPaths ? this.doc.paths.all() : []; }
+
+  /** Marca os chunks dos caminhos que entraram, saíram ou mudaram. */
+  private syncPaths() {
+    const next = this.visiblePaths();
+    const before = new Set(this.drawn), after = new Set(next);
+    for (const p of [...this.drawn.filter((p) => !after.has(p)), ...next.filter((p) => !before.has(p))]) this.markPath(p);
+    this.drawn = next;
+    this.onChange?.();
+  }
+
+  private markPath(path: MapPath) {
+    const { chunksX, chunksY } = this.doc.terrain;
+    const grid = this.doc.grid;
+    const { samples, count } = pathShape(path, grid.cellSize);
+    // No hexágono a coluna e a linha têm passos diferentes do lado da célula.
+    const b = grid.worldBounds();
+    const stepX = (b.width / grid.cols) * CHUNK_SIZE, stepY = (b.height / grid.rows) * CHUNK_SIZE;
+    const margin = (MASK_MARGIN_CELLS + 2) * grid.cellSize;
+    for (let i = 0; i < count; i++) {
+      const x = samples[i * 3] - b.x, y = samples[i * 3 + 1] - b.y, r = samples[i * 3 + 2] + margin;
+      const cx1 = Math.min(chunksX - 1, Math.floor((x + r) / stepX)), cy1 = Math.min(chunksY - 1, Math.floor((y + r) / stepY));
+      for (let cy = Math.max(0, Math.floor((y - r) / stepY)); cy <= cy1; cy++) {
+        for (let cx = Math.max(0, Math.floor((x - r) / stepX)); cx <= cx1; cx++) this.pending.add(chunkKey(cx, cy));
+      }
+    }
+  }
+
+  /** Caminhos que passam pela área do chunk (com a margem da máscara). */
+  private pathsIn(cx: number, cy: number): MapPath[] {
+    if (!this.drawn.length) return [];
+    const grid = this.doc.grid;
+    const b = this.doc.terrain.chunkBounds(cx, cy);
+    const q = cellRangeRect(grid, b.minCol, b.maxCol, b.minRow, b.maxRow);
+    const m = (MASK_MARGIN_CELLS + 1) * grid.cellSize;
+    return this.drawn.filter((p) => {
+      const r = pathShape(p, grid.cellSize).bounds;
+      return r.x < q.x + q.width + m && r.x + r.width > q.x - m && r.y < q.y + q.height + m && r.y + r.height > q.y - m;
+    });
   }
 
   /** Refaz as máscaras pendentes. Chamado pela visualização antes de desenhar. */
@@ -99,7 +154,7 @@ export class TerrainRenderer {
   private buildChunk(cx: number, cy: number) {
     const key = chunkKey(cx, cy);
     const existing = this.chunks.get(key);
-    const mask = buildChunkMask(this.doc.grid, this.doc.terrain, cx, cy, existing?.data);
+    const mask = buildChunkMask(this.doc.grid, this.doc.terrain, cx, cy, existing?.data, this.pathsIn(cx, cy));
     const layerSize = mask.width * mask.height * 4;
     const layer = (l: number) => mask.data.subarray(l * layerSize, (l + 1) * layerSize);
     const slotsKey = mask.slots.join(',');

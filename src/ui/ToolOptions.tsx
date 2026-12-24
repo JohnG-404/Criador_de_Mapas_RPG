@@ -8,6 +8,7 @@ import { LAYERS, MAX_BRUSH, MIN_BRUSH, TOOLS, type Editor, type EditorState } fr
 import { OBJECT_THUMB_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures';
 import { IMAGE_WALL_STYLE, WALL_STYLES } from '../core/doc/walls';
 import { EffectsPanel, GlowControls } from './EffectsPanel';
+import { PathPanel } from './PathPanel';
 import { LightControls, LightPanel } from './LightPanel';
 import { LinkPanel } from './CampaignPanel';
 import { AreaSelectionPanel } from './AreaSelectionPanel';
@@ -95,6 +96,7 @@ export function ToolOptions({ editor, state, onOpenSheet, onCollapse }: {
         </section>
       )}
 
+      {(tool === 'path' || (tool === 'select' && !state.area && editor.selectedPath())) && <PathPanel editor={editor} state={state} />}
       {tool === 'light' && <LightPanel editor={editor} />}
       {tool === 'effects' && <EffectsPanel editor={editor} />}
 
@@ -236,7 +238,7 @@ export function ToolOptions({ editor, state, onOpenSheet, onCollapse }: {
       {tool === 'token' && <TokenTemplates editor={editor} state={state} />}
 
       {tool === 'select' && state.area && <AreaSelectionPanel editor={editor} state={state} />}
-      {tool === 'select' && !state.area && !editor.selectedNote() && !editor.selectedLink() && <SelectionPanel editor={editor} state={state} onOpenSheet={onOpenSheet} />}
+      {tool === 'select' && !state.area && !editor.selectedNote() && !editor.selectedLink() && !editor.selectedPath() && <SelectionPanel editor={editor} state={state} onOpenSheet={onOpenSheet} />}
 
       </div>
     </div>
@@ -308,7 +310,7 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
     return (
       <section>
         <h2>Seleção</h2>
-        <p className="help">Clique num objeto, token, nota ou passagem para selecionar e arraste para mover. Arraste num espaço vazio para selecionar uma área. Clique numa porta para abrir ou fechar.</p>
+        <p className="help">Clique num objeto, token, nota, passagem, estrada ou rio para selecionar e arraste para mover. Arraste num espaço vazio para selecionar uma área. Clique numa porta para abrir ou fechar.</p>
       </section>
     );
   }

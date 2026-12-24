@@ -10,14 +10,15 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 |---|---|
 | Pintar | Botão esquerdo com Pincel (B), Borracha (E) ou Balde (G) |
 | Escolher terreno | Painel à esquerda ou teclas 1 a 9 (os nove primeiros da lista) |
-| Tamanho do pincel | Controle deslizante ou `[` e `]` |
+| Tamanho do pincel | Controle deslizante ou `[` e `]` (com Estrada e rio, mudam a largura) |
+| Estradas e rios | Estrada e rio (`C`): escolha **Estrada** ou **Rio** e arraste. O traço fica suave sozinho e não segue as células; Shift faz uma reta. **Largura no começo** e **Largura no fim** deixam um rio nascer fino e desaguar largo, e uma caneta com pressão também muda a largura. Clique num que já existe para mudar largura e piso, Alt + clique apaga. Ficam por cima do terreno, então o Pincel e a Borracha não mexem neles. Uma estrada desenhada sobre um rio passa por cima dele, também no 3D |
 | Relevo | Ferramenta Relevo (`L`): subir, baixar, aplainar e suavizar com o pincel (`Alt` inverte subir e baixar). Aparece sombreado no 2D e com altura de verdade no 3D |
 | Paredes | Parede (W): arraste entre cantos de células; com Shift cria uma sala |
 | Portas | Porta (D): clique numa borda de célula; clicar de novo volta a ser parede |
 | Apagar parede ou porta | Alt + clique com Parede ou Porta |
 | Objetos | Objeto (O): escolha no painel e clique; Shift solta sem encaixe |
 | Imagem própria | Ferramenta Objeto (`O`) e **Importar imagem…** (PNG, WebP ou JPEG). A imagem fica guardada dentro do arquivo `.rpgmap` |
-| Gerar mapa | Menu **Arquivo → Gerar**: masmorra (só grid quadrado), caverna ou região, a partir de uma semente. Substitui terreno, paredes e objetos (os tokens ficam) e dá para desfazer |
+| Gerar mapa | Menu **Arquivo → Gerar**: masmorra (só grid quadrado), caverna ou região, a partir de uma semente. Substitui terreno, estradas, rios, paredes e objetos (os tokens ficam) e dá para desfazer |
 | Desfazer / refazer | Ctrl+Z / Ctrl+Shift+Z (ou Ctrl+Y) |
 
 ## Selecionar e navegar
@@ -25,7 +26,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Ação | Como |
 |---|---|
 | Selecionar | Selecionar (V): clique e arraste para mover; R gira (Shift+R ao contrário), `[` `]` mudam o tamanho, Delete apaga, Esc solta |
-| Selecionar uma área | Selecionar (V): arraste a partir de um espaço vazio. O painel mostra o que entrou (terreno, relevo, paredes e portas, objetos, tokens, notas e passagens), com filtro por tipo. Uma parede entra quando está inteira dentro da caixa. Arraste dentro da caixa para mover tudo junto; Shift + arrastar soma outra área; Ctrl+A pega o mapa todo; Delete apaga; Esc limpa |
+| Selecionar uma área | Selecionar (V): arraste a partir de um espaço vazio. O painel mostra o que entrou (terreno, relevo, estradas e rios, paredes e portas, objetos, tokens, notas e passagens), com filtro por tipo. Paredes, estradas e rios entram quando estão inteiros dentro da caixa. Arraste dentro da caixa para mover tudo junto; Shift + arrastar soma outra área; Ctrl+A pega o mapa todo; Delete apaga; Esc limpa |
 | Abrir e fechar portas | Selecionar (V): clique na porta |
 | Mover o mapa | Botão direito ou do meio, Espaço + arrastar, ferramenta Mover (H) ou setas |
 | Zoom | Roda do mouse, pinça no trackpad, `+` e `-`; `0` enquadra o mapa |
