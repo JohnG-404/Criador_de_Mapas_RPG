@@ -3,6 +3,7 @@ import { FOG_CLEAR, FOG_HIDDEN, isBlankMap, MapDocument, type NewMapOptions } fr
 import { clampGlowRadius, defaultGlow, MAGIC_CIRCLE, objectGlow, WeatherCommand, type GlowSpec, type Weather } from '../core/doc/effects';
 import { SoundCommand, type MapSound } from '../core/doc/sound';
 import { CUSTOM_ASSET_PREFIX, DEFAULT_VISION, hitLink, hitNote, hitObject, hitToken, OBJECT_ASSETS, TOKEN_COLORS, type MapLink, type MapObject, type Note, type Token } from '../core/doc/objects';
+import { cleanLabelText, clampLabelSize, DEFAULT_LABEL_SIZE, hitLabel, normalizeRotation, stepLabelSize, type MapLabel } from '../core/doc/labels';
 import { parseMap, serializeDoc, type Campaign } from '../core/doc/serialize';
 import { checkWalk, type WalkResult } from '../core/doc/movement';
 import { AmbientCommand, cellsSeenByPlayers, clampRadius, objectLight, TORCH_LIGHT, type Ambient, type LightSpec } from '../core/doc/lighting';
@@ -12,13 +13,16 @@ import { clampPathWidth, hitPath, isRiver, MIN_PATH_CELLS, PATH_WIDTH_STEP, path
 import {
   DEFAULT_WALL_STYLE, hitSegment, nearestEdge, rectangleSegments, samePoint, snapToVertex, styleField, subtractCollinear, type WallSegment,
 } from '../core/doc/walls';
-import type { Cell, Point, Rect } from '../core/grid/GridSystem';
+import { sameCell, type Cell, type Point, type Rect } from '../core/grid/GridSystem';
 import type { Command } from '../core/history/History';
 import { CompositeCommand, History } from '../core/history/History';
 import { generate, type GeneratorKind } from '../core/procgen';
 import { PaintCommand } from '../core/history/PaintCommand';
 import { floodFill } from '../core/tools/floodFill';
 import { strokeCells } from '../core/tools/strokeCells';
+import { cellsRect, constrainCell, nearestCell, roundRoomSegments, shapeCells, squarePoint, type PaintShape, type WallShape } from '../core/tools/shapes';
+import { makeClip, type Clip, type ClipCell } from './clipboard';
+import { snapAreaOrigin, type AreaShape } from '../core/tools/effectArea';
 import { cleanSheet, tokenTemplate, type TokenSheet } from '../core/doc/tokenTemplates';
 import { InitiativeCommand, nextTurn, prevTurn, pruneEntries, removeEntry, upsertEntries, EMPTY_INITIATIVE, type Initiative } from '../core/doc/initiative';
 import { rollExpression } from '../core/dice/dice';
@@ -26,8 +30,8 @@ import { initiativeExpr, initiativeTiebreak } from '../core/sheets/systems';
 import type { TerrainLayer } from '../core/doc/TerrainLayer';
 import { brushAmount, clampLevel, distanceToStroke, ELEV_ZERO, smoothedLevel, type ElevMode } from '../core/doc/elevation';
 
-export type ToolId = 'pan' | 'select' | 'brush' | 'eraser' | 'bucket' | 'elevation' | 'path' | 'wall' | 'door' | 'object' | 'token' | 'fog' | 'ruler' | 'note' | 'link' | 'light' | 'effects';
-export type LayerId = 'terrain' | 'paths' | 'elevation' | 'walls' | 'objects' | 'tokens' | 'fog' | 'light' | 'effects' | 'notes' | 'links';
+export type ToolId = 'pan' | 'select' | 'brush' | 'eraser' | 'bucket' | 'elevation' | 'path' | 'wall' | 'door' | 'object' | 'token' | 'fog' | 'ruler' | 'note' | 'label' | 'link' | 'light' | 'effects';
+export type LayerId = 'terrain' | 'paths' | 'elevation' | 'walls' | 'objects' | 'tokens' | 'fog' | 'light' | 'effects' | 'notes' | 'labels' | 'links';
 export type FogMode = 'reveal' | 'hide';
 
 export const TOOLS: { id: ToolId; name: string; key: string; layer: LayerId | null }[] = [
@@ -48,6 +52,7 @@ export const TOOLS: { id: ToolId; name: string; key: string; layer: LayerId | nu
   { id: 'ruler', name: 'Régua', key: 'm', layer: null },
   { id: 'note', name: 'Nota', key: 'a', layer: 'notes' },
   { id: 'link', name: 'Passagem', key: 'p', layer: 'links' },
+  { id: 'label', name: 'Rótulo', key: 'x', layer: 'labels' },
 ];
 
 export const LAYERS: { id: LayerId; name: string }[] = [
@@ -57,6 +62,7 @@ export const LAYERS: { id: LayerId; name: string }[] = [
   { id: 'light', name: 'Luz e escuridão' },
   { id: 'effects', name: 'Efeitos animados' },
   { id: 'tokens', name: 'Tokens' },
+  { id: 'labels', name: 'Rótulos' },
   { id: 'objects', name: 'Objetos' },
   { id: 'walls', name: 'Paredes e portas' },
   { id: 'elevation', name: 'Relevo' },
@@ -66,14 +72,16 @@ export const LAYERS: { id: LayerId; name: string }[] = [
 
 export interface LayerState { visible: boolean; locked: boolean }
 
-export type SelectableLayer = 'objects' | 'tokens' | 'notes' | 'links' | 'paths';
-const ITEM_LAYERS: SelectableLayer[] = ['paths', 'objects', 'tokens', 'notes', 'links'];
-type AreaItem = MapObject | Token | Note | MapLink | MapPath;
+export type SelectableLayer = 'objects' | 'tokens' | 'notes' | 'labels' | 'links' | 'paths';
+const ITEM_LAYERS: SelectableLayer[] = ['paths', 'objects', 'tokens', 'notes', 'labels', 'links'];
+export type AreaItem = MapObject | Token | Note | MapLabel | MapLink | MapPath;
+/** Começo do id dos itens novos de cada camada. */
+const ID_PREFIX: Record<SelectableLayer, string> = { paths: 'c', objects: 'o', tokens: 't', notes: 'n', labels: 'r', links: 'p' };
 export type Selection = { layer: SelectableLayer; id: string } | null;
 
 /** O que a seleção em área pode pegar: terreno e relevo (células), paredes e cada camada de itens. */
 export type AreaKind = 'terrain' | 'elevation' | 'walls' | SelectableLayer;
-export const AREA_KINDS: AreaKind[] = ['terrain', 'elevation', 'paths', 'walls', 'objects', 'tokens', 'notes', 'links'];
+export const AREA_KINDS: AreaKind[] = ['terrain', 'elevation', 'paths', 'walls', 'objects', 'tokens', 'labels', 'notes', 'links'];
 
 /** Resultado de arrastar uma caixa com Selecionar: células e itens dentro dela. */
 export interface AreaSelection {
@@ -87,6 +95,7 @@ export interface AreaSelection {
   objects: string[];
   tokens: string[];
   notes: string[];
+  labels: string[];
   links: string[];
   /** Estradas e rios inteiros dentro da caixa. */
   paths: string[];
@@ -106,10 +115,23 @@ export interface Overlay {
   ruler: Ruler | null;
   /** Caixa sendo arrastada com Selecionar e o que ela pegaria se soltar agora. */
   marquee: AreaSelection | null;
+  /** Forma sendo arrastada com o Pincel ou a Borracha. */
+  shape: { cells: Cell[]; rect: Rect; kind: PaintShape; erase: boolean } | null;
+  /** Medida da forma ou sala sendo arrastada. */
+  size: { text: string; at: Point } | null;
+  /** Fantasma do que vai ser colado e quanto ele está deslocado do original. */
+  ghost: { clip: Clip; delta: Point } | null;
 }
 
 /** Medida da régua: de centro de célula a centro de célula. */
-export interface Ruler { a: Point; b: Point; cells: number; meters: number }
+export interface Ruler {
+  a: Point;
+  b: Point;
+  cells: number;
+  meters: number;
+  /** Área de efeito de `a` até `b` (ver effectArea.ts). Ausente = só a distância. */
+  shape?: AreaShape;
+}
 
 export const MIN_BRUSH = 1;
 export const MAX_BRUSH = 9;
@@ -135,6 +157,8 @@ export interface MapMark {
   /** Feita nesta tela: não precisa da etiqueta com o nome. */
   mine: boolean;
   kind: 'ping' | 'ruler';
+  /** Régua que desenha uma área de efeito. */
+  shape?: AreaShape;
   map: string;
   a: Point;
   b: Point;
@@ -147,6 +171,12 @@ export interface EditorState {
   terrain: number;
   /** Tamanho do pincel em células (1 = uma célula). */
   brushSize: number;
+  /** Forma do Pincel e da Borracha. */
+  paintShape: PaintShape;
+  /** Retângulo e círculo: cheios ou só a borda. */
+  shapeFill: boolean;
+  /** O que a ferramenta Parede desenha. */
+  wallShape: WallShape;
   showGrid: boolean;
   objectAsset: string;
   /** O que a ferramenta Estrada e rio desenha. */
@@ -160,7 +190,13 @@ export interface EditorState {
   tokenColor: string;
   /** Modelo usado pela ferramenta Token (null = token simples com letra). */
   tokenTemplate: string | null;
+  /** Tamanho dos próximos rótulos, em células. */
+  labelSize: number;
   fogMode: FogMode;
+  /** O que a régua desenha: uma área de efeito, ou null para medir distância. */
+  rulerShape: AreaShape | null;
+  /** As áreas de efeito do mestre aparecem para os jogadores. */
+  shareAreas: boolean;
   /** Pincel de relevo: subir, baixar, aplainar ou suavizar. */
   elevMode: ElevMode;
   /** Níveis por pincelada no centro do pincel (1 nível = 1/4 de célula). */
@@ -172,6 +208,10 @@ export interface EditorState {
   area: AreaSelection | null;
   /** Tipos que a seleção em área considera (desligar um tira o destaque e as ações dele). */
   areaFilter: Record<AreaKind, boolean>;
+  /** O que Ctrl+C guardou. Continua valendo ao trocar de mapa. */
+  clipboard: Clip | null;
+  /** O que está sendo colado (o fantasma segue o mouse até soltar). */
+  placing: Clip | null;
   layers: Record<LayerId, LayerState>;
   canUndo: boolean;
   canRedo: boolean;
@@ -208,7 +248,13 @@ export class Editor {
   private listeners = new Set<() => void>();
   private replaceListeners = new Set<(old: Campaign) => void>();
   private stroke: { cmd: PaintCommand; last: Point; value: number; elev?: { mode: ElevMode; amounts: Map<number, number>; target: number } } | null = null;
-  private wallDrag: { start: Point; end: Point; rect: boolean } | null = null;
+  private wallDrag: { start: Point; end: Point; shape: WallShape } | null = null;
+  /** Forma em andamento (Pincel ou Borracha), de célula a célula. */
+  private shapeDrag: { shape: Exclude<PaintShape, 'free'>; a: Cell; b: Cell; value: number } | null = null;
+  /** Colagem em andamento: quanto o fantasma andou, se o botão está apertado e o que voltar se cancelar. */
+  private paste: { delta: Point; pressed: boolean; back: Pick<EditorState, 'tool' | 'selection' | 'area'> } | null = null;
+  /** Centro do que está na tela, dado pela visualização (onde colar sem o mouse no mapa). */
+  viewCenter: (() => Point) | null = null;
   /** Traço de estrada ou rio em andamento: o gesto cru e o caminho provisório no documento. */
   private pathDrag: { id: string; raw: StrokePoint[]; terrain: number; w0: number; w1: number } | null = null;
   private boxDrag: { a: Point; b: Point; add: boolean } | null = null;
@@ -228,7 +274,7 @@ export class Editor {
   private ruler: Ruler | null = null;
   private hoverPoint: Point | null = null;
   private hoverAlt = false;
-  overlay: Overlay = { wallPreview: null, doorPreview: null, eraseTarget: null, pathPreview: null, erasePath: null, ruler: null, marquee: null };
+  overlay: Overlay = { wallPreview: null, doorPreview: null, eraseTarget: null, pathPreview: null, erasePath: null, ruler: null, marquee: null, shape: null, size: null, ghost: null };
   private overlayListeners = new Set<() => void>();
   /** Movimentos de jogadores a desenhar por cima do mapa. */
   guides: MoveGuide[] = [];
@@ -245,6 +291,9 @@ export class Editor {
       tool: 'brush',
       terrain: TERRAINS[1].id,
       brushSize: 2,
+      paintShape: 'free',
+      shapeFill: true,
+      wallShape: 'line',
       showGrid: true,
       objectAsset: OBJECT_ASSETS[0].key,
       pathMode: 'road',
@@ -253,13 +302,18 @@ export class Editor {
       wallStyle: DEFAULT_WALL_STYLE,
       tokenColor: TOKEN_COLORS[0],
       tokenTemplate: null,
+      labelSize: DEFAULT_LABEL_SIZE,
       fogMode: 'hide',
+      rulerShape: null,
+      shareAreas: true,
       elevMode: 'raise',
       elevStrength: 4,
       autoReveal: true,
       selection: null,
       area: null,
-      areaFilter: { terrain: true, elevation: true, paths: true, walls: true, objects: true, tokens: true, notes: true, links: true },
+      areaFilter: { terrain: true, elevation: true, paths: true, walls: true, objects: true, tokens: true, notes: true, labels: true, links: true },
+      clipboard: null,
+      placing: null,
       layers: {
         terrain: { visible: true, locked: false },
         paths: { visible: true, locked: false },
@@ -271,6 +325,7 @@ export class Editor {
         light: { visible: true, locked: false },
         effects: { visible: true, locked: false },
         notes: { visible: true, locked: false },
+        labels: { visible: true, locked: false },
         links: { visible: true, locked: false },
       },
       canUndo: false,
@@ -298,6 +353,7 @@ export class Editor {
   }
 
   setTool(tool: ToolId) {
+    this.cancelPaste();
     this.endGestures();
     this.ruler = null;
     this.set({ tool, selection: tool === 'select' ? this.state.selection : null, area: tool === 'select' ? this.state.area : null });
@@ -313,6 +369,9 @@ export class Editor {
     this.setObjectAsset(key);
     return key;
   }
+  setPaintShape(paintShape: PaintShape) { this.endGestures(); this.set({ paintShape }); }
+  setShapeFill(shapeFill: boolean) { this.set({ shapeFill }); }
+  setWallShape(wallShape: WallShape) { this.endGestures(); this.set({ wallShape }); }
   setWallStyle(wallStyle: string) { this.set({ wallStyle, tool: 'wall' }); }
   setTokenColor(tokenColor: string) {
     this.set({ tokenColor });
@@ -360,6 +419,12 @@ export class Editor {
     this.set({ brushSize: Math.min(MAX_BRUSH, Math.max(MIN_BRUSH, Math.round(size))) });
   }
   setShowGrid(showGrid: boolean) { this.set({ showGrid }); }
+  setRulerShape(rulerShape: AreaShape | null) {
+    this.endGestures();
+    this.clearRuler();
+    this.set({ rulerShape, tool: 'ruler' });
+  }
+  setShareAreas(shareAreas: boolean) { this.set({ shareAreas }); }
   setFogMode(fogMode: FogMode) { this.set({ fogMode, tool: 'fog' }); }
   setElevMode(elevMode: ElevMode) { this.set({ elevMode, tool: 'elevation' }); }
   setElevStrength(n: number) { this.set({ elevStrength: Math.max(1, Math.min(12, Math.round(n))) }); }
@@ -659,8 +724,11 @@ export class Editor {
   }
 
   private showMap(doc: MapDocument) {
+    this.cancelPaste();
     this.endGestures();
     this.ruler = null;
+    // O mouse ainda não passou pelo mapa novo.
+    this.hoverPoint = null;
     this.doc = doc;
     this.history.clear();
     this.set({ docVersion: this.state.docVersion + 1, selection: null, area: null });
@@ -675,6 +743,7 @@ export class Editor {
   /** Seleciona uma passagem do mapa aberto (pela lista da aba Campanha). */
   selectLink(id: string) {
     if (!this.doc.links.get(id)) return;
+    this.cancelPaste();
     this.endGestures();
     this.set({ tool: 'select', selection: { layer: 'links', id } });
     this.refreshOverlay();
@@ -719,11 +788,14 @@ export class Editor {
   /** Raio do pincel em células, para a ferramenta atual. */
   get brushRadius() {
     const t = this.state.tool;
+    // Retângulo e círculo começam numa célula só; o tamanho vira a grossura da borda.
+    if ((t === 'brush' || t === 'eraser') && (this.state.paintShape === 'rect' || this.state.paintShape === 'ellipse')) return 0;
     return t === 'brush' || t === 'eraser' || t === 'fog' || t === 'elevation' ? this.state.brushSize - 1 : 0;
   }
 
   /** Células que a ferramenta afetaria se o usuário clicasse aqui (para a prévia). */
   previewCells(cell: Cell): Cell[] {
+    if (this.shapeDrag) return [];
     const t = this.state.tool;
     if ((t !== 'brush' && t !== 'eraser' && t !== 'bucket' && t !== 'fog' && t !== 'elevation') || !this.toolLayerEditable) return [];
     return this.doc.grid.cellsInRadius(cell, this.brushRadius);
@@ -733,23 +805,29 @@ export class Editor {
   pointerDown(p: Point, mods: PointerMods = {}) {
     const { tool } = this.state;
     const grid = this.doc.grid;
+    if (this.paste) {
+      this.paste.pressed = true;
+      return this.movePaste(p);
+    }
     if (!this.toolLayerEditable) return;
     if (tool === 'select') return this.selectAt(p, !!mods.shift);
     if (tool === 'ruler') {
-      const c = this.snapCellCenter(p);
+      const shape = this.state.rulerShape;
+      const c = (shape && snapAreaOrigin(grid, shape, p)) ?? this.snapCellCenter(p);
       this.rulerDrag = { a: c, b: c };
-      this.ruler = this.measure(c, c);
+      this.ruler = this.measure(c, c, shape ?? undefined);
       this.refreshOverlay();
       return;
     }
     if (tool === 'path') return mods.alt ? this.erasePathAt(p) : this.startPath(p, mods);
     if (tool === 'note') return this.placeNote(p);
+    if (tool === 'label') return this.labelAt(p, !!mods.shift);
     if (tool === 'link') return this.placeLink(p);
     if (tool === 'wall' || tool === 'door') {
       if (mods.alt) return this.eraseWallAt(p);
       if (tool === 'door') return this.placeDoor(p);
       const start = snapToVertex(grid, p);
-      this.wallDrag = { start, end: start, rect: !!mods.shift };
+      this.wallDrag = { start, end: start, shape: this.dragWallShape(mods) };
       this.refreshOverlay();
       return;
     }
@@ -789,6 +867,14 @@ export class Editor {
       return;
     }
     if (tool === 'brush' || tool === 'eraser') {
+      const { paintShape } = this.state;
+      if (paintShape !== 'free') {
+        const a = grid.worldToCell(p);
+        if (!a) return;
+        this.shapeDrag = { shape: paintShape, a, b: a, value: tool === 'eraser' ? EMPTY : this.state.terrain };
+        this.refreshOverlay();
+        return;
+      }
       const cmd = new PaintCommand(this.doc.terrain, tool === 'brush' ? 'Pincel' : 'Borracha');
       this.stroke = { cmd, last: p, value: tool === 'eraser' ? EMPTY : this.state.terrain };
       this.paintSegment(p, p);
@@ -796,10 +882,15 @@ export class Editor {
   }
 
   pointerMove(p: Point, mods: PointerMods = {}) {
+    if (this.paste) return this.movePaste(p);
     if (this.pathDrag) return this.dragPath(p, mods);
+    if (this.shapeDrag) return this.dragShape(p, !!mods.shift);
     if (this.wallDrag) {
-      this.wallDrag.end = snapToVertex(this.doc.grid, p);
-      this.wallDrag.rect = !!mods.shift;
+      const { grid } = this.doc;
+      const { start } = this.wallDrag;
+      const end = snapToVertex(grid, p);
+      this.wallDrag.shape = this.dragWallShape(mods);
+      this.wallDrag.end = mods.shift && this.state.wallShape !== 'line' ? snapToVertex(grid, squarePoint(grid, start, end)) : end;
       this.refreshOverlay();
       return;
     }
@@ -812,7 +903,7 @@ export class Editor {
     if (this.groupDrag) return this.dragGroup(p);
     if (this.rulerDrag) {
       this.rulerDrag.b = this.snapCellCenter(p);
-      this.ruler = this.measure(this.rulerDrag.a, this.rulerDrag.b);
+      this.ruler = this.measure(this.rulerDrag.a, this.rulerDrag.b, this.ruler?.shape);
       this.refreshOverlay();
       return;
     }
@@ -821,13 +912,24 @@ export class Editor {
     this.stroke.last = p;
   }
 
-  pointerUp() {
+  pointerUp(mods: PointerMods = {}) {
+    if (this.paste) {
+      if (this.paste.pressed) { this.paste.pressed = false; this.dropPaste(!!mods.shift); }
+      return;
+    }
+    if (this.shapeDrag) return this.finishShape();
     if (this.pathDrag) return this.finishPath();
     if (this.wallDrag) return this.finishWall();
     if (this.moveDrag) return this.finishMove();
     if (this.boxDrag) return this.finishBox();
     if (this.groupDrag) return this.finishGroup();
-    if (this.rulerDrag) { this.rulerDrag = null; return; }
+    if (this.rulerDrag) {
+      const { a, b } = this.rulerDrag;
+      this.rulerDrag = null;
+      // Um clique sem arrastar não faz uma área.
+      if (this.ruler?.shape && a.x === b.x && a.y === b.y) this.clearRuler();
+      return;
+    }
     if (!this.stroke) return;
     this.history.push(this.stroke.cmd);
     this.stroke = null;
@@ -837,13 +939,14 @@ export class Editor {
   hover(p: Point | null, mods: { alt?: boolean } = {}) {
     this.hoverPoint = p;
     this.hoverAlt = !!mods.alt;
+    if (this.paste && p) return this.movePaste(p);
     this.refreshOverlay();
   }
 
-  get isStroking() { return this.stroke !== null || this.pathDrag !== null || this.wallDrag !== null || this.moveDrag !== null || this.boxDrag !== null || this.groupDrag !== null; }
+  get isStroking() { return this.stroke !== null || this.shapeDrag !== null || this.pathDrag !== null || this.wallDrag !== null || this.moveDrag !== null || this.boxDrag !== null || this.groupDrag !== null; }
 
   /** Distância em células (diagonal conta 1 no grid quadrado, como na maioria dos sistemas) e em metros. */
-  measure(a: Point, b: Point): Ruler {
+  measure(a: Point, b: Point, shape?: AreaShape): Ruler {
     const grid = this.doc.grid;
     const ca = grid.worldToCell(a), cb = grid.worldToCell(b);
     let cells = 0;
@@ -852,7 +955,7 @@ export class Editor {
         ? Math.max(Math.abs(ca.col - cb.col), Math.abs(ca.row - cb.row))
         : Math.round(grid.distance(ca, cb));
     }
-    return { a, b, cells, meters: Math.round(cells * this.doc.options.cellMeters * 10) / 10 };
+    return { a, b, cells, meters: Math.round(cells * this.doc.options.cellMeters * 10) / 10, ...(shape ? { shape } : {}) };
   }
 
   clearRuler() {
@@ -876,6 +979,7 @@ export class Editor {
     if (!sel) return;
     if (sel.layer === 'objects') this.commit(this.doc.objects, 'Apagar objeto', [[sel.id, null]]);
     else if (sel.layer === 'notes') this.commit(this.doc.notes, 'Apagar nota', [[sel.id, null]]);
+    else if (sel.layer === 'labels') this.commit(this.doc.labels, 'Apagar rótulo', [[sel.id, null]]);
     else if (sel.layer === 'links') this.commit(this.doc.links, 'Apagar passagem', [[sel.id, null]]);
     else if (sel.layer === 'paths') this.commit(this.doc.paths, this.selectedPath()?.terrain === WATER_ID ? 'Apagar rio' : 'Apagar estrada', [[sel.id, null]]);
     else this.commit(this.doc.tokens, 'Apagar token', [[sel.id, null]]);
@@ -883,6 +987,8 @@ export class Editor {
   }
 
   rotateSelection(deg: number) {
+    const l = this.selectedLabel();
+    if (l) return this.updateLabel({ rot: l.rot + deg });
     const o = this.selectedObject();
     if (!o) return;
     this.commit(this.doc.objects, 'Girar objeto', [[o.id, { ...o, rot: (((o.rot + deg) % 360) + 360) % 360 }]]);
@@ -892,6 +998,7 @@ export class Editor {
   resizeSelection(step: 1 | -1) {
     const sel = this.state.selection;
     if (sel?.layer === 'paths') return this.stepPathWidth(step);
+    if (sel?.layer === 'labels') return this.updateLabel({ size: stepLabelSize(this.labelSize, step) });
     if (sel?.layer === 'tokens') {
       const t = this.doc.tokens.get(sel.id);
       if (!t) return;
@@ -975,6 +1082,7 @@ export class Editor {
   /** Seleciona o token (ferramenta Selecionar), por exemplo ao clicar na lista de iniciativa. */
   selectToken(id: string) {
     if (!this.doc.tokens.get(id)) return;
+    this.cancelPaste();
     this.endGestures();
     this.set({ tool: 'select', selection: { layer: 'tokens', id } });
     this.refreshOverlay();
@@ -1005,6 +1113,31 @@ export class Editor {
   setNoteText(text: string) {
     const n = this.selectedNote();
     if (n && n.text !== text) this.commit(this.doc.notes, 'Editar nota', [[n.id, { ...n, text }]]);
+  }
+
+  // ---- rótulos
+  selectedLabel() {
+    const sel = this.state.selection;
+    return sel?.layer === 'labels' ? this.doc.labels.get(sel.id) ?? null : null;
+  }
+
+  /** Tamanho do rótulo selecionado ou dos próximos, em células. */
+  get labelSize() { return this.selectedLabel()?.size ?? this.state.labelSize; }
+
+  /** Muda texto, tamanho ou rotação do rótulo selecionado. O tamanho vale também para os próximos. */
+  updateLabel(patch: { text?: string; size?: number; rot?: number }) {
+    if (patch.size !== undefined) this.set({ labelSize: clampLabelSize(patch.size) });
+    const l = this.selectedLabel();
+    if (!l) return;
+    const next: MapLabel = {
+      ...l,
+      ...(patch.text !== undefined ? { text: cleanLabelText(patch.text) } : {}),
+      ...(patch.size !== undefined ? { size: clampLabelSize(patch.size) } : {}),
+      ...(patch.rot !== undefined ? { rot: normalizeRotation(patch.rot) } : {}),
+    };
+    if (next.text === l.text && next.size === l.size && next.rot === l.rot) return;
+    const label = patch.text !== undefined ? 'Editar rótulo' : patch.size !== undefined ? 'Tamanho do rótulo' : 'Girar rótulo';
+    this.commit(this.doc.labels, label, [[l.id, next]]);
   }
 
   /** Marca o token selecionado como personagem de jogador (a visão dele revela a névoa). */
@@ -1191,6 +1324,7 @@ export class Editor {
       const n = this.doc.notes.all().reverse().find((n) => hitNote(n, cell, p));
       if (n) hit = { layer: 'notes', id: n.id };
     }
+    if (!hit) hit = this.labelHit(p);
     if (!hit && this.layerUsable('objects')) {
       const o = this.doc.objects.all().reverse().find((o) => hitObject(o, cell, p));
       if (o) hit = { layer: 'objects', id: o.id };
@@ -1219,6 +1353,16 @@ export class Editor {
       this.refreshOverlay();
       return;
     }
+    this.startMoveDrag(p, hit);
+  }
+
+  private labelHit(p: Point): Selection {
+    if (!this.layerUsable('labels')) return null;
+    const l = this.doc.labels.all().reverse().find((l) => hitLabel(l, this.doc.grid.cellSize, p));
+    return l ? { layer: 'labels', id: l.id } : null;
+  }
+
+  private startMoveDrag(p: Point, hit: NonNullable<Selection>) {
     this.set({ selection: hit, area: null });
     const item = this.layerOf(hit.layer).get(hit.id)!;
     this.moveDrag = { layer: hit.layer, id: hit.id, dx: item.x - p.x, dy: item.y - p.y, before: item, moved: false };
@@ -1232,6 +1376,8 @@ export class Editor {
     const raw = { x: p.x + d.dx, y: p.y + d.dy };
     const pos = d.layer === 'notes' || d.layer === 'paths' || free ? raw : d.layer === 'tokens' || d.layer === 'links' ? this.snapCellCenter(raw) : this.snapHalf(raw);
     if (pos.x === item.x && pos.y === item.y) return;
+    // Fora do mapa os jogadores não veriam o rótulo.
+    if (d.layer === 'labels' && !this.doc.grid.worldToCell(pos)) return;
     d.moved = true;
     layer.put(d.id, { ...item, ...pos });
     layer.emit();
@@ -1246,7 +1392,7 @@ export class Editor {
     if (!after) return;
     // O item já está na posição final; o comando guarda o "antes" para desfazer.
     layer.put(d.id, d.before);
-    const label = { objects: 'Mover objeto', notes: 'Mover nota', links: 'Mover passagem', paths: isRiver(d.before as MapPath) ? 'Mover rio' : 'Mover estrada', tokens: 'Mover token' }[d.layer];
+    const label = { objects: 'Mover objeto', notes: 'Mover nota', labels: 'Mover rótulo', links: 'Mover passagem', paths: isRiver(d.before as MapPath) ? 'Mover rio' : 'Mover estrada', tokens: 'Mover token' }[d.layer];
     this.commit(layer, label, [[d.id, after]]);
   }
 
@@ -1302,7 +1448,7 @@ export class Editor {
     const walls = this.layerUsable('walls') ? this.doc.walls.all().filter((w) => near(w.a) && near(w.b)).map((w) => w.id) : [];
     const map = grid.worldBounds();
     const paths = this.layerUsable('paths') ? this.doc.paths.all().filter((p) => pathInRect(p, grid.cellSize, rect, map)).map((p) => p.id) : [];
-    return { rect, cells, elevation, walls, paths, objects: ids('objects'), tokens: ids('tokens'), notes: ids('notes'), links: ids('links') };
+    return { rect, cells, elevation, walls, paths, objects: ids('objects'), tokens: ids('tokens'), notes: ids('notes'), labels: ids('labels'), links: ids('links') };
   }
 
   /** Ids de uma camada que a seleção em área considera agora (respeita o filtro). */
@@ -1325,6 +1471,7 @@ export class Editor {
 
   /** Seleciona o mapa inteiro (Ctrl+A). */
   selectAll() {
+    this.cancelPaste();
     this.endGestures();
     if (this.state.tool !== 'select') this.setTool('select');
     this.set({ selection: null, area: this.areaInRect(this.doc.grid.worldBounds()) });
@@ -1336,7 +1483,7 @@ export class Editor {
       ...area,
       elevation: area.elevation.filter((c) => this.doc.elevation.getCell(c) !== ELEV_ZERO),
       walls: area.walls.filter((id) => !!this.doc.walls.get(id)),
-      objects: keep('objects'), tokens: keep('tokens'), notes: keep('notes'), links: keep('links'), paths: keep('paths'),
+      objects: keep('objects'), tokens: keep('tokens'), notes: keep('notes'), labels: keep('labels'), links: keep('links'), paths: keep('paths'),
     };
   }
 
@@ -1366,7 +1513,7 @@ export class Editor {
         cells: mergeCells(prev.cells, area.cells), elevation: mergeCells(prev.elevation, area.elevation),
         walls: merge(prev.walls, area.walls),
         objects: merge(prev.objects, area.objects), tokens: merge(prev.tokens, area.tokens),
-        notes: merge(prev.notes, area.notes), links: merge(prev.links, area.links),
+        notes: merge(prev.notes, area.notes), labels: merge(prev.labels, area.labels), links: merge(prev.links, area.links),
         paths: merge(prev.paths, area.paths),
       };
     }
@@ -1407,7 +1554,7 @@ export class Editor {
     } else {
       // O item agarrado encaixa como de costume; os outros andam o mesmo tanto.
       const raw = { x: anchor.x + dx, y: anchor.y + dy };
-      const snapped = d.anchor!.layer === 'notes' || d.anchor!.layer === 'paths' ? raw : d.anchor!.layer === 'objects' ? this.snapHalf(raw) : this.snapCellCenter(raw);
+      const snapped = d.anchor!.layer === 'notes' || d.anchor!.layer === 'paths' ? raw : d.anchor!.layer === 'objects' || d.anchor!.layer === 'labels' ? this.snapHalf(raw) : this.snapCellCenter(raw);
       dx = snapped.x - anchor.x; dy = snapped.y - anchor.y;
     }
     if (dx === d.delta.x && dy === d.delta.y) return;
@@ -1610,6 +1757,196 @@ export class Editor {
     return this.doc[id] as ItemLayer<AreaItem>;
   }
 
+  // ---- copiar, colar e duplicar
+  /** O que está selecionado agora (um item ou a área, com o filtro dela), pronto para colar. */
+  private clipSelection(): Clip | null {
+    this.endGestures();
+    const { area, selection } = this.state;
+    if (area) {
+      return makeClip(this.doc, {
+        rect: area.rect, cells: this.activeCells(area), elevation: this.activeElevation(area), walls: this.activeWalls(area),
+        items: ITEM_LAYERS.flatMap((layer) => this.activeIds(area, layer).map((id) => ({ layer, id }))),
+      });
+    }
+    return selection ? makeClip(this.doc, { rect: null, cells: [], elevation: [], walls: [], items: [selection] }) : null;
+  }
+
+  /** Ctrl+C. */
+  copySelection(): boolean {
+    if (this.paste) return false;
+    const clipboard = this.clipSelection();
+    if (clipboard) this.set({ clipboard });
+    return !!clipboard;
+  }
+
+  /** Ctrl+V: mostra o fantasma do que foi copiado, que segue o mouse até um clique soltar. */
+  startPaste(): boolean {
+    const { clipboard } = this.state;
+    if (clipboard) this.startPlacing(clipboard);
+    return !!clipboard;
+  }
+
+  /** Ctrl+D: uma cópia da seleção já no mouse, sem mexer no que Ctrl+C guardou. */
+  duplicateSelection(): boolean {
+    if (this.paste) return false;
+    const clip = this.clipSelection();
+    if (clip) this.startPlacing(clip);
+    return !!clip;
+  }
+
+  private startPlacing(clip: Clip) {
+    const at = this.hoverPoint && this.doc.grid.worldToCell(this.hoverPoint) ? this.hoverPoint : this.viewCenter?.() ?? clip.ref;
+    this.cancelPaste();
+    this.endGestures();
+    this.ruler = null;
+    const { tool, selection, area } = this.state;
+    this.paste = { delta: { x: 0, y: 0 }, pressed: false, back: { tool, selection, area } };
+    this.set({ placing: clip, tool: 'select', selection: null, area: null });
+    this.movePaste(at);
+  }
+
+  /** Esc: desiste de colar e volta para a ferramenta e a seleção de antes. */
+  cancelPaste() {
+    if (!this.paste) return;
+    const { tool, selection, area } = this.paste.back;
+    this.paste = null;
+    const alive = selection && this.doc[selection.layer].get(selection.id);
+    this.set({ placing: null, tool, selection: alive ? selection : null, area: area && nonEmptyArea(this.pruneArea(area)) });
+    this.refreshOverlay();
+  }
+
+  private movePaste(p: Point) {
+    const d = this.paste!;
+    const { ref, rect, items } = this.state.placing!;
+    const { grid } = this.doc;
+    const cell = nearestCell(grid, p);
+    if (cell) {
+      const layer = rect ? null : items[0].layer;
+      // Um item só encaixa como quando é arrastado; o resto anda de célula em célula.
+      const to = layer === 'notes' || layer === 'paths' ? p : layer === 'objects' || layer === 'labels' ? this.snapHalf(p) : grid.cellToWorld(cell);
+      d.delta = { x: to.x - ref.x, y: to.y - ref.y };
+    }
+    this.refreshOverlay();
+  }
+
+  /** Setas do teclado: o fantasma anda uma célula. */
+  nudgePaste(dir: Point): boolean {
+    if (!this.paste || !this.state.placing) return false;
+    const { ref } = this.state.placing;
+    const { delta } = this.paste;
+    const { grid } = this.doc;
+    const at = { x: ref.x + delta.x, y: ref.y + delta.y };
+    const cell = nearestCell(grid, at);
+    const next = cell && { col: cell.col + dir.x, row: cell.row + dir.y };
+    if (next && next.col >= 0 && next.row >= 0 && next.col < grid.cols && next.row < grid.rows) this.movePaste(grid.cellToWorld(next));
+    return true;
+  }
+
+  /** Partes do que está sendo colado que este mapa não aceita agora. */
+  pasteBlocked(clip: Clip): { grid: boolean; layers: LayerId[] } {
+    const kinds: [LayerId, number][] = [
+      ['terrain', clip.cells.length], ['elevation', clip.elevation.length], ['walls', clip.walls.length],
+      ...ITEM_LAYERS.map((l): [LayerId, number] => [l, clip.items.filter((i) => i.layer === l).length]),
+    ];
+    return {
+      grid: clip.grid !== this.doc.grid.kind && clip.cells.length + clip.elevation.length + clip.walls.length > 0,
+      layers: kinds.filter(([l, n]) => n && !this.layerUsable(l)).map(([l]) => l),
+    };
+  }
+
+  /**
+   * Solta o que está sendo colado, num passo só do histórico, e o deixa
+   * selecionado. Com `keep`, o fantasma continua para soltar outra cópia.
+   * Devolve false se nada coube (fora do mapa ou camadas travadas).
+   */
+  dropPaste(keep = false): boolean {
+    const clip = this.state.placing;
+    if (!this.paste || !clip) return false;
+    const { doc } = this;
+    const { grid } = doc;
+    const { x: dx, y: dy } = this.paste.delta;
+    const sameGrid = clip.grid === grid.kind;
+    const label = 'Colar';
+
+    const paint = (layer: TerrainLayer, id: LayerId, cells: ClipCell[]) => {
+      const cmd = new PaintCommand(layer, label);
+      const done: Cell[] = [];
+      if (sameGrid && this.layerUsable(id)) {
+        for (const c of cells) {
+          const to = grid.worldToCell({ x: c.x + dx, y: c.y + dy });
+          if (to) { cmd.paint(to.col, to.row, c.v); done.push(to); }
+        }
+        cmd.flush();
+      }
+      return { cmd, done };
+    };
+    const terrain = paint(doc.terrain, 'terrain', clip.cells);
+    const elevation = paint(doc.elevation, 'elevation', clip.elevation);
+
+    const map = grid.worldBounds();
+    const walls: [string, WallSegment][] = [];
+    if (sameGrid && this.layerUsable('walls')) {
+      for (const w of clip.walls) {
+        const a = this.shiftVertex(w.a, dx, dy), b = this.shiftVertex(w.b, dx, dy);
+        if (!insideRect(map, a) || !insideRect(map, b)) continue;
+        const id = newId(w.kind === 'door' ? 'd' : 'w');
+        walls.push([id, { ...w, id, a, b }]);
+      }
+    }
+
+    const names = doc.tokens.all().map((t) => t.name);
+    const groups = new Map<SelectableLayer, [string, AreaItem][]>();
+    for (const { layer, item } of clip.items) {
+      if (!this.layerUsable(layer)) continue;
+      const to = { x: item.x + dx, y: item.y + dy };
+      const next = { ...structuredClone(item), ...to, id: newId(ID_PREFIX[layer]) };
+      if (layer === 'paths' ? !pathInRect(next as MapPath, grid.cellSize, map, map) : !grid.worldToCell(to)) continue;
+      if (layer === 'tokens') {
+        const t = next as Token;
+        if (grid.kind === 'hex' || !sameGrid) Object.assign(t, this.snapCellCenter(to));
+        t.name = copyName(t.name, names);
+        names.push(t.name);
+      } else if (layer === 'links') {
+        // Uma passagem não leva ao próprio mapa nem a um que já saiu da campanha.
+        const l = next as MapLink;
+        if (l.target === doc.id || !this.findMap(l.target)) l.target = '';
+      }
+      if (!groups.has(layer)) groups.set(layer, []);
+      groups.get(layer)!.push([next.id, next]);
+    }
+
+    if (!terrain.done.length && !elevation.done.length && !walls.length && !groups.size) return false;
+
+    // As imagens próprias vão junto para o mapa novo (sem uso, elas não entram no arquivo).
+    const missing = clip.assets.filter((a) => !doc.assets.get(a.id));
+    for (const a of missing) doc.assets.put(a.id, a);
+    if (missing.length) doc.assets.emit();
+
+    const ids = (l: SelectableLayer) => (groups.get(l) ?? []).map(([id]) => id);
+    let selection: Selection = null;
+    let area: AreaSelection | null = null;
+    if (clip.rect) {
+      area = {
+        rect: { ...clip.rect, x: clip.rect.x + dx, y: clip.rect.y + dy }, cells: terrain.done, elevation: elevation.done, walls: walls.map(([id]) => id),
+        paths: ids('paths'), objects: ids('objects'), tokens: ids('tokens'), notes: ids('notes'), labels: ids('labels'), links: ids('links'),
+      };
+    } else {
+      const [layer, changes] = [...groups][0];
+      selection = { layer, id: changes[0][0] };
+    }
+    // Desfazer tira também a caixa que ficou em volta da cópia.
+    const pastedRect = area?.rect;
+    const box: Command = {
+      label, isEmpty: () => true, apply: () => {},
+      revert: () => { if (pastedRect && this.state.area && sameRect(this.state.area.rect, pastedRect)) this.set({ area: null }); },
+    };
+    if (!keep) this.paste = null;
+    this.commitGroup(label, [...groups].map(([l, changes]) => ({ layer: this.layerOf(l), changes })), [terrain.cmd, elevation.cmd, box], walls);
+    if (!keep) this.set({ placing: null, tool: 'select', selection, area });
+    this.refreshOverlay();
+    return true;
+  }
+
   // ---- estradas e rios
   /** Troca entre estrada e rio, ou o piso da estrada. Com um caminho selecionado, muda ele. */
   setPathStyle(mode: PathMode, roadTerrain = this.state.roadTerrain) {
@@ -1700,14 +2037,55 @@ export class Editor {
     this.refreshOverlay();
   }
 
+  // ---- formas do Pincel e da Borracha
+  private dragShape(p: Point, shift: boolean) {
+    const d = this.shapeDrag!;
+    const { grid } = this.doc;
+    const cell = nearestCell(grid, p);
+    if (!cell) return;
+    const b = shift ? constrainCell(grid, d.shape, d.a, cell) : cell;
+    if (sameCell(b, d.b)) return;
+    d.b = b;
+    this.refreshOverlay();
+  }
+
+  private shapeDragCells() {
+    const { shape, a, b } = this.shapeDrag!;
+    return shapeCells(this.doc.grid, shape, a, b, { fill: this.state.shapeFill, size: this.state.brushSize });
+  }
+
+  private finishShape() {
+    const { shape, value } = this.shapeDrag!;
+    const cells = this.shapeDragCells();
+    this.shapeDrag = null;
+    const name = { rect: 'Retângulo', ellipse: 'Círculo', line: 'Linha' }[shape];
+    const cmd = new PaintCommand(this.doc.terrain, value === EMPTY ? `Apagar ${name.toLowerCase()}` : name);
+    for (const c of cells) cmd.paint(c.col, c.row, value);
+    cmd.flush();
+    this.history.push(cmd);
+    this.refreshOverlay();
+  }
+
   // ---- paredes e portas
+  /** Shift com a parede reta vira uma sala; nas salas, deixa a caixa quadrada. */
+  private dragWallShape(mods: PointerMods): WallShape {
+    const { wallShape } = this.state;
+    return wallShape === 'line' && mods.shift ? 'rect' : wallShape;
+  }
+
+  private wallSegments(start: Point, end: Point, shape: WallShape): [Point, Point][] {
+    if (shape === 'rect') return rectangleSegments(start, end);
+    const round = shape === 'ellipse' ? roundRoomSegments(this.doc.grid, start, end) : [];
+    return round.length ? round : [[start, end]];
+  }
+
   private finishWall() {
-    const { start, end, rect } = this.wallDrag!;
+    const { start, end, shape } = this.wallDrag!;
     this.wallDrag = null;
     this.refreshOverlay();
     if (samePoint(start, end)) return;
-    const segs = rect ? rectangleSegments(start, end) : [[start, end] as [typeof start, typeof end]];
-    this.commit(this.doc.walls, rect ? 'Sala' : 'Parede', segs.map(([a, b]) => {
+    const segs = this.wallSegments(start, end, shape);
+    this.commit(this.doc.walls, { line: 'Parede', rect: 'Sala', ellipse: 'Sala redonda' }[shape], segs.map(([a, b]) => {
       const id = newId('w');
       return [id, { id, a, b, kind: 'wall', ...styleField(this.state.wallStyle) }];
     }));
@@ -1757,6 +2135,18 @@ export class Editor {
     const id = newId('n');
     this.commit(this.doc.notes, 'Nota', [[id, { id, x: p.x, y: p.y, text: '' }]]);
     this.set({ selection: { layer: 'notes', id } });
+  }
+
+  /** Ferramenta Rótulo: num rótulo que já existe, seleciona e arrasta; no resto do mapa, cria outro. */
+  private labelAt(p: Point, free: boolean) {
+    const hit = this.labelHit(p);
+    if (hit) return this.startMoveDrag(p, hit);
+    if (!this.doc.grid.worldToCell(p)) return;
+    const snapped = this.snapHalf(p);
+    const pos = free || !this.doc.grid.worldToCell(snapped) ? p : snapped;
+    const id = newId('r');
+    this.commit(this.doc.labels, 'Rótulo', [[id, { id, x: pos.x, y: pos.y, text: '', size: this.state.labelSize, rot: 0 }]]);
+    this.set({ selection: { layer: 'labels', id } });
   }
 
   private placeLink(p: Point) {
@@ -1821,12 +2211,15 @@ export class Editor {
     const { tool } = this.state;
     const grid = this.doc.grid;
     let wallPreview: Overlay['wallPreview'] = null;
+    let size: Overlay['size'] = null;
     let doorPreview: Overlay['doorPreview'] = null;
     let eraseTarget: Overlay['eraseTarget'] = null;
     const editable = this.toolLayerEditable;
     if (this.wallDrag) {
-      const { start, end, rect } = this.wallDrag;
-      wallPreview = { segments: rect ? rectangleSegments(start, end) : [[start, end]], snap: end };
+      const { start, end, shape } = this.wallDrag;
+      wallPreview = { segments: this.wallSegments(start, end, shape), snap: end };
+      const w = Math.abs(end.x - start.x) / grid.cellSize, h = Math.abs(end.y - start.y) / grid.cellSize;
+      if (shape !== 'line' && grid.kind === 'square' && w && h) size = { text: `${w} × ${h} células`, at: { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y) } };
     } else if (this.hoverPoint && editable && (tool === 'wall' || tool === 'door')) {
       if (this.hoverAlt) eraseTarget = hitSegment(this.doc.walls.all(), this.hoverPoint, grid.cellSize * 0.3);
       else if (tool === 'wall') wallPreview = { segments: [], snap: snapToVertex(grid, this.hoverPoint) };
@@ -1843,12 +2236,23 @@ export class Editor {
       const { a, b } = this.boxDrag;
       marquee = this.areaInRect({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
     }
-    this.overlay = { wallPreview, doorPreview, eraseTarget, pathPreview, erasePath, ruler: this.ruler, marquee };
+    let shape: Overlay['shape'] = null;
+    if (this.shapeDrag) {
+      const { shape: kind, a, b, value } = this.shapeDrag;
+      const rect = cellsRect(grid, a, b);
+      shape = { cells: this.shapeDragCells(), rect, kind, erase: value === EMPTY };
+      const w = Math.abs(a.col - b.col) + 1, h = Math.abs(a.row - b.row) + 1;
+      const long = Math.round(grid.kind === 'square' ? Math.max(w, h) : grid.distance(a, b) + 1);
+      size = { text: kind === 'line' ? `${long} ${long === 1 ? 'célula' : 'células'}` : `${w} × ${h} células`, at: { x: rect.x, y: rect.y } };
+    }
+    const ghost = this.paste && this.state.placing ? { clip: this.state.placing, delta: this.paste.delta } : null;
+    this.overlay = { wallPreview, doorPreview, eraseTarget, pathPreview, erasePath, ruler: this.ruler, marquee, shape, size, ghost };
     this.overlayListeners.forEach((fn) => fn());
   }
 
   private endGestures() {
-    if (this.stroke || this.pathDrag || this.wallDrag || this.moveDrag || this.rulerDrag || this.boxDrag || this.groupDrag) this.pointerUp();
+    if (this.paste) { this.paste.pressed = false; return; }
+    if (this.stroke || this.shapeDrag || this.pathDrag || this.wallDrag || this.moveDrag || this.rulerDrag || this.boxDrag || this.groupDrag) this.pointerUp();
   }
 
   private paintSegment(a: Point, b: Point) {
@@ -1890,6 +2294,13 @@ export function nextTemplateName(base: string, used: string[]) {
   const set = new Set(used);
   if (!set.has(base)) return base;
   for (let i = 2; ; i++) if (!set.has(`${base} ${i}`)) return `${base} ${i}`;
+}
+
+/** Nome para a cópia de um token: "Goblin 2" vira "Goblin 3", "B" vira a próxima letra livre. */
+export function copyName(name: string, used: string[]) {
+  if (!used.includes(name)) return name;
+  if (/^[A-Z]\d*$/.test(name)) return nextTokenName(used);
+  return nextTemplateName(name.replace(/ \d+$/, ''), used);
 }
 
 /** Próximo nome livre: A, B, C... Z, depois A2, B2... */
@@ -1939,5 +2350,5 @@ function sameRect(a: Rect, b: Rect) {
 }
 
 function nonEmptyArea(a: AreaSelection): AreaSelection | null {
-  return a.cells.length || a.elevation.length || a.walls.length || a.objects.length || a.tokens.length || a.notes.length || a.links.length || a.paths.length ? a : null;
+  return a.cells.length || a.elevation.length || a.walls.length || a.objects.length || a.tokens.length || a.notes.length || a.labels.length || a.links.length || a.paths.length ? a : null;
 }

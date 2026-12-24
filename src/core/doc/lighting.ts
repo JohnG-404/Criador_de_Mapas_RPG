@@ -114,7 +114,7 @@ export function cellsSeenByPlayers(doc: MapDocument): Set<number> {
  * Testa se a escuridão esconde um token dos jogadores. Personagens de jogador
  * nunca somem; os outros precisam estar na luz ou na visão no escuro de alguém.
  */
-export function darknessHides(doc: MapDocument): (t: Token) => boolean {
+export function darknessHides(doc: MapDocument): (t: Point & Pick<Token, 'pc'>) => boolean {
   if (doc.ambient.get() !== 'escuro') return () => false;
   const shown = litCells(doc);
   const walls = doc.walls.all();

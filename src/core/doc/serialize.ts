@@ -8,6 +8,7 @@ import { cleanGlow, cleanWeather, CLEAR_WEATHER, sameWeather, type Weather } fro
 import { cleanSound, type MapSound } from './sound';
 import { AMBIENTS, cleanLight, type Ambient } from './lighting';
 import { cleanPaths, type MapPath } from './paths';
+import { cleanLabels, type MapLabel } from './labels';
 import { clampLevel, ELEV_ZERO, hasRelief } from './elevation';
 
 /** Formato do arquivo .rpgmap (JSON). */
@@ -28,6 +29,8 @@ export interface MapFile {
   objects: MapObject[];
   tokens: Token[];
   notes?: Note[];
+  /** Rótulos de texto (ausente = nenhum, como nos arquivos antigos). */
+  labels?: MapLabel[];
   /** Passagens para outros mapas da campanha. */
   links?: MapLink[];
   /** Imagens importadas (só as usadas por algum objeto). */
@@ -65,6 +68,7 @@ export function serializeDoc(doc: MapDocument): MapFile {
     objects: doc.objects.all(),
     tokens: doc.tokens.all(),
     notes: doc.notes.all(),
+    ...(doc.labels.size ? { labels: doc.labels.all() } : {}),
     ...(doc.links.size ? { links: doc.links.all() } : {}),
     assets: usedAssets(doc),
     ...(doc.background ? { background: doc.background } : {}),
@@ -163,6 +167,7 @@ export function parseMap(text: string | MapFile): MapDocument {
       doc.notes.put(n.id, { id: n.id, x: n.x, y: n.y, text: typeof n.text === 'string' ? n.text.slice(0, 2000) : '' });
     }
   }
+  for (const l of cleanLabels(f.labels)) doc.labels.put(l.id, l);
   for (const l of arr(f.links)) {
     if (typeof l?.id === 'string' && finite(l.x) && finite(l.y)) {
       doc.links.put(l.id, {

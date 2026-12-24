@@ -19,7 +19,7 @@ import { AccountDialog } from './AccountDialog';
 import { CLOUD_QUERY, CloudError, cloudRefFromUrl, loadFromCloud, setCurrentCloudMap } from '../online/cloud';
 import { authErrorFromUrl, authStore, shouldStartAuth, startAuth } from '../online/auth';
 import type { HostedRoom } from '../online/room';
-import { MarkBoard } from '../online/marks';
+import { MarkBoard, shareGmAreas } from '../online/marks';
 import { GenerateDialog } from './GenerateDialog';
 import { NewMapDialog } from './NewMapDialog';
 import { ExampleMapDialog } from './ExampleMapDialog';
@@ -28,6 +28,7 @@ import { UpdateBanner } from './UpdateBanner';
 import { useAppUpdate } from './useAppUpdate';
 import { ToolOptions } from './ToolOptions';
 import { useShortcuts } from './useShortcuts';
+import { clipSummary, PasteBar } from './PastePanel';
 import { AccessibilityDialog } from './a11y/AccessibilityDialog';
 import { UiIcon } from './icons';
 import { DiceTable } from '../table/DiceTable';
@@ -191,8 +192,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     savingRef.current = { flush: saving.flush, failed: false };
     const offClose = beforeDesktopClose(saving.flush);
     const broadcast = startPlayerBroadcast(editor, dice, marks);
+    const stopAreas = shareGmAreas(editor, marks);
     broadcastRef.current = broadcast;
-    return () => { offPending(); offClose(); saving.stop(); savingRef.current = null; broadcast.stop(); broadcastRef.current = null; };
+    return () => { offPending(); offClose(); saving.stop(); savingRef.current = null; stopAreas(); broadcast.stop(); broadcastRef.current = null; };
   }, [editor, autosave, dice, marks]);
 
   useEffect(() => {
@@ -408,6 +410,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   }, [editor]);
 
   useShortcuts(editor, !dialogOpen);
+  useEffect(() => { if (state.clipboard) notify(`Copiado: ${clipSummary(state.clipboard)}`); }, [state.clipboard, notify]);
+  // No tablet e no celular, a gaveta sai da frente do mapa para escolher onde soltar.
+  useEffect(() => { if (state.placing) setOverlay(null); }, [state.placing]);
   const thumbs = useMapThumbs(viewRef, editor, state);
 
   const doc = editor.doc;
@@ -459,6 +464,17 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     { id: 'add-map', label: 'Adicionar mapa à campanha', group: 'Campanha', keywords: 'novo criar', run: () => setAddMapOpen(true) },
     ...SIDE_TABS.map((t): Command => ({ id: `tab-${t.id}`, label: `Abrir ${t.name}`, group: 'Painel', hint: `Ctrl+Alt+${t.key}`, keywords: t.id === 'dados' ? 'rolar rolagem' : t.id === 'iniciativa' ? 'combate turno' : '', run: () => openSideTab(t.id) })),
     ...[{ id: null, name: 'Nenhum' }, ...SOUNDS].map((s): Command => ({ id: `sound-${s.id}`, label: `Som ambiente: ${s.name}`, group: 'Som', keywords: 'música barulho áudio volume', run: () => editor.setSound({ id: s.id }) })),
+    ...(editor.hasSelection ? [
+      { id: 'copy', label: 'Copiar seleção', group: 'Editar', hint: 'Ctrl+C', run: () => { editor.copySelection(); } },
+      { id: 'duplicate', label: 'Duplicar seleção', group: 'Editar', hint: 'Ctrl+D', keywords: 'copiar clonar', run: () => { editor.duplicateSelection(); } },
+    ] : []),
+    ...(state.clipboard ? [{ id: 'paste', label: 'Colar', group: 'Editar', hint: 'Ctrl+V', run: () => { editor.startPaste(); } }] : []),
+    ...([['rect', 'Retângulo'], ['ellipse', 'Círculo'], ['line', 'Linha'], ['free', 'Livre']] as const).map(([s, label]): Command => ({
+      id: `paint-${s}`, label: `Pincel: ${label}`, group: 'Forma', keywords: 'terreno pintar desenhar', run: () => { editor.setTool('brush'); editor.setPaintShape(s); },
+    })),
+    ...([['line', 'Parede reta'], ['rect', 'Sala'], ['ellipse', 'Sala redonda']] as const).map(([s, label]): Command => ({
+      id: `wall-${s}`, label, group: 'Forma', keywords: 'parede retângulo círculo torre', run: () => { editor.setTool('wall'); editor.setWallShape(s); },
+    })),
     { id: 'fit', label: 'Enquadrar o mapa', group: 'Ver', hint: '0', run: () => viewRef.current?.fitToMap() },
     { id: 'grid', label: state.showGrid ? 'Ocultar grid' : 'Mostrar grid', group: 'Ver', run: () => editor.setShowGrid(!state.showGrid) },
     { id: '3d', label: show3d ? 'Voltar ao 2D' : 'Ver em 3D', group: 'Ver', run: () => setShow3d((v) => !v) },
@@ -601,6 +617,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           </button>
           <SoundToggle ambience={ambience} />
         </div>
+        {state.placing && <PasteBar editor={editor} clip={state.placing} />}
         {show3d && viewRef.current && (
           <Suspense fallback={null}>
             <View3DPanel editor={editor} view={viewRef.current} showGrid={state.showGrid} showEffects={state.layers.effects.visible} docVersion={state.docVersion} onClose={close3d} />

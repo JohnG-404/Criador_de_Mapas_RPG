@@ -2,6 +2,8 @@ import { Assets, Container, FillPattern, Graphics, Matrix, Sprite, Text, Texture
 import type { MapDocument } from '../core/doc/MapDocument';
 import { objectAsset, type MapObject, type Token } from '../core/doc/objects';
 import { darknessHides, LIGHT_POINT, objectLight } from '../core/doc/lighting';
+import { EMPTY_LABEL_TEXT, labelBox, labelsForPlayers, setLabelMeasurer, type MapLabel } from '../core/doc/labels';
+import { getA11y, subscribeA11y } from '../ui/a11y/settings';
 import { IMAGE_WALL_STYLE, wallStyleOf, type WallSegment } from '../core/doc/walls';
 import { FLAT_OBJECTS, OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from './objectTextures';
 import { TOKEN_ART_URLS, tokenArtKey } from './tokenArt';
@@ -18,12 +20,17 @@ export class ContentRenderer {
   readonly walls = new Container();
   readonly tokens = new Container();
   readonly notes = new Container();
+  /** Nomes de salas, ruas e regiões: os jogadores também veem. */
+  readonly labels = new Container();
+  /** Lugar dos rótulos ainda sem texto (só o mestre vê). */
+  readonly emptyLabels = new Container();
   /** Passagens para outros mapas (só o mestre vê). */
   readonly links = new Container();
   /** O que não tem desenho no mapa: paredes da imagem de fundo e pontos de luz (só o mestre vê). */
   readonly imageWalls = new Graphics();
   readonly lightPoints = new Graphics();
   private linkViews = new Map<string, { root: Container; key: string }>();
+  private labelViews = new Map<string, { view: Text; key: string }>();
   private noteViews = new Map<string, { root: Container; key: string }>();
   private wallGfx = new Graphics();
   private objectTextures = new Map<string, Texture>();
@@ -42,6 +49,7 @@ export class ContentRenderer {
   }
 
   async load() {
+    await loadLabelFonts();
     await Promise.all(
       Object.entries(TOKEN_ART_URLS).map(async ([key, url]) => {
         const tex = await Assets.load<Texture>(url);
@@ -76,7 +84,11 @@ export class ContentRenderer {
     this.syncObjects();
     this.syncTokens();
     this.syncNotes();
+    this.syncLabels();
     this.syncLinks();
+    this.unsub.push(this.doc.labels.onChange(() => { this.syncLabels(); this.onChange?.(); }));
+    // A fonte dos rótulos segue a escolha de Acessibilidade.
+    this.unsub.push(subscribeA11y(() => { this.syncLabels(); this.onChange?.(); }));
     this.unsub.push(this.doc.notes.onChange(() => { this.syncNotes(); this.onChange?.(); }));
     this.unsub.push(this.doc.links.onChange(() => { this.syncLinks(); this.onChange?.(); }));
     this.unsub.push(this.doc.walls.onChange(() => { this.drawWalls(); this.onChange?.(); }));
@@ -93,6 +105,8 @@ export class ContentRenderer {
     this.walls.destroy({ children: true });
     this.tokens.destroy({ children: true });
     this.notes.destroy({ children: true });
+    this.labels.destroy({ children: true });
+    this.emptyLabels.destroy({ children: true });
     this.links.destroy({ children: true });
     this.imageWalls.destroy();
     this.lightPoints.destroy();
@@ -205,6 +219,28 @@ export class ContentRenderer {
       if (seen.has(id)) continue;
       v.root.destroy({ children: true });
       this.noteViews.delete(id);
+    }
+  }
+
+  // ---- rótulos
+  private syncLabels() {
+    const seen = new Set<string>();
+    const family = labelFont();
+    // Um nome sob a névoa ou no escuro contaria o que há ali.
+    for (const l of this.playerView ? labelsForPlayers(this.doc) : this.doc.labels.all()) {
+      seen.add(l.id);
+      const key = family + JSON.stringify(l);
+      const existing = this.labelViews.get(l.id);
+      if (existing?.key === key) continue;
+      existing?.view.destroy();
+      const view = buildLabel(l, this.doc.grid.cellSize, family);
+      (l.text ? this.labels : this.emptyLabels).addChild(view);
+      this.labelViews.set(l.id, { view, key });
+    }
+    for (const [id, v] of this.labelViews) {
+      if (seen.has(id)) continue;
+      v.view.destroy();
+      this.labelViews.delete(id);
     }
   }
 
@@ -381,6 +417,33 @@ export class ContentRenderer {
     if (view.shadow) view.shadow.position.set(o.x + SHADOW.x * o.scale * 1.4, o.y + SHADOW.y * o.scale * 1.4);
   }
 
+  /** Desenho solto dos objetos, tokens e rótulos que estão sendo colados. Quem chama destrói. */
+  buildGhost(objects: MapObject[], tokens: Token[], labels: MapLabel[]): Container {
+    const root = new Container();
+    const cell = this.doc.grid.cellSize;
+    for (const o of [...objects].sort((a, b) => Number(FLAT_OBJECTS.has(b.asset)) - Number(FLAT_OBJECTS.has(a.asset)))) {
+      const a = objectAsset(o.asset);
+      const tex = this.objectTextures.get(o.asset);
+      if (!a) continue;
+      if (tex) {
+        const sprite = new Sprite(tex);
+        sprite.anchor.set(0.5);
+        this.placeObject({ sprite, shadow: null }, o);
+        root.addChild(sprite);
+      } else {
+        // Sem desenho no mapa (ponto de luz) ou imagem própria que este mapa ainda não tem: só o lugar.
+        const w = a.w * cell * o.scale, h = a.h * cell * o.scale;
+        const g = new Graphics().rect(-w / 2, -h / 2, w, h).fill({ color: 0xffffff, alpha: 0.35 }).stroke({ width: 2, color: 0xffffff });
+        g.position.set(o.x, o.y);
+        g.rotation = (o.rot * Math.PI) / 180;
+        root.addChild(g);
+      }
+    }
+    for (const t of tokens) root.addChild(this.buildToken(t));
+    for (const l of labels) root.addChild(buildLabel(l, cell, labelFont()));
+    return root;
+  }
+
   // ---- tokens
   private syncTokens() {
     const seen = new Set<string>();
@@ -476,6 +539,44 @@ export class ContentRenderer {
     }
     return root;
   }
+}
+
+const LABEL_WEIGHT = '700';
+/** Maior lado (px) da textura de um rótulo: acima disso muitas GPUs falham. */
+const MAX_LABEL_TEXTURE = 4096;
+
+/** Fonte do tema, ou a mais legível se a pessoa escolheu outra em Acessibilidade. */
+function labelFont() {
+  const { font } = getA11y();
+  return font === 'legivel' ? '"Atkinson Hyperlegible", sans-serif' : font === 'simples' ? 'system-ui, sans-serif' : 'Cinzel, Georgia, serif';
+}
+
+/** O PixiJS desenha o texto uma vez só: a fonte precisa estar pronta antes. */
+async function loadLabelFonts() {
+  await Promise.all(['Cinzel', '"Atkinson Hyperlegible"'].map((f) => document.fonts.load(`${LABEL_WEIGHT} 32px ${f}`, 'Aãç').catch(() => [])));
+}
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+setLabelMeasurer((text) => {
+  measureCtx ??= document.createElement('canvas').getContext('2d')!;
+  measureCtx.font = `${LABEL_WEIGHT} 100px ${labelFont()}`;
+  return measureCtx.measureText(text).width / 100;
+});
+
+/** Texto claro com contorno escuro: dá para ler sobre qualquer terreno. */
+function buildLabel(l: MapLabel, cell: number, fontFamily: string) {
+  const fontSize = l.size * cell;
+  const { w } = labelBox(l, cell);
+  const text = new Text({
+    text: l.text || EMPTY_LABEL_TEXT,
+    resolution: Math.min(4, MAX_LABEL_TEXTURE / (w + fontSize)),
+    style: { fontFamily, fontWeight: LABEL_WEIGHT, fontSize, padding: fontSize * 0.2, fill: 0xfff6dc, stroke: { color: 0x1b130a, width: fontSize * 0.18, join: 'round' } },
+  });
+  text.anchor.set(0.5);
+  text.position.set(l.x, l.y);
+  text.rotation = (l.rot * Math.PI) / 180;
+  if (!l.text) text.alpha = 0.55;
+  return text;
 }
 
 /** Barra de PV logo acima do token: verde, amarela e vermelha conforme cai. */
