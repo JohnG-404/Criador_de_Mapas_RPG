@@ -2,7 +2,9 @@ import { Application, Container, Graphics, ImageSource, Rectangle, Sprite, Text,
 import { getA11y, reducedMotion, subscribeA11y } from '../ui/a11y/settings';
 import { Camera } from '../core/camera/Camera';
 import type { MapDocument } from '../core/doc/MapDocument';
-import { objectAsset } from '../core/doc/objects';
+import { objectAsset, type MapObject, type Token } from '../core/doc/objects';
+import { terrainById } from '../core/doc/terrain';
+import type { Clip } from '../editor/clipboard';
 import { pathShape, type MapPath } from '../core/doc/paths';
 import { sameCell, type Cell, type CellRange, type Point } from '../core/grid/GridSystem';
 import type { AreaSelection, Editor, LayerId, LayerState, MapMark } from '../editor/Editor';
@@ -125,6 +127,9 @@ export class MapView {
   /** Câmera logo depois de enquadrar o mapa inteiro: se ninguém mexeu nela, o mapa se enquadra de novo ao mudar de tamanho. */
   private fitted: { x: number; y: number; zoom: number } | null = null;
   private overlayLayer = new Graphics();
+  /** Fantasma do que está sendo colado: desenhado uma vez, só anda com o mouse. */
+  private ghost: { clip: Clip; root: Container } | null = null;
+  private ghostHolder = new Container();
   /** Pontos e réguas dos jogadores da sala online. */
   private marksLayer = new Container();
   private marksShape = new Graphics();
@@ -155,6 +160,12 @@ export class MapView {
     this.doc = editor.doc;
     this.docVersion = editor.getState().docVersion;
     this.showGrid = editor.getState().showGrid;
+    if (mode === 'gm') {
+      editor.viewCenter = () => {
+        const v = this.camera.visibleWorldRect();
+        return { x: v.x + v.width / 2, y: v.y + v.height / 2 };
+      };
+    }
   }
 
   async mount(host: HTMLElement) {
@@ -179,7 +190,7 @@ export class MapView {
     canvas.setAttribute('aria-label', 'Área do mapa');
     canvas.dataset.testid = 'map-canvas';
 
-    this.world.addChild(this.mapLayer, this.terrainHolder, this.elevationHolder, this.gridLayer, this.contentHolder, this.weatherHolder, this.lightHolder, this.glowHolder, this.fogHolder, this.notesHolder, this.hoverLayer, this.overlayLayer, this.areaLabel, this.rulerBg, this.rulerLabel, this.marksLayer);
+    this.world.addChild(this.mapLayer, this.terrainHolder, this.elevationHolder, this.gridLayer, this.contentHolder, this.weatherHolder, this.lightHolder, this.glowHolder, this.fogHolder, this.notesHolder, this.ghostHolder, this.hoverLayer, this.overlayLayer, this.areaLabel, this.rulerBg, this.rulerLabel, this.marksLayer);
     this.marksLayer.addChild(this.marksShape);
     this.areaLabel.visible = false;
     this.rulerLabel.anchor.set(0.5);
@@ -363,7 +374,7 @@ export class MapView {
     this.world.scale.set(1);
     this.elevation?.setZoom(1);
     this.world.position.set(0, 0);
-    this.fogHolder.visible = this.hoverLayer.visible = this.overlayLayer.visible = this.marksLayer.visible = false;
+    this.ghostHolder.visible = this.fogHolder.visible = this.hoverLayer.visible = this.overlayLayer.visible = this.marksLayer.visible = false;
     this.notesHolder.visible = this.rulerBg.visible = this.rulerLabel.visible = false;
     if (tokens) tokens.visible = opts.tokens && saved.tokens;
     // Desenha o grid inteiro (o normal só cobre a área visível).
@@ -388,6 +399,7 @@ export class MapView {
       this.weather?.setZoom(this.camera.zoom);
       effectsClock.uniforms.uFlow = saved.flow;
       this.hoverLayer.visible = saved.hover;
+      this.ghostHolder.visible = true;
       this.overlayLayer.visible = saved.overlay;
       this.marksLayer.visible = saved.marks;
       this.notesHolder.visible = saved.notes;
@@ -501,6 +513,7 @@ export class MapView {
     this.gridCache = null;
     this.mapCacheZoom = 0;
     this.hoverCell = null;
+    this.clearGhost();
     // Só reenquadra quando o mapa muda (a janela do jogador recebe o mapa a cada edição).
     const size = `${this.doc.id}:${this.doc.grid.kind}:${this.doc.grid.cols}x${this.doc.grid.rows}`;
     const focus = this.mode === 'gm' ? this.editor.takeFocus() : null;
@@ -720,12 +733,24 @@ export class MapView {
     const g = this.overlayLayer.clear();
     const z = this.camera.zoom;
     const cell = this.doc.grid.cellSize;
-    const { wallPreview, doorPreview, eraseTarget, pathPreview, erasePath, ruler, marquee } = this.editor.overlay;
+    const { wallPreview, doorPreview, eraseTarget, pathPreview, erasePath, ruler, marquee, shape, size, ghost } = this.editor.overlay;
     this.drawRuler(ruler, z);
     const area = this.editor.getState().tool === 'select' ? this.editor.getState().area : null;
     this.areaLabel.visible = false;
     if (marquee) this.drawArea(g, marquee, z, true);
     else if (area) this.drawArea(g, area, z, false);
+    this.drawGhost(g, ghost, z);
+    if (shape) {
+      const color = shape.erase ? theme.danger : theme.hoverFill;
+      const trace = () => {
+        // Formas enormes mostram só o contorno, para o arraste não engasgar.
+        if (shape.cells.length <= 4000) for (const c of shape.cells) g.poly(this.doc.grid.cellPolygon(c).flatMap((p) => [p.x, p.y]));
+        else if (shape.kind === 'ellipse') g.ellipse(shape.rect.x + shape.rect.width / 2, shape.rect.y + shape.rect.height / 2, shape.rect.width / 2, shape.rect.height / 2);
+        else g.rect(shape.rect.x, shape.rect.y, shape.rect.width, shape.rect.height);
+      };
+      trace(); g.fill({ color, alpha: 0.35 });
+      trace(); g.stroke({ color, width: 1.5 / z, alpha: 0.9 });
+    }
     if (wallPreview) {
       for (const [a, b] of wallPreview.segments) g.moveTo(a.x, a.y).lineTo(b.x, b.y);
       if (wallPreview.segments.length) {
@@ -735,6 +760,7 @@ export class MapView {
       }
       g.circle(wallPreview.snap.x, wallPreview.snap.y, 4 / z).fill(theme.hoverFill).stroke({ width: 1.5 / z, color: 0x000000, alpha: 0.6 });
     }
+    if (size) this.drawTag(g, size.text, size.at, theme.hoverFill, z);
     if (doorPreview) {
       g.moveTo(doorPreview.a.x, doorPreview.a.y).lineTo(doorPreview.b.x, doorPreview.b.y)
         .stroke({ width: cell * 0.22, color: theme.hoverFill, alpha: 0.55, cap: 'butt' });
@@ -1013,14 +1039,88 @@ export class MapView {
     if (counts.tokens) parts.push(plural(counts.tokens, 'token', 'tokens'));
     if (counts.notes) parts.push(plural(counts.notes, 'nota', 'notas'));
     if (counts.links) parts.push(plural(counts.links, 'passagem', 'passagens'));
+    this.drawTag(g, parts.length ? parts.join(' · ') : 'Nada selecionado', rect, AREA_COLORS.terrain, z);
+  }
+
+  /** Etiqueta logo acima de um canto superior esquerdo. */
+  private drawTag(g: Graphics, text: string, at: Point, color: number, z: number) {
     const label = this.areaLabel;
-    label.text = parts.length ? parts.join(' · ') : 'Nada selecionado';
+    label.text = text;
     label.visible = true;
     label.scale.set(1 / z);
     label.anchor.set(0, 1);
-    label.position.set(rect.x + 6 / z, rect.y - 8 / z);
+    label.position.set(at.x + 6 / z, at.y - 8 / z);
     const lw = label.width + 12 / z, lh = label.height + 6 / z;
-    g.roundRect(rect.x, rect.y - 5 / z - lh, lw, lh, 5 / z).fill({ color: AREA_COLORS.terrain }).stroke({ width: 1 / z, color: 0x000000, alpha: 0.6 });
+    g.roundRect(at.x, at.y - 5 / z - lh, lw, lh, 5 / z).fill({ color }).stroke({ width: 1 / z, color: 0x000000, alpha: 0.6 });
+  }
+
+  private clearGhost() {
+    this.ghost?.root.destroy({ children: true });
+    this.ghost = null;
+  }
+
+  /** O que está sendo colado, translúcido, no lugar onde vai cair. */
+  private drawGhost(g: Graphics, ghost: { clip: Clip; delta: Point } | null, z: number) {
+    if (this.ghost && this.ghost.clip !== ghost?.clip) this.clearGhost();
+    if (!ghost) return;
+    const { clip, delta } = ghost;
+    this.ghost ??= { clip, root: this.ghostHolder.addChild(this.buildGhost(clip)) };
+    this.ghost.root.position.set(delta.x, delta.y);
+    if (clip.rect) {
+      const r = { ...clip.rect, x: clip.rect.x + delta.x, y: clip.rect.y + delta.y };
+      g.rect(r.x, r.y, r.width, r.height).stroke({ width: 4 / z, color: 0x000000, alpha: 0.55 });
+      dashedRect(g, r, 8 / z, 5 / z);
+      g.stroke({ width: 2 / z, color: AREA_COLORS.terrain, alpha: 1 });
+    } else {
+      const at = { x: clip.ref.x + delta.x, y: clip.ref.y + delta.y };
+      dashedCircle(g, at.x, at.y, this.doc.grid.cellSize * 0.6, 6 / z, 4 / z);
+      g.stroke({ width: 2 / z, color: AREA_COLORS.terrain, alpha: 1 });
+    }
+  }
+
+  private buildGhost(clip: Clip): Container {
+    const root = new Container();
+    const { grid } = this.doc;
+    const cell = grid.cellSize;
+    const g = root.addChild(new Graphics());
+    const of = <T>(layer: string) => clip.items.filter((i) => i.layer === layer).map((i) => i.item as T);
+    // Terreno, relevo e paredes não passam de um tipo de grid para o outro.
+    if (clip.grid === grid.kind) {
+      if (clip.cells.length > 6000 && clip.rect) {
+        g.rect(clip.rect.x, clip.rect.y, clip.rect.width, clip.rect.height).fill({ color: AREA_COLORS.terrain, alpha: 0.35 });
+      } else {
+        // Todas as células têm o mesmo contorno em volta do centro.
+        const o = grid.cellToWorld({ col: 0, row: 0 });
+        const outline = grid.cellPolygon({ col: 0, row: 0 }).map((p) => ({ x: p.x - o.x, y: p.y - o.y }));
+        for (const v of new Set(clip.cells.map((c) => c.v))) {
+          for (const c of clip.cells) if (c.v === v) g.poly(outline.flatMap((p) => [c.x + p.x, c.y + p.y]));
+          g.fill({ color: terrainById(v)?.color ?? 0x888888 });
+        }
+      }
+    }
+    for (const p of of<MapPath>('paths')) {
+      const { samples, count } = pathShape(p, cell);
+      // Uma faixa só (ida por uma margem, volta pela outra), para a transparência não acumular nas emendas.
+      const left: number[] = [], right: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const a = Math.max(0, i - 1) * 3, b = Math.min(count - 1, i + 1) * 3;
+        const dx = samples[b] - samples[a], dy = samples[b + 1] - samples[a + 1], k = samples[i * 3 + 2] / (Math.hypot(dx, dy) || 1);
+        left.push(samples[i * 3] - dy * k, samples[i * 3 + 1] + dx * k);
+        right.unshift(samples[i * 3] + dy * k, samples[i * 3 + 1] - dx * k);
+      }
+      g.poly([...left, ...right]).fill(terrainById(p.terrain)?.color ?? 0x888888);
+    }
+    if (clip.grid === grid.kind) {
+      for (const w of clip.walls) {
+        g.moveTo(w.a.x, w.a.y).lineTo(w.b.x, w.b.y).stroke({ width: cell * 0.3, color: w.kind === 'door' ? 0x8a5a2b : 0x3b3833, cap: 'round' });
+      }
+    }
+    if (this.content) root.addChild(this.content.buildGhost(of<MapObject>('objects'), of<Token>('tokens')));
+    const marks = root.addChild(new Graphics());
+    for (const n of of<Point>('notes')) marks.rect(n.x - cell * 0.31, n.y - cell * 0.31, cell * 0.62, cell * 0.62).fill(AREA_COLORS.notes);
+    for (const l of of<Point>('links')) marks.circle(l.x, l.y, cell * 0.36).fill(AREA_COLORS.links);
+    root.alpha = 0.75;
+    return root;
   }
 
   private drawRuler(ruler: import('../editor/Editor').Ruler | null, z: number) {
@@ -1064,6 +1164,7 @@ export class MapView {
     else if (!this.spaceDown && this.marker && this.marker.mode !== 'mover') canvas.style.cursor = 'crosshair';
     else if (!this.spaceDown && this.lastPointer && this.mover?.hit(this.lastPointer)) canvas.style.cursor = 'move';
     else if (this.spaceDown || !this.toolEdits) canvas.style.cursor = 'grab';
+    else if (this.editor.getState().placing) canvas.style.cursor = 'copy';
     else if (this.editor.getState().tool === 'select') canvas.style.cursor = 'default';
     else if (!this.editor.toolLayerEditable) canvas.style.cursor = 'not-allowed';
     else canvas.style.cursor = 'crosshair';
@@ -1175,7 +1276,7 @@ export class MapView {
         return;
       }
       if (this.drag?.pointerId !== e.pointerId) return;
-      if (this.drag.kind === 'tool') this.editor.pointerUp();
+      if (this.drag.kind === 'tool') this.editor.pointerUp(mods(e));
       if (this.drag.kind === 'token') { if (e.type === 'pointercancel') this.mover?.cancelDrag(); else this.mover?.drop(); }
       if (this.drag.kind === 'measure') { if (e.type === 'pointercancel') this.marker?.cancel(); else this.marker?.drop(); }
       if (this.drag.kind === 'tap' && e.type !== 'pointercancel') this.marker?.ping(this.camera.screenToWorld(this.drag.start));
@@ -1211,6 +1312,10 @@ export class MapView {
       if (!getA11y().letterShortcuts && ['+', '=', '-', '_', '0'].includes(e.key)) return;
       // Tela do jogador: as setas andam com o personagem (com Shift, movem o mapa).
       const dir = e.shiftKey ? undefined : ARROWS[e.key];
+      if (dir && this.mode === 'gm' && this.editor.nudgePaste(dir)) {
+        e.preventDefault();
+        return;
+      }
       if (dir && this.mover?.step(dir)) {
         const own = this.editor.ownToken ? this.doc.tokens.get(this.editor.ownToken) : undefined;
         if (own) this.keepInView(own);

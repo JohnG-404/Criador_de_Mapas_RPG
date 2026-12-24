@@ -14,6 +14,14 @@ export function useShortcuts(editor: Editor, enabled: boolean) {
       }
       const key = e.key.toLowerCase();
       if (e.ctrlKey || e.metaKey) {
+        // Ctrl+Alt+C e Ctrl+Alt+D abrem abas; e um texto marcado na página continua sendo copiado normalmente.
+        const plain = !e.altKey && !e.shiftKey;
+        if (plain && (key === 'c' || key === 'v' || key === 'd')) {
+          if (key === 'c' && window.getSelection()?.toString()) return;
+          const done = key === 'c' ? editor.copySelection() : key === 'v' ? editor.startPaste() : editor.duplicateSelection();
+          if (done) e.preventDefault();
+          return;
+        }
         if (key === 'z' && !e.shiftKey) editor.undo();
         else if ((key === 'z' && e.shiftKey) || key === 'y') editor.redo();
         else if (key === 'a') editor.selectAll();
@@ -22,6 +30,11 @@ export function useShortcuts(editor: Editor, enabled: boolean) {
         return;
       }
       if (e.altKey) return;
+      if (editor.getState().placing) {
+        if (e.key === 'Escape') { editor.cancelPaste(); e.preventDefault(); return; }
+        // Num botão com foco, Enter aperta o botão.
+        if (e.key === 'Enter' && !(t instanceof HTMLButtonElement)) { editor.dropPaste(e.shiftKey); e.preventDefault(); return; }
+      }
       // Acessibilidade: atalhos de uma tecla podem ser desligados (WCAG 2.1.4).
       if (!getA11y().letterShortcuts) {
         if (e.key === 'Escape') { editor.clearRuler(); if (editor.hasSelection) editor.clearSelection(); }

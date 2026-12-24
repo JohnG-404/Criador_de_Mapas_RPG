@@ -2,7 +2,7 @@ import { TERRAINS } from '../core/doc/terrain';
 import { AREA_KINDS, type AreaKind, type AreaSelection, type Editor, type EditorState } from '../editor/Editor';
 import { AREA_COLORS } from '../render/MapView';
 
-const KIND_NAMES: Record<AreaKind, [string, string]> = {
+export const KIND_NAMES: Record<AreaKind, [string, string]> = {
   terrain: ['célula', 'células'],
   elevation: ['célula de relevo', 'células de relevo'],
   paths: ['estrada ou rio', 'estradas e rios'],
