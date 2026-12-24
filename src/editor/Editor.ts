@@ -3,6 +3,7 @@ import { FOG_CLEAR, FOG_HIDDEN, isBlankMap, MapDocument, type NewMapOptions } fr
 import { clampGlowRadius, defaultGlow, MAGIC_CIRCLE, objectGlow, WeatherCommand, type GlowSpec, type Weather } from '../core/doc/effects';
 import { SoundCommand, type MapSound } from '../core/doc/sound';
 import { CUSTOM_ASSET_PREFIX, DEFAULT_VISION, hitLink, hitNote, hitObject, hitToken, OBJECT_ASSETS, TOKEN_COLORS, type MapLink, type MapObject, type Note, type Token } from '../core/doc/objects';
+import { cleanLabelText, clampLabelSize, DEFAULT_LABEL_SIZE, hitLabel, normalizeRotation, stepLabelSize, type MapLabel } from '../core/doc/labels';
 import { parseMap, serializeDoc, type Campaign } from '../core/doc/serialize';
 import { checkWalk, type WalkResult } from '../core/doc/movement';
 import { AmbientCommand, cellsSeenByPlayers, clampRadius, objectLight, TORCH_LIGHT, type Ambient, type LightSpec } from '../core/doc/lighting';
@@ -26,8 +27,8 @@ import { initiativeExpr, initiativeTiebreak } from '../core/sheets/systems';
 import type { TerrainLayer } from '../core/doc/TerrainLayer';
 import { brushAmount, clampLevel, distanceToStroke, ELEV_ZERO, smoothedLevel, type ElevMode } from '../core/doc/elevation';
 
-export type ToolId = 'pan' | 'select' | 'brush' | 'eraser' | 'bucket' | 'elevation' | 'path' | 'wall' | 'door' | 'object' | 'token' | 'fog' | 'ruler' | 'note' | 'link' | 'light' | 'effects';
-export type LayerId = 'terrain' | 'paths' | 'elevation' | 'walls' | 'objects' | 'tokens' | 'fog' | 'light' | 'effects' | 'notes' | 'links';
+export type ToolId = 'pan' | 'select' | 'brush' | 'eraser' | 'bucket' | 'elevation' | 'path' | 'wall' | 'door' | 'object' | 'token' | 'fog' | 'ruler' | 'note' | 'label' | 'link' | 'light' | 'effects';
+export type LayerId = 'terrain' | 'paths' | 'elevation' | 'walls' | 'objects' | 'tokens' | 'fog' | 'light' | 'effects' | 'notes' | 'labels' | 'links';
 export type FogMode = 'reveal' | 'hide';
 
 export const TOOLS: { id: ToolId; name: string; key: string; layer: LayerId | null }[] = [
@@ -48,6 +49,7 @@ export const TOOLS: { id: ToolId; name: string; key: string; layer: LayerId | nu
   { id: 'ruler', name: 'Régua', key: 'm', layer: null },
   { id: 'note', name: 'Nota', key: 'a', layer: 'notes' },
   { id: 'link', name: 'Passagem', key: 'p', layer: 'links' },
+  { id: 'label', name: 'Rótulo', key: 'x', layer: 'labels' },
 ];
 
 export const LAYERS: { id: LayerId; name: string }[] = [
@@ -57,6 +59,7 @@ export const LAYERS: { id: LayerId; name: string }[] = [
   { id: 'light', name: 'Luz e escuridão' },
   { id: 'effects', name: 'Efeitos animados' },
   { id: 'tokens', name: 'Tokens' },
+  { id: 'labels', name: 'Rótulos' },
   { id: 'objects', name: 'Objetos' },
   { id: 'walls', name: 'Paredes e portas' },
   { id: 'elevation', name: 'Relevo' },
@@ -66,14 +69,14 @@ export const LAYERS: { id: LayerId; name: string }[] = [
 
 export interface LayerState { visible: boolean; locked: boolean }
 
-export type SelectableLayer = 'objects' | 'tokens' | 'notes' | 'links' | 'paths';
-const ITEM_LAYERS: SelectableLayer[] = ['paths', 'objects', 'tokens', 'notes', 'links'];
-type AreaItem = MapObject | Token | Note | MapLink | MapPath;
+export type SelectableLayer = 'objects' | 'tokens' | 'notes' | 'labels' | 'links' | 'paths';
+const ITEM_LAYERS: SelectableLayer[] = ['paths', 'objects', 'tokens', 'notes', 'labels', 'links'];
+type AreaItem = MapObject | Token | Note | MapLabel | MapLink | MapPath;
 export type Selection = { layer: SelectableLayer; id: string } | null;
 
 /** O que a seleção em área pode pegar: terreno e relevo (células), paredes e cada camada de itens. */
 export type AreaKind = 'terrain' | 'elevation' | 'walls' | SelectableLayer;
-export const AREA_KINDS: AreaKind[] = ['terrain', 'elevation', 'paths', 'walls', 'objects', 'tokens', 'notes', 'links'];
+export const AREA_KINDS: AreaKind[] = ['terrain', 'elevation', 'paths', 'walls', 'objects', 'tokens', 'labels', 'notes', 'links'];
 
 /** Resultado de arrastar uma caixa com Selecionar: células e itens dentro dela. */
 export interface AreaSelection {
@@ -87,6 +90,7 @@ export interface AreaSelection {
   objects: string[];
   tokens: string[];
   notes: string[];
+  labels: string[];
   links: string[];
   /** Estradas e rios inteiros dentro da caixa. */
   paths: string[];
@@ -160,6 +164,8 @@ export interface EditorState {
   tokenColor: string;
   /** Modelo usado pela ferramenta Token (null = token simples com letra). */
   tokenTemplate: string | null;
+  /** Tamanho dos próximos rótulos, em células. */
+  labelSize: number;
   fogMode: FogMode;
   /** Pincel de relevo: subir, baixar, aplainar ou suavizar. */
   elevMode: ElevMode;
@@ -253,13 +259,14 @@ export class Editor {
       wallStyle: DEFAULT_WALL_STYLE,
       tokenColor: TOKEN_COLORS[0],
       tokenTemplate: null,
+      labelSize: DEFAULT_LABEL_SIZE,
       fogMode: 'hide',
       elevMode: 'raise',
       elevStrength: 4,
       autoReveal: true,
       selection: null,
       area: null,
-      areaFilter: { terrain: true, elevation: true, paths: true, walls: true, objects: true, tokens: true, notes: true, links: true },
+      areaFilter: { terrain: true, elevation: true, paths: true, walls: true, objects: true, tokens: true, notes: true, labels: true, links: true },
       layers: {
         terrain: { visible: true, locked: false },
         paths: { visible: true, locked: false },
@@ -271,6 +278,7 @@ export class Editor {
         light: { visible: true, locked: false },
         effects: { visible: true, locked: false },
         notes: { visible: true, locked: false },
+        labels: { visible: true, locked: false },
         links: { visible: true, locked: false },
       },
       canUndo: false,
@@ -744,6 +752,7 @@ export class Editor {
     }
     if (tool === 'path') return mods.alt ? this.erasePathAt(p) : this.startPath(p, mods);
     if (tool === 'note') return this.placeNote(p);
+    if (tool === 'label') return this.labelAt(p, !!mods.shift);
     if (tool === 'link') return this.placeLink(p);
     if (tool === 'wall' || tool === 'door') {
       if (mods.alt) return this.eraseWallAt(p);
@@ -876,6 +885,7 @@ export class Editor {
     if (!sel) return;
     if (sel.layer === 'objects') this.commit(this.doc.objects, 'Apagar objeto', [[sel.id, null]]);
     else if (sel.layer === 'notes') this.commit(this.doc.notes, 'Apagar nota', [[sel.id, null]]);
+    else if (sel.layer === 'labels') this.commit(this.doc.labels, 'Apagar rótulo', [[sel.id, null]]);
     else if (sel.layer === 'links') this.commit(this.doc.links, 'Apagar passagem', [[sel.id, null]]);
     else if (sel.layer === 'paths') this.commit(this.doc.paths, this.selectedPath()?.terrain === WATER_ID ? 'Apagar rio' : 'Apagar estrada', [[sel.id, null]]);
     else this.commit(this.doc.tokens, 'Apagar token', [[sel.id, null]]);
@@ -883,6 +893,8 @@ export class Editor {
   }
 
   rotateSelection(deg: number) {
+    const l = this.selectedLabel();
+    if (l) return this.updateLabel({ rot: l.rot + deg });
     const o = this.selectedObject();
     if (!o) return;
     this.commit(this.doc.objects, 'Girar objeto', [[o.id, { ...o, rot: (((o.rot + deg) % 360) + 360) % 360 }]]);
@@ -892,6 +904,7 @@ export class Editor {
   resizeSelection(step: 1 | -1) {
     const sel = this.state.selection;
     if (sel?.layer === 'paths') return this.stepPathWidth(step);
+    if (sel?.layer === 'labels') return this.updateLabel({ size: stepLabelSize(this.labelSize, step) });
     if (sel?.layer === 'tokens') {
       const t = this.doc.tokens.get(sel.id);
       if (!t) return;
@@ -1005,6 +1018,31 @@ export class Editor {
   setNoteText(text: string) {
     const n = this.selectedNote();
     if (n && n.text !== text) this.commit(this.doc.notes, 'Editar nota', [[n.id, { ...n, text }]]);
+  }
+
+  // ---- rótulos
+  selectedLabel() {
+    const sel = this.state.selection;
+    return sel?.layer === 'labels' ? this.doc.labels.get(sel.id) ?? null : null;
+  }
+
+  /** Tamanho do rótulo selecionado ou dos próximos, em células. */
+  get labelSize() { return this.selectedLabel()?.size ?? this.state.labelSize; }
+
+  /** Muda texto, tamanho ou rotação do rótulo selecionado. O tamanho vale também para os próximos. */
+  updateLabel(patch: { text?: string; size?: number; rot?: number }) {
+    if (patch.size !== undefined) this.set({ labelSize: clampLabelSize(patch.size) });
+    const l = this.selectedLabel();
+    if (!l) return;
+    const next: MapLabel = {
+      ...l,
+      ...(patch.text !== undefined ? { text: cleanLabelText(patch.text) } : {}),
+      ...(patch.size !== undefined ? { size: clampLabelSize(patch.size) } : {}),
+      ...(patch.rot !== undefined ? { rot: normalizeRotation(patch.rot) } : {}),
+    };
+    if (next.text === l.text && next.size === l.size && next.rot === l.rot) return;
+    const label = patch.text !== undefined ? 'Editar rótulo' : patch.size !== undefined ? 'Tamanho do rótulo' : 'Girar rótulo';
+    this.commit(this.doc.labels, label, [[l.id, next]]);
   }
 
   /** Marca o token selecionado como personagem de jogador (a visão dele revela a névoa). */
@@ -1191,6 +1229,7 @@ export class Editor {
       const n = this.doc.notes.all().reverse().find((n) => hitNote(n, cell, p));
       if (n) hit = { layer: 'notes', id: n.id };
     }
+    if (!hit) hit = this.labelHit(p);
     if (!hit && this.layerUsable('objects')) {
       const o = this.doc.objects.all().reverse().find((o) => hitObject(o, cell, p));
       if (o) hit = { layer: 'objects', id: o.id };
@@ -1219,6 +1258,16 @@ export class Editor {
       this.refreshOverlay();
       return;
     }
+    this.startMoveDrag(p, hit);
+  }
+
+  private labelHit(p: Point): Selection {
+    if (!this.layerUsable('labels')) return null;
+    const l = this.doc.labels.all().reverse().find((l) => hitLabel(l, this.doc.grid.cellSize, p));
+    return l ? { layer: 'labels', id: l.id } : null;
+  }
+
+  private startMoveDrag(p: Point, hit: NonNullable<Selection>) {
     this.set({ selection: hit, area: null });
     const item = this.layerOf(hit.layer).get(hit.id)!;
     this.moveDrag = { layer: hit.layer, id: hit.id, dx: item.x - p.x, dy: item.y - p.y, before: item, moved: false };
@@ -1232,6 +1281,8 @@ export class Editor {
     const raw = { x: p.x + d.dx, y: p.y + d.dy };
     const pos = d.layer === 'notes' || d.layer === 'paths' || free ? raw : d.layer === 'tokens' || d.layer === 'links' ? this.snapCellCenter(raw) : this.snapHalf(raw);
     if (pos.x === item.x && pos.y === item.y) return;
+    // Fora do mapa os jogadores não veriam o rótulo.
+    if (d.layer === 'labels' && !this.doc.grid.worldToCell(pos)) return;
     d.moved = true;
     layer.put(d.id, { ...item, ...pos });
     layer.emit();
@@ -1246,7 +1297,7 @@ export class Editor {
     if (!after) return;
     // O item já está na posição final; o comando guarda o "antes" para desfazer.
     layer.put(d.id, d.before);
-    const label = { objects: 'Mover objeto', notes: 'Mover nota', links: 'Mover passagem', paths: isRiver(d.before as MapPath) ? 'Mover rio' : 'Mover estrada', tokens: 'Mover token' }[d.layer];
+    const label = { objects: 'Mover objeto', notes: 'Mover nota', labels: 'Mover rótulo', links: 'Mover passagem', paths: isRiver(d.before as MapPath) ? 'Mover rio' : 'Mover estrada', tokens: 'Mover token' }[d.layer];
     this.commit(layer, label, [[d.id, after]]);
   }
 
@@ -1302,7 +1353,7 @@ export class Editor {
     const walls = this.layerUsable('walls') ? this.doc.walls.all().filter((w) => near(w.a) && near(w.b)).map((w) => w.id) : [];
     const map = grid.worldBounds();
     const paths = this.layerUsable('paths') ? this.doc.paths.all().filter((p) => pathInRect(p, grid.cellSize, rect, map)).map((p) => p.id) : [];
-    return { rect, cells, elevation, walls, paths, objects: ids('objects'), tokens: ids('tokens'), notes: ids('notes'), links: ids('links') };
+    return { rect, cells, elevation, walls, paths, objects: ids('objects'), tokens: ids('tokens'), notes: ids('notes'), labels: ids('labels'), links: ids('links') };
   }
 
   /** Ids de uma camada que a seleção em área considera agora (respeita o filtro). */
@@ -1336,7 +1387,7 @@ export class Editor {
       ...area,
       elevation: area.elevation.filter((c) => this.doc.elevation.getCell(c) !== ELEV_ZERO),
       walls: area.walls.filter((id) => !!this.doc.walls.get(id)),
-      objects: keep('objects'), tokens: keep('tokens'), notes: keep('notes'), links: keep('links'), paths: keep('paths'),
+      objects: keep('objects'), tokens: keep('tokens'), notes: keep('notes'), labels: keep('labels'), links: keep('links'), paths: keep('paths'),
     };
   }
 
@@ -1366,7 +1417,7 @@ export class Editor {
         cells: mergeCells(prev.cells, area.cells), elevation: mergeCells(prev.elevation, area.elevation),
         walls: merge(prev.walls, area.walls),
         objects: merge(prev.objects, area.objects), tokens: merge(prev.tokens, area.tokens),
-        notes: merge(prev.notes, area.notes), links: merge(prev.links, area.links),
+        notes: merge(prev.notes, area.notes), labels: merge(prev.labels, area.labels), links: merge(prev.links, area.links),
         paths: merge(prev.paths, area.paths),
       };
     }
@@ -1407,7 +1458,7 @@ export class Editor {
     } else {
       // O item agarrado encaixa como de costume; os outros andam o mesmo tanto.
       const raw = { x: anchor.x + dx, y: anchor.y + dy };
-      const snapped = d.anchor!.layer === 'notes' || d.anchor!.layer === 'paths' ? raw : d.anchor!.layer === 'objects' ? this.snapHalf(raw) : this.snapCellCenter(raw);
+      const snapped = d.anchor!.layer === 'notes' || d.anchor!.layer === 'paths' ? raw : d.anchor!.layer === 'objects' || d.anchor!.layer === 'labels' ? this.snapHalf(raw) : this.snapCellCenter(raw);
       dx = snapped.x - anchor.x; dy = snapped.y - anchor.y;
     }
     if (dx === d.delta.x && dy === d.delta.y) return;
@@ -1759,6 +1810,18 @@ export class Editor {
     this.set({ selection: { layer: 'notes', id } });
   }
 
+  /** Ferramenta Rótulo: num rótulo que já existe, seleciona e arrasta; no resto do mapa, cria outro. */
+  private labelAt(p: Point, free: boolean) {
+    const hit = this.labelHit(p);
+    if (hit) return this.startMoveDrag(p, hit);
+    if (!this.doc.grid.worldToCell(p)) return;
+    const snapped = this.snapHalf(p);
+    const pos = free || !this.doc.grid.worldToCell(snapped) ? p : snapped;
+    const id = newId('r');
+    this.commit(this.doc.labels, 'Rótulo', [[id, { id, x: pos.x, y: pos.y, text: '', size: this.state.labelSize, rot: 0 }]]);
+    this.set({ selection: { layer: 'labels', id } });
+  }
+
   private placeLink(p: Point) {
     const cell = this.doc.grid.worldToCell(p);
     if (!cell) return;
@@ -1939,5 +2002,5 @@ function sameRect(a: Rect, b: Rect) {
 }
 
 function nonEmptyArea(a: AreaSelection): AreaSelection | null {
-  return a.cells.length || a.elevation.length || a.walls.length || a.objects.length || a.tokens.length || a.notes.length || a.links.length || a.paths.length ? a : null;
+  return a.cells.length || a.elevation.length || a.walls.length || a.objects.length || a.tokens.length || a.notes.length || a.labels.length || a.links.length || a.paths.length ? a : null;
 }

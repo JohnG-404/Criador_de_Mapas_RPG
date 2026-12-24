@@ -10,6 +10,7 @@ import { IMAGE_WALL_STYLE, WALL_STYLES } from '../core/doc/walls';
 import { EffectsPanel, GlowControls } from './EffectsPanel';
 import type { Ambience } from '../audio/useAmbience';
 import { PathPanel } from './PathPanel';
+import { LabelPanel } from './LabelPanel';
 import { LightControls, LightPanel } from './LightPanel';
 import { LinkPanel } from './CampaignPanel';
 import { AreaSelectionPanel } from './AreaSelectionPanel';
@@ -143,6 +144,8 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
       )}
       {(tool === 'note' || tool === 'select') && editor.selectedNote() && <NotePanel editor={editor} />}
 
+      {(tool === 'label' || (tool === 'select' && !state.area && editor.selectedLabel())) && <LabelPanel editor={editor} state={state} />}
+
       {tool === 'link' && !editor.selectedLink() && (
         <section>
           <h2>Passagens</h2>
@@ -240,7 +243,7 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
       {tool === 'token' && <TokenTemplates editor={editor} state={state} />}
 
       {tool === 'select' && state.area && <AreaSelectionPanel editor={editor} state={state} />}
-      {tool === 'select' && !state.area && !editor.selectedNote() && !editor.selectedLink() && !editor.selectedPath() && <SelectionPanel editor={editor} state={state} onOpenSheet={onOpenSheet} />}
+      {tool === 'select' && !state.area && !editor.selectedNote() && !editor.selectedLabel() && !editor.selectedLink() && !editor.selectedPath() && <SelectionPanel editor={editor} state={state} onOpenSheet={onOpenSheet} />}
 
       </div>
     </div>
@@ -312,7 +315,7 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
     return (
       <section>
         <h2>Seleção</h2>
-        <p className="help">Clique num objeto, token, nota, passagem, estrada ou rio para selecionar e arraste para mover. Arraste num espaço vazio para selecionar uma área. Clique numa porta para abrir ou fechar.</p>
+        <p className="help">Clique num objeto, token, rótulo, nota, passagem, estrada ou rio para selecionar e arraste para mover. Arraste num espaço vazio para selecionar uma área. Clique numa porta para abrir ou fechar.</p>
       </section>
     );
   }

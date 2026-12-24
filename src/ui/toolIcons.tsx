@@ -17,6 +17,7 @@ export const TOOL_ICONS: Record<ToolId, string> = {
   effects: 'M10 3l1.6 4.9L16.5 9.5l-4.9 1.6L10 16l-1.6-4.9L3.5 9.5l4.9-1.6zM18 13l.9 2.6 2.6.9-2.6.9L18 20l-.9-2.6-2.6-.9 2.6-.9zM18.5 3v4M16.5 5h4',
   ruler: 'M3 17 17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2',
   note: 'M5 3h10l4 4v14H5zM15 3v4h4M8 11h8M8 15h6',
+  label: 'M5 7V4h14v3M12 4v16M9 20h6',
   link: 'M3 20h5v-5h5v-5h5V5h3M14 4l4 1-1 4',
   token: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM7.5 17.5c1-2 2.6-3 4.5-3s3.5 1 4.5 3',
 };
