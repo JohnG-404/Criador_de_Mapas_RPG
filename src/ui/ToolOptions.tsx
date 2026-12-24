@@ -15,6 +15,7 @@ import { RulerPanel } from './RulerPanel';
 import { LightControls, LightPanel } from './LightPanel';
 import { LinkPanel } from './CampaignPanel';
 import { AreaSelectionPanel } from './AreaSelectionPanel';
+import { ClipboardButtons } from './PastePanel';
 import { EYE, EYE_OFF, LOCK, TOOL_ICONS, ToolIcon as Icon, UNLOCK } from './toolIcons';
 import { CatalogSearch } from './shell/CatalogSearch';
 import { matches } from './shell/search';
@@ -35,6 +36,10 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
   const { tool } = state;
   const terrainTool = tool === 'brush' || tool === 'eraser' || tool === 'bucket';
   const usesBrush = tool === 'brush' || tool === 'eraser' || tool === 'fog' || tool === 'elevation';
+  const shaped = (tool === 'brush' || tool === 'eraser') && state.paintShape !== 'free';
+  const closed = shaped && state.paintShape !== 'line';
+  // Uma forma cheia não usa o tamanho do pincel; só a borda usa, como grossura.
+  const sizeOff = !usesBrush || (closed && state.shapeFill);
   const info = TOOLS.find((t) => t.id === tool)!;
   const [terrainQuery, setTerrainQuery] = useState('');
   const [objectQuery, setObjectQuery] = useState('');
@@ -52,6 +57,33 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
         )}
       </header>
       <div className="pane-body panel">
+      {(tool === 'brush' || tool === 'eraser') && (
+        <section data-testid="paint-shape">
+          <h2>Forma</h2>
+          <div className="segmented four" role="radiogroup" aria-label="Forma do traço">
+            {([['free', 'Livre'], ['line', 'Linha'], ['rect', 'Retângulo'], ['ellipse', 'Círculo']] as const).map(([s, label]) => (
+              <button key={s} role="radio" aria-checked={state.paintShape === s} className={state.paintShape === s ? 'active' : ''} onClick={() => editor.setPaintShape(s)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {closed && (
+            <div className="segmented" role="radiogroup" aria-label="Preenchimento da forma">
+              {([[true, 'Cheio'], [false, 'Só a borda']] as const).map(([fill, label]) => (
+                <button key={label} role="radio" aria-checked={state.shapeFill === fill} className={state.shapeFill === fill ? 'active' : ''} onClick={() => editor.setShapeFill(fill)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {shaped && (
+            <p className="help">
+              Arraste de uma ponta à outra. <kbd>Shift</kbd> {state.paintShape === 'line' ? 'mantém a linha em ângulos certos' : state.paintShape === 'rect' ? 'faz um quadrado' : 'faz um círculo perfeito'}.
+            </p>
+          )}
+        </section>
+      )}
+
       {terrainTool && (
         <section>
           <h2>Terreno</h2>
@@ -151,9 +183,9 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
       {(tool === 'link' || tool === 'select') && editor.selectedLink() && <LinkPanel editor={editor} state={state} />}
 
       {usesBrush || terrainTool ? (
-        <section className={usesBrush ? '' : 'dimmed'}>
+        <section className={sizeOff ? 'dimmed' : ''}>
           <h2>
-            <label htmlFor="brush-size">Tamanho do pincel</label>
+            <label htmlFor="brush-size">{closed && !state.shapeFill ? 'Grossura da borda' : 'Tamanho do pincel'}</label>
             <output data-testid="brush-size">{state.brushSize}</output>
           </h2>
           <input
@@ -162,7 +194,7 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
             min={MIN_BRUSH}
             max={MAX_BRUSH}
             value={state.brushSize}
-            disabled={!usesBrush}
+            disabled={sizeOff}
             onChange={(e) => editor.setBrushSize(Number(e.target.value))}
           />
           <p className="help">[ e ] mudam o tamanho</p>
@@ -172,6 +204,15 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
       {(tool === 'wall' || tool === 'door') && (
         <section>
           <h2>{tool === 'wall' ? 'Paredes' : 'Portas'}</h2>
+          {tool === 'wall' && (
+            <div className="segmented three" role="radiogroup" aria-label="O que desenhar">
+              {([['line', 'Reta'], ['rect', 'Sala'], ['ellipse', 'Sala redonda']] as const).map(([s, label]) => (
+                <button key={s} role="radio" aria-checked={state.wallShape === s} className={state.wallShape === s ? 'active' : ''} onClick={() => editor.setWallShape(s)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {tool === 'wall' && (
             <div className="terrains" role="radiogroup" aria-label="Tema da parede">
               {WALL_STYLES.map((w) => (
@@ -192,8 +233,8 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
           <ul className="help-list">
             {tool === 'wall' ? (
               <>
-                <li>Arraste entre os cantos das células para criar uma parede.</li>
-                <li>Segure <kbd>Shift</kbd> ao arrastar para criar uma sala inteira.</li>
+                <li>{state.wallShape === 'line' ? 'Arraste entre os cantos das células para criar uma parede.' : 'Arraste de um canto ao outro para criar a sala.'}</li>
+                <li>Segure <kbd>Shift</kbd> ao arrastar para {state.wallShape === 'line' ? 'criar uma sala inteira' : state.wallShape === 'rect' ? 'uma sala quadrada' : 'um círculo perfeito'}.</li>
               </>
             ) : (
               <>
@@ -240,6 +281,7 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
 
       {tool === 'select' && state.area && <AreaSelectionPanel editor={editor} state={state} />}
       {tool === 'select' && !state.area && !editor.selectedNote() && !editor.selectedLabel() && !editor.selectedLink() && !editor.selectedPath() && <SelectionPanel editor={editor} state={state} onOpenSheet={onOpenSheet} />}
+      {(tool === 'select' || editor.hasSelection) && <ClipboardButtons editor={editor} state={state} />}
 
       </div>
     </div>

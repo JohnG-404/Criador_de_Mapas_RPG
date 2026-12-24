@@ -417,6 +417,33 @@ export class ContentRenderer {
     if (view.shadow) view.shadow.position.set(o.x + SHADOW.x * o.scale * 1.4, o.y + SHADOW.y * o.scale * 1.4);
   }
 
+  /** Desenho solto dos objetos, tokens e rótulos que estão sendo colados. Quem chama destrói. */
+  buildGhost(objects: MapObject[], tokens: Token[], labels: MapLabel[]): Container {
+    const root = new Container();
+    const cell = this.doc.grid.cellSize;
+    for (const o of [...objects].sort((a, b) => Number(FLAT_OBJECTS.has(b.asset)) - Number(FLAT_OBJECTS.has(a.asset)))) {
+      const a = objectAsset(o.asset);
+      const tex = this.objectTextures.get(o.asset);
+      if (!a) continue;
+      if (tex) {
+        const sprite = new Sprite(tex);
+        sprite.anchor.set(0.5);
+        this.placeObject({ sprite, shadow: null }, o);
+        root.addChild(sprite);
+      } else {
+        // Sem desenho no mapa (ponto de luz) ou imagem própria que este mapa ainda não tem: só o lugar.
+        const w = a.w * cell * o.scale, h = a.h * cell * o.scale;
+        const g = new Graphics().rect(-w / 2, -h / 2, w, h).fill({ color: 0xffffff, alpha: 0.35 }).stroke({ width: 2, color: 0xffffff });
+        g.position.set(o.x, o.y);
+        g.rotation = (o.rot * Math.PI) / 180;
+        root.addChild(g);
+      }
+    }
+    for (const t of tokens) root.addChild(this.buildToken(t));
+    for (const l of labels) root.addChild(buildLabel(l, cell, labelFont()));
+    return root;
+  }
+
   // ---- tokens
   private syncTokens() {
     const seen = new Set<string>();

@@ -11,9 +11,10 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Pintar | Botão esquerdo com Pincel (B), Borracha (E) ou Balde (G) |
 | Escolher terreno | Painel à esquerda ou teclas 1 a 9 (os nove primeiros da lista) |
 | Tamanho do pincel | Controle deslizante ou `[` e `]` (com Estrada e rio, mudam a largura) |
+| Formas do pincel | Com Pincel ou Borracha, escolha **Linha**, **Retângulo** ou **Círculo** no painel e arraste de uma ponta à outra. **Cheio** pinta tudo; **Só a borda** usa o tamanho do pincel como grossura. Shift faz quadrado, círculo perfeito ou linha em ângulos certos |
 | Estradas e rios | Estrada e rio (`C`): escolha **Estrada** ou **Rio** e arraste. O traço fica suave sozinho e não segue as células; Shift faz uma reta. **Largura no começo** e **Largura no fim** deixam um rio nascer fino e desaguar largo, e uma caneta com pressão também muda a largura. Clique num que já existe para mudar largura e piso, Alt + clique apaga. Ficam por cima do terreno, então o Pincel e a Borracha não mexem neles. Uma estrada desenhada sobre um rio passa por cima dele, também no 3D |
 | Relevo | Ferramenta Relevo (`L`): subir, baixar, aplainar e suavizar com o pincel (`Alt` inverte subir e baixar). Aparece sombreado no 2D e com altura de verdade no 3D |
-| Paredes | Parede (W): arraste entre cantos de células; com Shift cria uma sala |
+| Paredes e salas | Parede (W): arraste entre cantos de células; com Shift cria uma sala. No painel dá para escolher **Sala** ou **Sala redonda** e arrastar de um canto ao outro (Shift deixa quadrada ou em círculo perfeito) |
 | Portas | Porta (D): clique numa borda de célula; clicar de novo volta a ser parede |
 | Apagar parede ou porta | Alt + clique com Parede ou Porta |
 | Objetos | Objeto (O): escolha no painel e clique; Shift solta sem encaixe |
@@ -28,6 +29,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 |---|---|
 | Selecionar | Selecionar (V): clique e arraste para mover; R gira (Shift+R ao contrário), `[` `]` mudam o tamanho, Delete apaga, Esc solta |
 | Selecionar uma área | Selecionar (V): arraste a partir de um espaço vazio. O painel mostra o que entrou (terreno, relevo, estradas e rios, paredes e portas, objetos, tokens, rótulos, notas e passagens), com filtro por tipo. Paredes, estradas e rios entram quando estão inteiros dentro da caixa. Arraste dentro da caixa para mover tudo junto; Shift + arrastar soma outra área; Ctrl+A pega o mapa todo; Delete apaga; Esc limpa |
+| Copiar, colar e duplicar | Com algo selecionado (um item ou uma área), `Ctrl+C` copia e `Ctrl+V` mostra uma prévia que segue o mouse: clique para soltar, Shift + clique para soltar várias vezes, setas e Enter pelo teclado, Esc cancela. `Ctrl+D` faz os dois de uma vez. Vale entre mapas da campanha: copie, abra o outro mapa e cole. A área respeita o filtro do painel. Entre grid quadrado e hexagonal passam só os itens, sem terreno, relevo e paredes. A cópia de um token ganha o próximo número (Goblin 2, Goblin 3) |
 | Abrir e fechar portas | Selecionar (V): clique na porta |
 | Mover o mapa | Botão direito ou do meio, Espaço + arrastar, ferramenta Mover (H) ou setas |
 | Zoom | Roda do mouse, pinça no trackpad, `+` e `-`; `0` enquadra o mapa |
