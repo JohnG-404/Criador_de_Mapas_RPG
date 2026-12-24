@@ -141,7 +141,7 @@ test('gera vila, taverna e casa mobiliadas, e só em grid quadrado', async ({ pa
   let before = await counts.textContent();
   for (const name of ['Vila', 'Taverna', 'Casa']) {
     await fileAction(page, 'Gerar');
-    await page.getByRole('radio', { name }).check();
+    await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check();
     await page.getByLabel('Semente').fill('corvo');
     await page.getByRole('button', { name: 'Gerar', exact: true }).last().click();
     await expect(counts).not.toHaveText(before!);
@@ -159,8 +159,8 @@ test('gera vila, taverna e casa mobiliadas, e só em grid quadrado', async ({ pa
   await page.getByRole('dialog').getByText('Hexagonal').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Criar' }).click();
   await fileAction(page, 'Gerar');
-  await expect(page.getByRole('radio', { name: 'Vila' })).toBeDisabled();
-  await expect(page.getByRole('radio', { name: 'Caverna' })).toBeEnabled();
+  await expect(page.getByRole('radio', { name: /^Vila/ })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: /^Caverna/ })).toBeEnabled();
 });
 
 test('exporta para mesa virtual (.dd2vtt) com paredes e imagem', async ({ page }) => {
