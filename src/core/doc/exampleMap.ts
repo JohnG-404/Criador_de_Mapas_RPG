@@ -215,6 +215,8 @@ export function exampleCampaign(): Campaign {
   const cellar = new MapDocument({ name: 'Adega', gridKind: 'square', cols: 27, rows: 16, fill: 0, cellMeters: 1.5 });
   inn.id = 'exemplo-estalagem';
   cellar.id = 'exemplo-adega';
+  inn.sound.set({ id: 'taverna', volume: 40 });
+  cellar.sound.set({ id: 'caverna', volume: 50 });
   buildInn(inn, cellar);
   buildCellar(cellar, inn);
   return { maps: [inn, cellar], active: inn.id, players: inn.id };

@@ -44,6 +44,9 @@ import { useMapThumbs } from './shell/useMapThumbs';
 import { loadPanelPrefs, savePanelPrefs, type PanelPrefs } from './shell/panelPrefs';
 import { TOOL_ICONS, ToolIcon } from './toolIcons';
 import { SheetDialog } from './SheetDialog';
+import { useAmbience } from '../audio/useAmbience';
+import { SOUNDS } from '../core/doc/sound';
+import { SoundToggle } from './SoundPanel';
 
 const View3DPanel = lazy(() => import('./View3DPanel').then((m) => ({ default: m.View3DPanel })));
 
@@ -56,6 +59,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     return ed;
   });
   const state = useSyncExternalStore(editor.subscribe, editor.getState);
+  const ambience = useAmbience(editor, 'mestre');
   const [dice] = useState(() => new DiceTable('mestre'));
   /** Pontos e réguas dos jogadores da sala online. */
   const [marks] = useState(() => new MarkBoard(editor));
@@ -454,6 +458,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     ...liveItems.filter((it) => !it.disabled).map((it): Command => ({ id: `live-${it.id}`, label: it.label, group: 'Mesa ao vivo', keywords: it.title, run: it.onSelect })),
     { id: 'add-map', label: 'Adicionar mapa à campanha', group: 'Campanha', keywords: 'novo criar', run: () => setAddMapOpen(true) },
     ...SIDE_TABS.map((t): Command => ({ id: `tab-${t.id}`, label: `Abrir ${t.name}`, group: 'Painel', hint: `Ctrl+Alt+${t.key}`, keywords: t.id === 'dados' ? 'rolar rolagem' : t.id === 'iniciativa' ? 'combate turno' : '', run: () => openSideTab(t.id) })),
+    ...[{ id: null, name: 'Nenhum' }, ...SOUNDS].map((s): Command => ({ id: `sound-${s.id}`, label: `Som ambiente: ${s.name}`, group: 'Som', keywords: 'música barulho áudio volume', run: () => editor.setSound({ id: s.id }) })),
     { id: 'fit', label: 'Enquadrar o mapa', group: 'Ver', hint: '0', run: () => viewRef.current?.fitToMap() },
     { id: 'grid', label: state.showGrid ? 'Ocultar grid' : 'Mostrar grid', group: 'Ver', run: () => editor.setShowGrid(!state.showGrid) },
     { id: '3d', label: show3d ? 'Voltar ao 2D' : 'Ver em 3D', group: 'Ver', run: () => setShow3d((v) => !v) },
@@ -581,12 +586,12 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       </nav>
 
       <aside className="options" aria-labelledby="options-title" data-region="options" hidden={!optionsVisible}>
-        <ToolOptions editor={editor} state={state} onOpenSheet={() => setSheetOpen(true)} onCollapse={() => setOptionsVisible(false)} />
+        <ToolOptions editor={editor} ambience={ambience} state={state} onOpenSheet={() => setSheetOpen(true)} onCollapse={() => setOptionsVisible(false)} />
       </aside>
 
       <div className="stage-area">
         <main className="stage" ref={hostRef} aria-label="Mapa" data-region="map" />
-        <div className="stage-controls" role="toolbar" aria-label="Zoom e grid">
+        <div className="stage-controls" role="toolbar" aria-label="Zoom, grid e som">
           <button onClick={() => viewRef.current?.zoomOut()} title="Diminuir zoom (−)" aria-label="Diminuir zoom"><span aria-hidden="true">−</span></button>
           <span className="zoom" data-testid="zoom-label" aria-live="off">{Math.round(zoom * 100)}%</span>
           <button onClick={() => viewRef.current?.zoomIn()} title="Aumentar zoom (+)" aria-label="Aumentar zoom"><span aria-hidden="true">+</span></button>
@@ -594,6 +599,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           <button onClick={() => editor.setShowGrid(!state.showGrid)} aria-pressed={state.showGrid} className={state.showGrid ? 'active' : ''} title="Mostrar ou ocultar o grid" aria-label="Grid">
             <UiIcon name="grid" />
           </button>
+          <SoundToggle ambience={ambience} />
         </div>
         {show3d && viewRef.current && (
           <Suspense fallback={null}>

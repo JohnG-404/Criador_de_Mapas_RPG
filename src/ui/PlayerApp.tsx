@@ -11,6 +11,8 @@ import type { GuestDoor } from '../online/door';
 import { MarkBoard, type PlayerMarker } from '../online/marks';
 import { MarkTools } from './table/MarkTools';
 import { JoinCard } from './table/JoinCard';
+import { useAmbience } from '../audio/useAmbience';
+import { PlayerSound } from './SoundPanel';
 import { currentLayout } from './layout';
 import { DiceFlash, TableDock, type DockTab } from './table/TableDock';
 
@@ -38,6 +40,7 @@ export function PlayerApp() {
   const [door, setDoor] = useState<GuestDoor | null>(null);
   useSyncExternalStore(door?.subscribe ?? noSubscribe, door?.getVersion ?? zero);
   const outside = !!door && door.status !== 'in';
+  const ambience = useAmbience(editor, room === null ? 'janela' : 'sala', connected && !outside);
   // Removido pelo mestre: o mapa sai da tela.
   useEffect(() => {
     if (!outside) return;
@@ -97,6 +100,7 @@ export function PlayerApp() {
         connected && <button className="dock-open" onClick={() => setDock(seat ? 'personagem' : 'dados')}>🎲 Mesa</button>
       )}
       {seat && marker && connected && !outside && <MarkTools seat={seat} marker={marker} view={viewRef} />}
+      {connected && !outside && <PlayerSound ambience={ambience} />}
       <DiceFlash dice={dice} />
       {seat && connected && <SeatNotice seat={seat} />}
       {outside && <JoinCard door={door} dice={dice} offline={status === 'error'} />}
