@@ -132,6 +132,55 @@ test('teclado: setas no trilho, F6 entre regiões e painéis recolhíveis', asyn
   await expect(page.getByRole('tab', { name: 'Campanha' })).toHaveAttribute('aria-selected', 'true');
 });
 
+test('recolher e abrir os painéis ajusta o mapa ao espaço na hora', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await open(page);
+  /** Área do mapa na página, sobra entre ela e o que é desenhado, e a câmera (centro no mundo e zoom). */
+  const read = () => page.locator('canvas[data-testid="map-canvas"]').evaluate((c) => {
+    type View = { app: { screen: { width: number } }; camera: { x: number; y: number; zoom: number; viewWidth: number; viewHeight: number }; doc: { grid: { worldBounds(): { x: number; width: number } } } };
+    const { view } = (window as unknown as { atlas: { view: View } }).atlas;
+    const width = c.parentElement!.clientWidth;
+    const cam = view.camera, b = view.doc.grid.worldBounds();
+    return {
+      width,
+      gap: Math.max(...[c.getBoundingClientRect().width, view.app.screen.width, cam.viewWidth].map((w) => Math.abs(width - w))),
+      zoom: cam.zoom,
+      center: Math.round(cam.x + cam.viewWidth / cam.zoom / 2),
+      mapCenter: Math.round(b.x + b.width / 2),
+    };
+  });
+  const gap = async () => (await read()).gap;
+  await expect.poll(gap).toBeLessThan(1);
+  const before = await read();
+
+  // Mapa enquadrado: cresce e continua no meio do espaço novo.
+  await page.keyboard.press('Control+BracketLeft');
+  await page.keyboard.press('Control+BracketRight');
+  await expect(page.locator('aside.options')).toBeHidden();
+  await expect(page.getByRole('tablist', { name: 'Campanha e mesa' })).toBeHidden();
+  await expect.poll(gap).toBeLessThan(1);
+  const wide = await read();
+  expect(wide.width).toBeGreaterThan(before.width + 200);
+  expect(wide.zoom).toBeGreaterThan(before.zoom);
+  expect(wide.center).toBe(wide.mapCenter);
+
+  // Quem aproximou o mapa mantém o zoom e o ponto que estava no centro.
+  await page.evaluate(() => {
+    const { view } = (window as unknown as { atlas: { view: { zoomBy(f: number): void; centerOn(p: { x: number; y: number }): void } } }).atlas;
+    view.zoomBy(3);
+    view.centerOn({ x: 900, y: 700 });
+  });
+  const near = await read();
+  await page.keyboard.press('Control+BracketLeft');
+  await page.keyboard.press('Control+BracketRight');
+  await expect(page.locator('aside.options')).toBeVisible();
+  await expect.poll(async () => (await read()).width).toBe(before.width);
+  await expect.poll(gap).toBeLessThan(1);
+  const after = await read();
+  expect(after.zoom).toBe(near.zoom);
+  expect(after.center).toBe(near.center);
+});
+
 test('tablet: opções e campanha abrem como gavetas e fecham com Esc', async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 1180 });
   await open(page);

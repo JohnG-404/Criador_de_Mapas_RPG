@@ -21,6 +21,13 @@ export class Camera {
     this.viewHeight = Math.max(1, height);
   }
 
+  /** Muda o tamanho da tela mantendo no centro o mesmo ponto do mundo. */
+  resizeView(width: number, height: number) {
+    const center = this.screenToWorld({ x: this.viewWidth / 2, y: this.viewHeight / 2 });
+    this.setViewSize(width, height);
+    this.centerOn(center);
+  }
+
   screenToWorld(p: Point): Point {
     return { x: this.x + p.x / this.zoom, y: this.y + p.y / this.zoom };
   }
