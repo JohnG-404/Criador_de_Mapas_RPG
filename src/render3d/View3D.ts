@@ -10,11 +10,14 @@ import type { MapDocument } from '../core/doc/MapDocument';
 import { isCustomAsset, objectAsset } from '../core/doc/objects';
 import { OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures';
 import { TOKEN_ART_URLS } from '../render/tokenArt';
+import { reducedMotion, subscribeA11y } from '../ui/a11y/settings';
+import { EFFECTS_FRAME_MS, effectsTime } from '../render/effectsShader';
+import { Effects3D } from './effects3d';
 import { SceneLightmap } from './lightmap';
 import { ModelLibrary, type ModelPart } from './models3d';
 import { MINI_URLS, type MiniStyle } from './miniModels';
 import { PropBuilder } from './props3d';
-import { buildSceneData, groundHeights, type Box, type Mini, type SceneData, type WallHeight } from './sceneData';
+import { buildSceneData, effectsSurface, groundHeights, type Box, type Mini, type SceneData, type WallHeight } from './sceneData';
 
 export interface View3DOptions {
   /** Imagem do chão (terreno + grid) do mapa inteiro. */
@@ -23,6 +26,8 @@ export interface View3DOptions {
   lightmap?: (doc: MapDocument) => HTMLCanvasElement | null;
   wallHeight: WallHeight;
   minis: MiniStyle;
+  /** Mostra chuva, névoa e brilhos (camada Efeitos animados). */
+  effects: boolean;
   onReady?: () => void;
 }
 
@@ -35,6 +40,8 @@ const DELAY: Record<Layer, number> = { ground: 250, walls: 120, props: 120, mini
 
 /** Cor do céu e da neblina em cada luz ambiente. */
 const SKY = { claro: 0xb9cfe0, penumbra: 0x5a6680, escuro: 0x0b0e16 } as const;
+/** Cor do céu fechado; no escuro a chuva não muda o céu. */
+const OVERCAST = { claro: 0x84909b, penumbra: 0x454d5b, escuro: 0x0b0e16 } as const;
 
 /** Maior densidade de pixels usada na vista 3D (telas 4K/retina pesam muito acima disso). */
 const MAX_PIXEL_RATIO = 1.5;
@@ -59,6 +66,7 @@ export class View3D {
   private controls: OrbitControls;
   private sky = new HemisphereLight(0xe8f0fc, 0x6b5a46, 1.7);
   private light = new SceneLightmap();
+  private effects = new Effects3D(this.light);
   private sun = new DirectionalLight(0xfff1dc, 2.6);
   private loader = new TextureLoader();
   private textures = new Map<string, Promise<Texture>>();
@@ -81,6 +89,12 @@ export class View3D {
   private disposed = false;
   private framed = false;
   private sunSize = -1;
+  private nextEffectsFrame = 0;
+  private lastFrame = 0;
+  private drewEffects = false;
+  /** Atraso médio (ms) dos quadros de efeitos: em máquinas lentas eles saem mais espaçados. */
+  private lag = 0;
+  private unsubA11y: () => void;
 
   constructor(private host: HTMLElement, private doc: MapDocument, private opts: View3DOptions) {
     this.renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
@@ -100,7 +114,7 @@ export class View3D {
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
-    this.scene.add(this.sun, this.sun.target, ...ALL_LAYERS.map((k) => this.layers[k]));
+    this.scene.add(this.sun, this.sun.target, ...ALL_LAYERS.map((k) => this.layers[k]), this.effects.group);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -114,12 +128,13 @@ export class View3D {
     this.fit();
     this.watch();
     this.schedule(ALL_LAYERS, 0);
-    const loop = () => {
+    this.unsubA11y = subscribeA11y(() => { this.dirty = true; });
+    const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
       this.controls.update();
-      if (this.dirty) { this.dirty = false; this.renderer.render(this.scene, this.camera); }
+      this.draw(now);
     };
-    loop();
+    this.raf = requestAnimationFrame(loop);
   }
 
   setWallHeight(h: WallHeight) {
@@ -133,6 +148,13 @@ export class View3D {
     if (style === this.opts.minis) return;
     this.opts.minis = style;
     this.schedule(['minis'], 0);
+  }
+
+  /** Mostra ou esconde chuva, névoa e brilhos. */
+  setEffects(on: boolean) {
+    if (on === this.opts.effects) return;
+    this.opts.effects = on;
+    this.applyEffects();
   }
 
   setDoc(doc: MapDocument) {
@@ -163,12 +185,14 @@ export class View3D {
     cancelAnimationFrame(this.raf);
     window.clearTimeout(this.rebuildTimer);
     this.unsub.forEach((f) => f());
+    this.unsubA11y();
     this.resize.disconnect();
     this.controls.dispose();
     for (const k of ALL_LAYERS) this.clearLayer(k);
     this.props.dispose();
     this.models.dispose();
     this.bodies.dispose();
+    this.effects.dispose();
     this.light.dispose();
     this.shared.dispose();
     this.labels.forEach((t) => t.dispose());
@@ -189,6 +213,7 @@ export class View3D {
       d.tokens.onChange(() => this.schedule(['minis'])),
       // O mapa de luz é refeito em toda reconstrução; as miniaturas são a camada mais barata.
       d.ambient.onChange(() => this.schedule(['minis'])),
+      d.weather.onChange(() => this.applyEffects()),
       d.terrain.onChange(() => this.schedule(ALL_LAYERS)),
       d.elevation.onChange(() => this.schedule(ALL_LAYERS)),
     ];
@@ -224,6 +249,27 @@ export class View3D {
     }
     // Edições que chegaram durante a reconstrução e cujo prazo já passou.
     if (this.pending.size && this.rebuildAt === Infinity) void this.flush();
+  }
+
+  /** Desenha quando algo mudou, ou no ritmo dos efeitos se houver algum se mexendo. */
+  private draw(now: number) {
+    // O quadro seguinte a um de efeitos mostra se a máquina deu conta, como no 2D.
+    if (this.drewEffects) this.lag += (Math.min(500, Math.max(0, now - this.lastFrame - 20)) - this.lag) * 0.2;
+    this.lastFrame = now;
+    this.drewEffects = false;
+    const still = reducedMotion();
+    const animate = !still && this.effects.active;
+    const flag = animate ? 'animados' : 'parados';
+    const { dataset } = this.renderer.domElement;
+    if (dataset.effects !== flag) dataset.effects = flag;
+    if (!this.dirty) {
+      if (!animate || now < this.nextEffectsFrame) return;
+      this.drewEffects = true;
+    }
+    this.dirty = false;
+    this.nextEffectsFrame = now + Math.max(EFFECTS_FRAME_MS - 4, this.lag * 3);
+    this.effects.update(effectsTime(now, still), this.camera, this.controls.target, this.host.clientHeight);
+    this.renderer.render(this.scene, this.camera);
   }
 
   private fit() {
@@ -330,6 +376,7 @@ export class View3D {
       this.addGround(s, this.groundTex);
       this.placeSun(s);
     }
+    if (layers.has('walls') || layers.has('ground')) this.effects.wallsChanged();
     if (layers.has('walls')) { this.clearLayer('walls'); this.addWalls(s.boxes, wallTex); }
     if (layers.has('props')) { this.clearLayer('props'); this.add('props', this.props.build(s.props, propTex, models)); }
     if (layers.has('minis')) { this.clearLayer('minis'); this.addMinis(s, tokenTex, bodies); }
@@ -344,19 +391,29 @@ export class View3D {
     this.opts.onReady?.();
   }
 
+  /** Efeitos do documento, e o céu fechado e o sol fraco que vêm com o clima. */
+  private applyEffects() {
+    this.effects.sync(this.doc, this.opts.effects);
+    const ambient = this.doc.ambient.get();
+    const { rain, mist } = this.doc.weather.get();
+    const grey = this.opts.effects ? Math.min(1, rain * 0.4 + mist * 0.2) : 0;
+    const sky = (this.scene.background as Color).set(SKY[ambient]).lerp(new Color(OVERCAST[ambient]), grey);
+    this.scene.fog?.color.copy(sky);
+    this.sun.intensity = ambient === 'escuro' ? 0.7 : 2.6 * (1 - grey * 0.5);
+    this.dirty = true;
+  }
+
   /** Céu, sol e mapa de luz conforme a luz ambiente do mapa. */
   private applyLight(s: SceneData) {
     const ambient = this.doc.ambient.get();
-    (this.scene.background as Color).set(SKY[ambient]);
-    this.scene.fog?.color.set(SKY[ambient]);
     // No escuro quem ilumina são as tochas: sem sol nem sombra dele, só uma claridade uniforme.
     const dark = ambient === 'escuro';
-    this.sun.intensity = dark ? 0.7 : 2.6;
     this.sun.castShadow = !dark;
     this.sky.intensity = dark ? 2.8 : 1.7;
     this.light.set(this.opts.lightmap?.(this.doc) ?? null, s.width, s.depth);
     for (const k of ALL_LAYERS) this.light.patch(this.layers[k]);
     this.renderer.domElement.dataset.ambient = ambient;
+    this.applyEffects();
   }
 
   private add(layer: Layer, objs: Object3D[]) {
@@ -398,6 +455,7 @@ export class View3D {
       for (let i = 0; i < pos.count; i++) pos.setY(i, h[i]);
       g.computeVertexNormals();
     }
+    this.effects.setSurface(effectsSurface(this.doc, h, segX, segZ), segX, segZ, s.width, s.depth);
     const ground = new Mesh(g, new MeshStandardMaterial({ map: tex, roughness: 0.95 }));
     ground.receiveShadow = true;
     // Plano não faz sombra em nada; com relevo, os morros fazem.

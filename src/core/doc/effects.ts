@@ -119,6 +119,16 @@ export function cleanGlow(raw: unknown): GlowSpec | undefined {
   return { radius: clampGlowRadius(radius), color, ...(off ? { off: true } : {}) };
 }
 
+/**
+ * Semente (0 a 1) do desenho de um brilho. Sai do id: dois brilhos lado a lado
+ * não pulsam juntos, e o mesmo brilho é igual em todas as telas.
+ */
+export function glowSeed(id: string) {
+  let seed = 0;
+  for (const ch of id) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
+  return seed / 997;
+}
+
 export interface GlowSource extends Point { id: string; radius: number; color: string }
 
 /**
