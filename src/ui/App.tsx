@@ -19,7 +19,7 @@ import { AccountDialog } from './AccountDialog';
 import { CLOUD_QUERY, CloudError, cloudRefFromUrl, loadFromCloud, setCurrentCloudMap } from '../online/cloud';
 import { authErrorFromUrl, authStore, shouldStartAuth, startAuth } from '../online/auth';
 import type { HostedRoom } from '../online/room';
-import { MarkBoard } from '../online/marks';
+import { MarkBoard, shareGmAreas } from '../online/marks';
 import { GenerateDialog } from './GenerateDialog';
 import { NewMapDialog } from './NewMapDialog';
 import { ExampleMapDialog } from './ExampleMapDialog';
@@ -191,8 +191,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     savingRef.current = { flush: saving.flush, failed: false };
     const offClose = beforeDesktopClose(saving.flush);
     const broadcast = startPlayerBroadcast(editor, dice, marks);
+    const stopAreas = shareGmAreas(editor, marks);
     broadcastRef.current = broadcast;
-    return () => { offPending(); offClose(); saving.stop(); savingRef.current = null; broadcast.stop(); broadcastRef.current = null; };
+    return () => { offPending(); offClose(); saving.stop(); savingRef.current = null; stopAreas(); broadcast.stop(); broadcastRef.current = null; };
   }, [editor, autosave, dice, marks]);
 
   useEffect(() => {

@@ -476,14 +476,33 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 @media (max-width: 480px) { .room-invite { flex-direction: column; } }
 
 /* ---- sala online: mover, apontar e medir (tela do jogador) */
+.mark-dock {
+  position: absolute; left: 12px; bottom: 12px; z-index: 5; zoom: var(--ui-scale); pointer-events: none;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+}
 .mark-tools {
-  position: absolute; left: 12px; bottom: 12px; z-index: 5; display: flex; gap: 4px; padding: 4px; zoom: var(--ui-scale);
+  display: flex; gap: 4px; padding: 4px; pointer-events: auto;
   background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; box-shadow: 0 4px 16px #0008;
 }
 .mark-tools button {
   display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 600;
   color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 7px; cursor: pointer;
 }
+/* Celular: os formatos ficam com o ícone em cima do nome, para caber na largura. */
+@media (max-width: 640px) {
+  .mark-shapes button { flex-direction: column; justify-content: center; gap: 1px; padding: 0 5px; min-width: 56px; font-size: 11px; }
+}
+.ruler-shapes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.ruler-shapes button {
+  display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 8px; font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer;
+  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot)); border: 1px solid var(--btn-border); border-radius: var(--radius);
+}
+.ruler-shapes button:first-child { grid-column: 1 / -1; }
+.ruler-shapes button:hover { border-color: var(--btn-hover); }
+.ruler-shapes button.active { background: linear-gradient(180deg, var(--sel-top), var(--sel-bot)); border-color: var(--accent); color: var(--accent-strong); }
+[data-contrast='alto'] .ruler-shapes button { background: #000; border: 2px solid #fff; }
+[data-contrast='alto'] .ruler-shapes button.active { background: #ffd400; color: #000; }
+.area-hits { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; font-size: 12.5px; overflow-wrap: anywhere; }
 .mark-tools button:hover { border-color: var(--btn-hover); }
 .mark-tools button.active { background: linear-gradient(180deg, var(--sel-top), var(--sel-bot)); border-color: var(--accent); color: var(--accent-strong); }
 .mark-tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
