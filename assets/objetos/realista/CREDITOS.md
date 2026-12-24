@@ -32,3 +32,5 @@ e depois tiveram contraste e saturação ajustados para combinar com o estilo "R
 | balde.webp | wooden_bucket_01 |
 | cesto.webp | wicker_basket_01 |
 | vaso.webp | ceramic_vase_01 |
+
+`circulo-magico.webp` é um desenho próprio do projeto, feito por código (não vem do Poly Haven).

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { mapGlows } from '../core/doc/effects';
 import type { MapDocument } from '../core/doc/MapDocument';
 import type { MapView } from '../render/MapView';
 import { exportPdfFile, exportPngFile, exportUvttFile, printPageCount } from './exporters';
@@ -23,9 +24,12 @@ export function ExportDialog({ view, doc, showGrid, onDone, onCancel }: Props) {
   const [kind, setKind] = useState<Kind>('png');
   const [grid, setGrid] = useState(showGrid);
   const [light, setLight] = useState(false);
+  const [effects, setEffects] = useState(false);
   const [cellMm, setCellMm] = useState(25.4);
   const [busy, setBusy] = useState<string | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
+  const { rain, mist } = doc.weather.get();
+  const hasEffects = rain > 0 || mist > 0 || mapGlows(doc).length > 0;
   const hex = doc.grid.kind === 'hex';
 
   useEffect(() => {
@@ -40,9 +44,9 @@ export function ExportDialog({ view, doc, showGrid, onDone, onCancel }: Props) {
     setBusy('Gerando…');
     try {
       let ok = false;
-      if (kind === 'png') ok = await exportPngFile(view, doc, grid, light);
+      if (kind === 'png') ok = await exportPngFile(view, doc, grid, light, effects);
       else if (kind === 'uvtt') ok = await exportUvttFile(view, doc);
-      else ok = await exportPdfFile(view, doc, { grid, light, cellMm, onProgress: (d, t) => setBusy(`Gerando folha ${d} de ${t}…`) });
+      else ok = await exportPdfFile(view, doc, { grid, light, effects, cellMm, onProgress: (d, t) => setBusy(`Gerando folha ${d} de ${t}…`) });
       if (ok) onDone(kind === 'png' ? 'Imagem exportada' : kind === 'uvtt' ? 'Arquivo para mesa virtual exportado' : 'PDF para impressão exportado');
       else onCancel();
     } catch {
@@ -83,6 +87,11 @@ export function ExportDialog({ view, doc, showGrid, onDone, onCancel }: Props) {
         {kind !== 'uvtt' && doc.ambient.get() !== 'claro' && (
           <label className="radio">
             <input type="checkbox" checked={light} onChange={(e) => setLight(e.target.checked)} /> Incluir luz e escuridão
+          </label>
+        )}
+        {kind !== 'uvtt' && hasEffects && (
+          <label className="radio">
+            <input type="checkbox" checked={effects} onChange={(e) => setEffects(e.target.checked)} /> Incluir chuva, névoa no ar e brilhos (parados)
           </label>
         )}
         {kind === 'pdf' && (
