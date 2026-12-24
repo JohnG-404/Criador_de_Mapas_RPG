@@ -15,6 +15,22 @@ describe('rolagens da mesa', () => {
     expect(cleanRoll(JSON.parse(JSON.stringify(r)))).toEqual(r);
   });
 
+  it('dados que explodem e descartes passam pela rede sem mudar', () => {
+    for (const e of ['30d2!+4', '10d10!>=6kh3', '4d6dl1', 'd20 vantagem']) {
+      const r = makeRoll(e, player);
+      expect(cleanRoll(JSON.parse(JSON.stringify(r))), e).toEqual(r);
+    }
+  });
+
+  it('explosão forjada não muda a quantidade de dados pedida', () => {
+    const r = makeRoll('2d6', player);
+    const termo = { tipo: 'dado', lados: 6, explode: 6, valores: [3, 6, 2], mantidos: [true, true, true], explodiu: [true, true, true] };
+    expect(cleanRoll({ ...r, termos: [termo] })!.termos[0]).toMatchObject({ qtd: 2, explodiu: [false, true, false] });
+    const semRegra = cleanRoll({ ...r, termos: [{ ...termo, explode: 99 }] })!.termos[0];
+    expect(semRegra).toMatchObject({ qtd: 3 });
+    expect(semRegra).not.toHaveProperty('explodiu');
+  });
+
   it('total forjado é recalculado e lixo é recusado', () => {
     const r = makeRoll('2d6', player);
     expect(cleanRoll({ ...r, total: 999 })!.total).toBe(r.total);
