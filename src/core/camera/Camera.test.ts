@@ -59,4 +59,14 @@ describe('Camera', () => {
     expect(c.x).toBe(1000 - 64);
     expect(c.y).toBe(-600 + 64);
   });
+
+  it('mudar o tamanho da tela mantém o centro e o zoom', () => {
+    const cam = new Camera();
+    cam.setViewSize(800, 600);
+    cam.zoom = 2;
+    cam.centerOn({ x: 300, y: 200 });
+    cam.resizeView(1200, 500);
+    expect(cam.zoom).toBe(2);
+    expect(cam.screenToWorld({ x: 600, y: 250 })).toEqual({ x: 300, y: 200 });
+  });
 });

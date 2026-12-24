@@ -122,6 +122,8 @@ export class MapView {
     style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 13, fill: 0x0b1620 },
   });
   private fittedSize = '';
+  /** Câmera logo depois de enquadrar o mapa inteiro: se ninguém mexeu nela, o mapa se enquadra de novo ao mudar de tamanho. */
+  private fitted: { x: number; y: number; zoom: number } | null = null;
   private overlayLayer = new Graphics();
   /** Pontos e réguas dos jogadores da sala online. */
   private marksLayer = new Container();
@@ -186,6 +188,13 @@ export class MapView {
     this.app.stage.addChild(this.world);
     this.camera.setViewSize(this.app.screen.width, this.app.screen.height);
     this.bindInput();
+    // O resizeTo do PixiJS só escuta a janela; recolher um painel muda a área do mapa sem mexer nela.
+    const resize = new ResizeObserver(() => {
+      const { width, height } = this.app.screen;
+      if (host.clientWidth !== width || host.clientHeight !== height) this.app.resize();
+    });
+    resize.observe(host);
+    this.cleanup.push(() => resize.disconnect());
 
     // Mudanças de estado do editor (grid visível, ferramenta, mapa novo).
     this.cleanup.push(this.editor.subscribe(() => this.onEditorState()));
@@ -223,6 +232,8 @@ export class MapView {
   fitToMap() {
     this.camera.fit(this.doc.grid.worldBounds());
     this.afterCameraChange();
+    const { x, y, zoom } = this.camera;
+    this.fitted = { x, y, zoom };
   }
 
   zoomBy(factor: number) {
@@ -551,9 +562,11 @@ export class MapView {
   private renderIfDirty(now: number) {
     const { width, height } = this.app.screen;
     if (width !== this.camera.viewWidth || height !== this.camera.viewHeight) {
-      this.camera.setViewSize(width, height);
-      this.camera.clampTo(this.doc.grid.worldBounds());
-      this.dirty = true;
+      const f = this.fitted, c = this.camera;
+      const untouched = !!f && f.x === c.x && f.y === c.y && f.zoom === c.zoom;
+      c.resizeView(width, height);
+      if (untouched) this.fitToMap();
+      else this.afterCameraChange();
     }
     if (this.terrain?.update()) this.dirty = true;
     if (this.fog?.update()) this.dirty = true;
