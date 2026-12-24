@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { TERRAINS } from '../core/doc/terrain';
+import { stepLabelSize } from '../core/doc/labels';
 import { TOOLS, type Editor } from '../editor/Editor';
 import { getA11y } from './a11y/settings';
 
@@ -38,6 +39,7 @@ export function useShortcuts(editor: Editor, enabled: boolean) {
         const step = e.key === ']' ? 1 : -1;
         if (hasSelection) editor.resizeSelection(step);
         else if (editor.getState().tool === 'path') editor.stepPathWidth(step);
+        else if (editor.getState().tool === 'label') editor.updateLabel({ size: stepLabelSize(editor.labelSize, step) });
         else editor.setBrushSize(editor.getState().brushSize + step);
         e.preventDefault();
         return;

@@ -17,6 +17,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Portas | Porta (D): clique numa borda de célula; clicar de novo volta a ser parede |
 | Apagar parede ou porta | Alt + clique com Parede ou Porta |
 | Objetos | Objeto (O): escolha no painel e clique; Shift solta sem encaixe |
+| Rótulos de texto | Rótulo (`X`): clique no mapa e escreva o nome de uma sala, rua ou região. **Tamanho** e **Rotação** ficam no painel (com Selecionar, `[` `]` e `R` também servem). Clique num rótulo para editar ou arraste para mover; Shift solta sem encaixe. Os jogadores também veem, mas só quando o centro do texto está fora da Névoa de guerra e, num mapa escuro, iluminado. Os rótulos saem nas exportações (oculte a camada **Rótulos** para tirá-los) e não aparecem na vista 3D. Versões do app sem rótulos os apagam se salvarem o mapa |
 | Imagem própria | Ferramenta Objeto (`O`) e **Importar imagem…** (PNG, WebP ou JPEG). A imagem fica guardada dentro do arquivo `.rpgmap` |
 | Gerar mapa | Menu **Arquivo → Gerar**: masmorra, caverna, região, vila, taverna ou casa, a partir de uma semente. Vila, taverna e casa já saem com paredes, portas e móveis; o tamanho acompanha o do mapa (uma casa fica bem em 28 × 24, uma taverna em 36 × 30, uma vila em 60 × 40 ou mais). Masmorra, vila, taverna e casa precisam de grid quadrado. Substitui terreno, estradas, rios, paredes e objetos (os tokens ficam) e dá para desfazer |
 | Desfazer / refazer | Ctrl+Z / Ctrl+Shift+Z (ou Ctrl+Y) |
@@ -26,7 +27,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Ação | Como |
 |---|---|
 | Selecionar | Selecionar (V): clique e arraste para mover; R gira (Shift+R ao contrário), `[` `]` mudam o tamanho, Delete apaga, Esc solta |
-| Selecionar uma área | Selecionar (V): arraste a partir de um espaço vazio. O painel mostra o que entrou (terreno, relevo, estradas e rios, paredes e portas, objetos, tokens, notas e passagens), com filtro por tipo. Paredes, estradas e rios entram quando estão inteiros dentro da caixa. Arraste dentro da caixa para mover tudo junto; Shift + arrastar soma outra área; Ctrl+A pega o mapa todo; Delete apaga; Esc limpa |
+| Selecionar uma área | Selecionar (V): arraste a partir de um espaço vazio. O painel mostra o que entrou (terreno, relevo, estradas e rios, paredes e portas, objetos, tokens, rótulos, notas e passagens), com filtro por tipo. Paredes, estradas e rios entram quando estão inteiros dentro da caixa. Arraste dentro da caixa para mover tudo junto; Shift + arrastar soma outra área; Ctrl+A pega o mapa todo; Delete apaga; Esc limpa |
 | Abrir e fechar portas | Selecionar (V): clique na porta |
 | Mover o mapa | Botão direito ou do meio, Espaço + arrastar, ferramenta Mover (H) ou setas |
 | Zoom | Roda do mouse, pinça no trackpad, `+` e `-`; `0` enquadra o mapa |

@@ -40,6 +40,24 @@ describe('sala online', () => {
     expect(m.tokens.map((t) => t.name).sort()).toEqual(['Ana', 'Goblin']);
   });
 
+  it('jogadores só recebem os rótulos à vista, e nunca os vazios', () => {
+    const doc = new MapDocument({ name: 't', gridKind: 'square', cols: 10, rows: 10, fill: 1, cellMeters: 1.5 });
+    const put = (id: string, x: number, text: string) => doc.labels.put(id, { id, x, y: 16, text, size: 1, rot: 0 });
+    put('a', 16, 'Cripta secreta');
+    put('b', 112, 'Salão');
+    put('c', 112, '');
+    // Em cima da divisa com a célula escondida.
+    put('d', 32, 'Porta falsa');
+    doc.fog.set(0, 0, FOG_HIDDEN);
+    doc.fog.flush();
+    const m = forPlayers(doc);
+    expect(m.labels?.map((l) => l.text)).toEqual(['Salão']);
+    expect(JSON.stringify(m)).not.toContain('secreta');
+    // No mapa escuro, sem luz nenhuma, some também o que não está na névoa.
+    doc.ambient.set('escuro');
+    expect(forPlayers(doc).labels).toEqual([]);
+  });
+
   it('jogadores não recebem a imagem própria de um inimigo escondido', () => {
     const png = 'data:image/png;base64,iVBORw0KGgo=';
     const doc = new MapDocument({ name: 't', gridKind: 'square', cols: 10, rows: 10, fill: 1, cellMeters: 1.5 });

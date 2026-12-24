@@ -1,5 +1,6 @@
 import type { MapFile } from '../core/doc/serialize';
 import { serializeDoc } from '../core/doc/serialize';
+import { labelsForPlayers } from '../core/doc/labels';
 import { shownToPlayers } from '../core/doc/playerSight';
 import type { AreaShape } from '../core/tools/effectArea';
 import type { Point } from '../core/grid/GridSystem';
@@ -91,8 +92,8 @@ export function validRoomCode(code: string | null): code is string {
 export const isOldRoomCode = (code: string | null): code is string => !!code && /^[a-z0-9]{8,32}$/.test(code);
 
 /**
- * O que os jogadores recebem: sem as notas do mestre, sem as passagens e sem os tokens que
- * não são de jogador escondidos pela névoa ou pela escuridão.
+ * O que os jogadores recebem: sem as notas do mestre, sem as passagens e sem os rótulos e os
+ * tokens que não são de jogador escondidos pela névoa ou pela escuridão.
  */
 export function forPlayers(doc: MapDocument): MapFile {
   const map = serializeDoc(doc);
@@ -101,6 +102,7 @@ export function forPlayers(doc: MapDocument): MapFile {
   const used = new Set([...map.objects.map((o) => o.asset), ...tokens.flatMap((t) => (t.art ? [t.art] : [])), ...(map.background ? [map.background] : [])]);
   const assets = map.assets?.filter((a) => used.has(a.key));
   const out: MapFile = { ...map, notes: [], links: [], tokens, ...(map.assets ? { assets } : {}) };
+  if (map.labels) out.labels = labelsForPlayers(doc);
   if (map.initiative) {
     const visible = new Set(tokens.map((t) => t.id));
     const current = map.initiative.entries[map.initiative.turn]?.id;
