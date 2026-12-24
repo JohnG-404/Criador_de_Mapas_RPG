@@ -28,6 +28,8 @@ export interface MapFile {
   links?: MapLink[];
   /** Imagens importadas (só as usadas por algum objeto). */
   assets?: CustomAsset[];
+  /** Imagem de fundo: chave em `assets` (ausente = nenhuma). */
+  background?: string;
   /** Ordem de iniciativa (ausente sem combate). */
   initiative?: Initiative;
   /** Luz ambiente (ausente = claro, como nos arquivos antigos). */
@@ -58,6 +60,7 @@ export function serializeDoc(doc: MapDocument): MapFile {
     notes: doc.notes.all(),
     ...(doc.links.size ? { links: doc.links.all() } : {}),
     assets: usedAssets(doc),
+    ...(doc.background ? { background: doc.background } : {}),
     ...(doc.initiative.get().entries.length ? { initiative: doc.initiative.get() } : {}),
     ...(doc.ambient.get() !== 'claro' ? { ambient: doc.ambient.get() } : {}),
     ...(sameWeather(doc.weather.get(), CLEAR_WEATHER) ? {} : { weather: doc.weather.get() }),
@@ -110,16 +113,19 @@ export function parseMap(text: string | MapFile): MapDocument {
   }
   const assets = new Set(OBJECT_ASSETS.map((a) => a.key));
   for (const a of arr(f.assets)) {
+    // Só o fundo pode ser do tamanho do mapa.
+    const maxSide = a?.key === f.background ? MAX_SIDE : 40;
     if (
       typeof a?.key === 'string' && /^img-[\w-]{1,60}$/.test(a.key) &&
       typeof a.data === 'string' && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(a.data) && a.data.length < MAX_ASSET_CHARS &&
-      finite(a.w) && finite(a.h) && a.w > 0 && a.h > 0 && a.w <= 40 && a.h <= 40
+      finite(a.w) && finite(a.h) && a.w > 0 && a.h > 0 && a.w <= maxSide && a.h <= maxSide
     ) {
       const name = typeof a.name === 'string' ? a.name.slice(0, 40) : 'Imagem';
       doc.assets.put(a.key, { id: a.key, key: a.key, name, w: a.w, h: a.h, data: a.data, ...(a.token === true ? { token: true } : {}) });
       assets.add(a.key);
     }
   }
+  if (typeof f.background === 'string' && doc.assets.get(f.background)) doc.background = f.background;
   doc.assets.emit();
   for (const ob of arr(f.objects)) {
     if (typeof ob?.id === 'string' && assets.has(ob.asset) && finite(ob.x) && finite(ob.y)) {
@@ -314,6 +320,6 @@ export function mapFileName(name: string) {
 }
 
 function usedAssets(doc: MapDocument): CustomAsset[] {
-  const used = new Set([...doc.objects.all().map((o) => o.asset), ...doc.tokens.all().flatMap((t) => (t.art ? [t.art] : []))]);
+  const used = new Set([...doc.objects.all().map((o) => o.asset), ...doc.tokens.all().flatMap((t) => (t.art ? [t.art] : [])), ...(doc.background ? [doc.background] : [])]);
   return doc.assets.all().filter((a) => used.has(a.key));
 }

@@ -1,5 +1,5 @@
 import { ItemsCommand, newId } from '../core/doc/ItemLayer';
-import { FOG_CLEAR, FOG_HIDDEN, MapDocument, type NewMapOptions } from '../core/doc/MapDocument';
+import { FOG_CLEAR, FOG_HIDDEN, isBlankMap, MapDocument, type NewMapOptions } from '../core/doc/MapDocument';
 import { clampGlowRadius, defaultGlow, MAGIC_CIRCLE, objectGlow, WeatherCommand, type GlowSpec, type Weather } from '../core/doc/effects';
 import { CUSTOM_ASSET_PREFIX, DEFAULT_VISION, hitLink, hitNote, hitObject, hitToken, OBJECT_ASSETS, TOKEN_COLORS, type MapLink, type MapObject, type Note, type Token } from '../core/doc/objects';
 import { parseMap, serializeDoc, type Campaign } from '../core/doc/serialize';
@@ -488,6 +488,19 @@ export class Editor {
     this.focus = null;
     this.showMap(doc);
     return doc;
+  }
+
+  /** Põe um mapa pronto na campanha e o abre. Se só existe um mapa em branco, toma o lugar dele. */
+  importMap(doc: MapDocument): 'replaced' | 'added' {
+    if (this.mapList.length === 1 && isBlankMap(this.mapList[0])) {
+      this.loadDocument(doc);
+      return 'replaced';
+    }
+    this.mapList.push(doc);
+    this.set({ campaignVersion: this.state.campaignVersion + 1 });
+    this.focus = null;
+    this.showMap(doc);
+    return 'added';
   }
 
   renameMap(id: string, name: string) {

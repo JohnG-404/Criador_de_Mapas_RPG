@@ -40,10 +40,14 @@ export const LIGHT_COLORS: readonly { color: string; name: string }[] = [
   { color: '#c79bff', name: 'Roxo mágico' },
 ];
 
+/** Objeto sem desenho, só com a luz (o mestre vê um marcador). */
+export const LIGHT_POINT = 'luz';
+
 /** Objetos do catálogo que já nascem acesos. */
 const OBJECT_LIGHTS: Record<string, LightSpec> = {
   tocha: TORCH_LIGHT,
   fogueira: { radius: 8, color: '#ff9a4d' },
+  [LIGHT_POINT]: { radius: 6, color: '#ffe3b8' },
 };
 
 /** Luz do objeto (a própria ou a padrão do catálogo), acesa ou apagada. */

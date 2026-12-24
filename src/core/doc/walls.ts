@@ -19,6 +19,12 @@ export interface WallStyle {
   name: string;
 }
 
+/**
+ * Parede que já está desenhada na imagem do mapa: bloqueia a visão e o caminho,
+ * mas no 2D só o mestre vê uma linha fina. Na vista 3D ela é de pedra.
+ */
+export const IMAGE_WALL_STYLE = 'imagem';
+
 /** Temas de parede do estilo realista. As texturas ficam em render/objectTextures.ts. */
 export const WALL_STYLES: readonly WallStyle[] = [
   { key: 'pedra', name: 'Pedra' },
@@ -27,6 +33,7 @@ export const WALL_STYLES: readonly WallStyle[] = [
   { key: 'tijolo', name: 'Tijolo' },
   { key: 'madeira', name: 'Madeira' },
   { key: 'caverna', name: 'Rocha de caverna' },
+  { key: IMAGE_WALL_STYLE, name: 'Invisível' },
 ];
 
 export const DEFAULT_WALL_STYLE = 'pedra';

@@ -1,7 +1,6 @@
 import { parseCampaign, serializeCampaign, type Campaign, type CampaignFile, type MapFile } from '../core/doc/serialize';
-import type { MapDocument } from '../core/doc/MapDocument';
+import { isBlankMap } from '../core/doc/MapDocument';
 import type { CustomAsset } from '../core/doc/objects';
-import { hasRelief } from '../core/doc/elevation';
 import { AutosaveStore, type Snapshot, type SnapshotRecord, type VersionInfo } from './autosaveStore';
 import type { Editor } from './Editor';
 
@@ -285,7 +284,7 @@ function snapshot(c: Campaign, savedAt: number, session: string): Snapshot {
     imageData,
     name: c.maps[0].options.name,
     maps: c.maps.length,
-    blank: c.maps.length === 1 && isBlank(c.maps[0]),
+    blank: c.maps.length === 1 && isBlankMap(c.maps[0]),
     savedAt,
     session,
   };
@@ -298,7 +297,7 @@ function mapsOf(f: MapFile | CampaignFile): MapFile[] {
 const imageIds = new WeakMap<CustomAsset, { data: string; id: string }>();
 
 /** Id pelo conteúdo: a mesma imagem em vários mapas é guardada uma vez só. */
-function imageId(a: CustomAsset): string {
+export function imageId(a: CustomAsset): string {
   const known = imageIds.get(a);
   if (known?.data === a.data) return known.id;
   // cyrb53: rápido e com 53 bits; o tamanho entra junto para afastar coincidências.
@@ -314,10 +313,4 @@ function imageId(a: CustomAsset): string {
   const id = `${a.data.length.toString(36)}-${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
   imageIds.set(a, { data: a.data, id });
   return id;
-}
-
-/** Mapa recém-criado, sem nada desenhado. */
-function isBlank(d: MapDocument): boolean {
-  if (d.walls.size || d.objects.size || d.tokens.size || d.notes.size || d.links.size || hasRelief(d.elevation)) return false;
-  return d.terrain.toArray().every((v) => v === d.options.fill) && d.fog.toArray().every((v) => v === 0);
 }

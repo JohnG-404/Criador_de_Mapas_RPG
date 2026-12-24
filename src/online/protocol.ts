@@ -12,6 +12,10 @@ export type RoomMessage =
   | { type: 'hello' }
   | { type: 'chunk'; v: number; i: number; n: number; data: string }
   | { type: 'view'; rect: ViewRect }
+  /** Pedaço de uma imagem grande do mapa, mandada à parte (ver images.ts). */
+  | { type: 'image'; id: string; i: number; n: number; data: string }
+  /** Jogador pede as imagens que faltam para mostrar o mapa. */
+  | { type: 'need'; ids: unknown }
   /** Rolagem de dados pública (as ocultas do mestre nunca são enviadas). */
   | { type: 'roll'; roll: unknown }
   /** Crônica recente, para quem acabou de entrar. */
@@ -94,7 +98,7 @@ export function forPlayers(doc: MapDocument): MapFile {
   const inDark = darknessHides(doc);
   const tokens = map.tokens.filter((t) => t.pc || (!hidden(t.x, t.y) && !inDark(t)));
   // Retratos próprios só dos tokens que continuam visíveis (não revela inimigo escondido pela imagem).
-  const used = new Set([...map.objects.map((o) => o.asset), ...tokens.flatMap((t) => (t.art ? [t.art] : []))]);
+  const used = new Set([...map.objects.map((o) => o.asset), ...tokens.flatMap((t) => (t.art ? [t.art] : [])), ...(map.background ? [map.background] : [])]);
   const assets = map.assets?.filter((a) => used.has(a.key));
   const out: MapFile = { ...map, notes: [], links: [], tokens, ...(map.assets ? { assets } : {}) };
   if (map.initiative) {

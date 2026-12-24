@@ -4,7 +4,7 @@ import { SquareGrid } from '../grid/SquareGrid';
 import { ItemLayer, newId } from './ItemLayer';
 import { registerCustomAssets, type CustomAsset, type MapLink, type MapObject, type Note, type Token } from './objects';
 import { TerrainLayer } from './TerrainLayer';
-import { ELEV_ZERO } from './elevation';
+import { ELEV_ZERO, hasRelief } from './elevation';
 import type { WallSegment } from './walls';
 import { InitiativeStore } from './initiative';
 import { AmbientStore } from './lighting';
@@ -39,6 +39,8 @@ export class MapDocument {
   id = newId('m');
   /** Imagens importadas usadas pelos objetos deste mapa. */
   readonly assets = new ItemLayer<CustomAsset>();
+  /** Imagem de fundo (mapa pronto importado): chave em `assets`. Aparece onde não há terreno. */
+  background: string | null = null;
   /** Névoa de guerra: 1 = escondido dos jogadores, 0 = visível. Começa toda visível. */
   readonly fog: TerrainLayer;
   /** Altura de cada célula (ver elevation.ts). Começa toda no nível 0. */
@@ -58,4 +60,10 @@ export class MapDocument {
     this.elevation = new TerrainLayer(cols, rows, ELEV_ZERO);
     this.assets.onChange(() => registerCustomAssets(this.assets.all()));
   }
+}
+
+/** Mapa recém-criado, sem nada desenhado. */
+export function isBlankMap(d: MapDocument): boolean {
+  if (d.walls.size || d.objects.size || d.tokens.size || d.notes.size || d.links.size || d.background || hasRelief(d.elevation)) return false;
+  return d.terrain.toArray().every((v) => v === d.options.fill) && d.fog.toArray().every((v) => v === 0);
 }

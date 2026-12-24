@@ -19,6 +19,15 @@ describe('cena 3D', () => {
     expect(b.rotY).toBeCloseTo(0);
   });
 
+  it('parede já desenhada na imagem do mapa sobe em pedra no 3D, e o ponto de luz não vira objeto', () => {
+    const doc = new MapDocument(opts);
+    doc.walls.put('w', { id: 'w', a: { x: 32, y: 64 }, b: { x: 160, y: 64 }, kind: 'wall', style: 'imagem' });
+    doc.objects.put('l', { id: 'l', asset: 'luz', x: 48, y: 48, rot: 0, scale: 1 });
+    const s = buildSceneData(doc);
+    expect(s.boxes[0].style).toBe('pedra');
+    expect(s.props).toEqual([]);
+  });
+
   it('porta fechada fica no vão e aberta gira na dobradiça', () => {
     const doc = new MapDocument(opts);
     doc.walls.put('d', { id: 'd', a: { x: 64, y: 64 }, b: { x: 64, y: 96 }, kind: 'door' });
