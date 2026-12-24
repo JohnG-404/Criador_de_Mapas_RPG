@@ -6,6 +6,7 @@ import { tokenArtKey } from '../render/tokenArt';
 import { tokenBodyKey } from './miniModels';
 import { shelteredCells } from '../core/doc/effects';
 import { ELEV_ZERO, LEVEL_HEIGHT } from '../core/doc/elevation';
+import { isRiver, pathLookup } from '../core/doc/paths';
 
 /**
  * Descrição da cena 3D calculada a partir do documento, sem three.js.
@@ -87,9 +88,11 @@ export interface SceneData {
 
 /**
  * Altura do chão (em células) num ponto do mundo (px): média da elevação
- * em volta, para as encostas saírem em rampa, menos o fundo da água.
+ * em volta, para as encostas saírem em rampa, menos o fundo da água. Os rios
+ * também afundam, e uma estrada por cima da água passa no seco.
+ * Com `dry`, a altura sem descontar a água.
  */
-export function makeSurface(doc: MapDocument) {
+export function makeSurface(doc: MapDocument, dry = false) {
   const grid = doc.grid;
   const cell = grid.cellSize;
   const cols = grid.cols;
@@ -114,13 +117,19 @@ export function makeSurface(doc: MapDocument) {
   const offsets = [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]];
   const near = cell * 0.35;
   const wetOffsets = [[0, 0], [near, 0], [-near, 0], [0, near], [0, -near]];
+  const pathAt = pathLookup(dry ? [] : doc.paths.all(), cell);
+  const wetAt = (px: number, py: number) => {
+    const path = pathAt(px, py);
+    return path ? (path === WATER_TERRAIN ? 1 : 0) : levelAt(px, py)[1];
+  };
   /** Altura em células no ponto (px, py) do mundo. */
   return (px: number, py: number) => {
     let sum = 0;
     for (const [ox, oy] of offsets) sum += levelAt(px + ox, py + oy)[0];
-    let wet = 0;
-    for (const [ox, oy] of wetOffsets) wet += levelAt(px + ox, py + oy)[1];
     const h = (sum / offsets.length) * LEVEL_HEIGHT;
+    if (dry) return h;
+    let wet = 0;
+    for (const [ox, oy] of wetOffsets) wet += wetAt(px + ox, py + oy);
     return wet ? h - WATER_DEPTH * (wet / 5) ** 1.5 : h;
   };
 }
@@ -233,7 +242,39 @@ export function buildSceneData(doc: MapDocument, wallHeight: WallHeight = 'media
     }
   }
 
+  water.push(...riverTiles(doc));
+
   return { cols, rows, width: bounds.width / cell, depth: bounds.height / cell, boxes, props, minis, hasWater: water.length > 0, water, minHeight, hasRelief };
+}
+
+/**
+ * Superfície dos rios em quadrados de meia célula. Cada um passa um pouco da
+ * margem: o que sobra fica escondido embaixo do chão, que ali é mais alto.
+ */
+function riverTiles(doc: MapDocument): SceneData['water'] {
+  const cell = doc.grid.cellSize;
+  const paths = doc.paths.all();
+  if (!paths.some(isRiver)) return [];
+  const pathAt = pathLookup(paths, cell);
+  const dry = makeSurface(doc, true);
+  const b = doc.grid.worldBounds();
+  const s = cell / 2;
+  const nx = Math.floor(b.width / s), ny = Math.floor(b.height / s);
+  // Molhado em cada canto e em cada centro dos quadrados.
+  const wet = (i: number, j: number) => pathAt(b.x + (i * s) / 2, b.y + (j * s) / 2) === WATER_TERRAIN;
+  const out: SceneData['water'] = [];
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const x = b.x + (i + 0.5) * s, y = b.y + (j + 0.5) * s;
+      const c = doc.grid.worldToCell({ x, y });
+      // Onde o terreno já é água, a célula inteira tem a sua superfície.
+      if (!c || doc.terrain.get(c.col, c.row) === WATER_TERRAIN) continue;
+      if (![[1, 1], [0, 0], [2, 0], [0, 2], [2, 2]].some(([di, dj]) => wet(i * 2 + di, j * 2 + dj))) continue;
+      const x0 = (x - s / 2) / cell, z0 = (y - s / 2) / cell;
+      out.push({ poly: [[x0, z0], [x0 + 0.5, z0], [x0 + 0.5, z0 + 0.5], [x0, z0 + 0.5]], y: dry(x, y) - WATER_DEPTH * 0.3 });
+    }
+  }
+  return out;
 }
 
 /**
@@ -258,16 +299,20 @@ const waterLevel = (level: number) => level * LEVEL_HEIGHT - WATER_DEPTH * 0.3;
 
 /**
  * Onde a chuva bate e a névoa pousa: a altura do chão (de groundHeights) ou,
- * onde há água, a superfície dela.
+ * onde há água (terreno ou rio à mão livre), a superfície dela.
  */
 export function effectsSurface(doc: MapDocument, heights: Float32Array, segX: number, segZ: number): Float32Array {
   const b = doc.grid.worldBounds();
   const out = heights.slice();
+  const pathAt = pathLookup(doc.paths.all(), doc.grid.cellSize);
+  const dry = makeSurface(doc, true);
   for (let j = 0; j <= segZ; j++) {
     for (let i = 0; i <= segX; i++) {
-      const c = doc.grid.worldToCell({ x: b.x + (i / segX) * b.width, y: b.y + (j / segZ) * b.height });
-      if (!c || doc.terrain.get(c.col, c.row) !== WATER_TERRAIN) continue;
+      const x = b.x + (i / segX) * b.width, y = b.y + (j / segZ) * b.height;
       const k = j * (segX + 1) + i;
+      if (pathAt(x, y) === WATER_TERRAIN) out[k] = Math.max(out[k], dry(x, y) - WATER_DEPTH * 0.3);
+      const c = doc.grid.worldToCell({ x, y });
+      if (!c || doc.terrain.get(c.col, c.row) !== WATER_TERRAIN) continue;
       out[k] = Math.max(out[k], waterLevel(doc.elevation.get(c.col, c.row) - ELEV_ZERO));
     }
   }

@@ -1,5 +1,6 @@
 import { TERRAINS } from '../core/doc/terrain';
 import type { TerrainLayer } from '../core/doc/TerrainLayer';
+import { rasterPath, type MapPath } from '../core/doc/paths';
 import type { GridSystem, Rect } from '../core/grid/GridSystem';
 
 /** Resolução da máscara: pixels por célula. */
@@ -58,8 +59,10 @@ export function cellRangeRect(grid: GridSystem, minCol: number, maxCol: number, 
  * se houver mais de MASK_SLOTS, os mais raros viram o mais comum.
  * A GPU interpola e o shader mistura as texturas com esses pesos, o que dá a
  * transição suave entre terrenos nos dois tipos de grid.
+ * As estradas e os rios (`paths`) entram depois do desfoque, com a borda
+ * calculada pela distância: seguem a curva, não as células, e os finos não somem.
  */
-export function buildChunkMask(grid: GridSystem, layer: TerrainLayer, cx: number, cy: number, out?: Uint8Array): ChunkMask {
+export function buildChunkMask(grid: GridSystem, layer: TerrainLayer, cx: number, cy: number, out?: Uint8Array, paths: readonly MapPath[] = []): ChunkMask {
   const b = layer.chunkBounds(cx, cy);
   const quad = cellRangeRect(grid, b.minCol, b.maxCol, b.minRow, b.maxRow);
   const px = grid.cellSize / MASK_PX_PER_CELL;
@@ -97,7 +100,7 @@ export function buildChunkMask(grid: GridSystem, layer: TerrainLayer, cx: number
       }
     }
   }
-  const slots = chooseSlots(ids);
+  const slots = chooseSlots(ids, paths.map((p) => p.terrain));
   const lut = new Int16Array(256).fill(-1);
   slots.forEach((id, k) => { lut[id] = k; });
   const fallback = slots.length ? lut[mostCommon(ids)] : -1;
@@ -111,6 +114,22 @@ export function buildChunkMask(grid: GridSystem, layer: TerrainLayer, cx: number
     const layer = data.subarray(l * layerSize, (l + 1) * layerSize);
     boxBlurRGBA(layer, width, height, MASK_BLUR);
     boxBlurRGBA(layer, width, height, MASK_BLUR);
+  }
+  if (paths.length) {
+    const coverage = new Float32Array(width * height);
+    const area = { x: maskRect.x, y: maskRect.y, width, height, px };
+    for (const path of paths) {
+      const k = lut[path.terrain];
+      if (k < 0) continue;
+      const own = (k >> 2) * layerSize + (k & 3);
+      rasterPath(path, grid.cellSize, area, coverage, (p, c) => {
+        for (let l = 0; l < MASK_LAYERS; l++) {
+          const o = l * layerSize + p * 4;
+          for (let ch = 0; ch < 4; ch++) if (data[o + ch]) data[o + ch] = Math.round(data[o + ch] * (1 - c));
+        }
+        data[own + p * 4] = Math.min(255, data[own + p * 4] + Math.round(255 * c));
+      });
+    }
   }
   return { data, width, height, quad, maskRect, slots };
 }
@@ -129,9 +148,13 @@ function mostCommon(ids: Uint8Array) {
   return best;
 }
 
-/** Terrenos presentes, os MASK_SLOTS mais comuns, em ordem de id (estável enquanto o conjunto não muda). */
-export function chooseSlots(ids: Uint8Array): number[] {
+/**
+ * Terrenos presentes, os MASK_SLOTS mais comuns, em ordem de id (estável enquanto o conjunto não muda).
+ * Os de `first` (estradas e rios do chunk) têm preferência.
+ */
+export function chooseSlots(ids: Uint8Array, first: readonly number[] = []): number[] {
   const c = counts(ids);
+  for (const id of first) c[id] += ids.length;
   const present: number[] = [];
   for (let id = 1; id < 256; id++) if (c[id]) present.push(id);
   if (present.length > MASK_SLOTS) present.sort((a, b) => c[b] - c[a] || a - b).length = MASK_SLOTS;
