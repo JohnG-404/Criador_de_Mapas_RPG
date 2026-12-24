@@ -32,5 +32,9 @@ e depois tiveram contraste e saturação ajustados para combinar com o estilo "R
 | balde.webp | wooden_bucket_01 |
 | cesto.webp | wicker_basket_01 |
 | vaso.webp | ceramic_vase_01 |
+| cama-casal.webp | GothicBed_01 (com uma colcha do projeto) |
+
+`cama.webp`, `estante.webp`, `balcao.webp`, `lareira.webp`, `poco.webp` e `barraca.webp` são modelos próprios do projeto, feitos por
+`tools/objetos-blender.py` com texturas CC0 do Poly Haven: brown_planks_09, dark_wood, rock_wall_08, rough_linen e bark_brown_02.
 
 `circulo-magico.webp` é um desenho próprio do projeto, feito por código (não vem do Poly Haven).

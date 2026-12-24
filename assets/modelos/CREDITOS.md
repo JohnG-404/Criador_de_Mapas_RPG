@@ -14,6 +14,8 @@ Foram reduzidos (triângulos e texturas de 512 px), centralizados e, nos móveis
 | bau.glb | [treasure_chest](https://polyhaven.com/a/treasure_chest) (parecido com o desenho 2D, que é do SpriteCook) |
 | bau-ferro.glb | [treasure_chest](https://polyhaven.com/a/treasure_chest) |
 | cadeira.glb | [painted_wooden_chair_01](https://polyhaven.com/a/painted_wooden_chair_01) |
+| cama-casal.glb | [GothicBed_01](https://polyhaven.com/a/GothicBed_01), com uma colcha montada por `tools/objetos-blender.py` |
+| cama.glb, estante.glb, balcao.glb, lareira.glb, poco.glb, barraca.glb | Montados por `tools/objetos-blender.py` com texturas do Poly Haven: [brown_planks_09](https://polyhaven.com/a/brown_planks_09), [dark_wood](https://polyhaven.com/a/dark_wood), [rock_wall_08](https://polyhaven.com/a/rock_wall_08), [rough_linen](https://polyhaven.com/a/rough_linen) e [bark_brown_02](https://polyhaven.com/a/bark_brown_02) |
 | caixote.glb | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01) |
 | caixote-longo.glb | [wooden_military_crate](https://polyhaven.com/a/wooden_military_crate) |
 | cesto.glb | [wicker_basket_01](https://polyhaven.com/a/wicker_basket_01) |

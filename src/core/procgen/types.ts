@@ -1,6 +1,7 @@
+import type { MapPath } from '../doc/paths';
 import type { Point } from '../grid/GridSystem';
 
-export type GeneratorKind = 'dungeon' | 'cave' | 'region';
+export type GeneratorKind = 'dungeon' | 'cave' | 'region' | 'village' | 'tavern' | 'house';
 
 export interface GenObject { asset: string; x: number; y: number; rot: number; scale: number }
 
@@ -8,8 +9,10 @@ export interface GenObject { asset: string; x: number; y: number; rot: number; s
 export interface GenResult {
   /** Terreno de cada célula, linha a linha (cols × rows). */
   terrain: Uint8Array;
-  walls: { a: Point; b: Point; kind: 'wall' | 'door' }[];
+  walls: { a: Point; b: Point; kind: 'wall' | 'door'; style?: string }[];
   objects: GenObject[];
+  /** Estradas à mão livre, por cima do terreno. */
+  paths?: Omit<MapPath, 'id'>[];
 }
 
 export interface GenParams {
@@ -17,7 +20,7 @@ export interface GenParams {
   rows: number;
   cellSize: number;
   seed: number;
-  /** Só masmorras precisam de grid quadrado (paredes nas bordas das células). */
+  /** Masmorras e construções precisam de grid quadrado (paredes nas bordas das células). */
   hex: boolean;
   /** Centro da célula no mundo (o grid hexagonal desloca as linhas). */
   center(col: number, row: number): Point;

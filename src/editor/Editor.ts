@@ -437,6 +437,10 @@ export class Editor {
     }
     const paths = new ItemsCommand(doc.paths, 'Estradas e rios');
     for (const p of doc.paths.all()) paths.set(p.id, null);
+    for (const p of result.paths ?? []) {
+      const id = newId('c');
+      paths.set(id, { ...p, id });
+    }
     const objects = new ItemsCommand(doc.objects, 'Objetos gerados');
     for (const o of doc.objects.all()) objects.set(o.id, null);
     for (const o of result.objects) {
