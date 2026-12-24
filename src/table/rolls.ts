@@ -74,8 +74,17 @@ export function cleanRoll(raw: unknown): Rolagem | null {
     const mantidos = (t.mantidos as unknown[]).map((m) => m === true);
     const vals = valores as number[];
     const subtotal = vals.reduce((s, v, i) => s + (mantidos[i] ? v : 0), 0);
-    const manter = typeof t.manter === 'string' && /^k[hl]\d{1,3}$/.test(t.manter) ? t.manter : null;
-    termos.push({ tipo: 'dado', sinal, qtd: vals.length, lados, manter, valores: vals, mantidos, subtotal });
+    const manter = typeof t.manter === 'string' && /^[kd][hl]\d{1,3}$/.test(t.manter) ? t.manter : null;
+    const explode = int(t.explode, 2, lados) ? (t.explode as number) : undefined;
+    if (explode === undefined) {
+      termos.push({ tipo: 'dado', sinal, qtd: vals.length, lados, manter, valores: vals, mantidos, subtotal });
+    } else {
+      // Cada dado que explodiu gerou o seguinte: o resto é o que foi pedido.
+      const marks = Array.isArray(t.explodiu) ? (t.explodiu as unknown[]) : [];
+      const explodiu = vals.map((v, i) => marks[i] === true && v >= explode && i < vals.length - 1);
+      const qtd = vals.length - explodiu.filter(Boolean).length;
+      termos.push({ tipo: 'dado', sinal, qtd, lados, manter, explode, valores: vals, mantidos, subtotal, explodiu });
+    }
     total += sinal * subtotal;
   }
   if (!termos.some((t) => t.tipo === 'dado')) return null;

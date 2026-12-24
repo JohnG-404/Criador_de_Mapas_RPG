@@ -1,4 +1,4 @@
-import { DiceError } from '../core/dice/dice';
+import { DiceError, dieText, termLabel } from '../core/dice/dice';
 import { cleanName, cleanRoll, makeRoll, playerColor, RollLog, SKIN_NAMES, type Papel, type Rolagem } from './rolls';
 
 export type Mode3d = 'todas' | 'minhas' | 'desligado';
@@ -150,13 +150,13 @@ export function detailElement(r: Rolagem): HTMLElement {
     if (i > 0 || t.sinal < 0) d.append(t.sinal < 0 ? ' − ' : ' + ');
     if (t.tipo === 'mod') { d.append(String(t.valor)); return; }
     const code = document.createElement('code');
-    code.textContent = `${t.qtd}d${t.lados}${t.manter ?? ''}`;
+    code.textContent = termLabel(t);
     d.append(code, ' [');
     t.valores.forEach((v, j) => {
       if (j > 0) d.append(', ');
       const s = document.createElement('span');
       s.className = !t.mantidos[j] ? 'descartado' : v === t.lados ? 'max' : v === 1 ? 'min' : '';
-      s.textContent = String(v);
+      s.textContent = dieText(t, j);
       d.append(s);
     });
     d.append(']');

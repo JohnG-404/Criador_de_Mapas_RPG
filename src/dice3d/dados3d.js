@@ -713,7 +713,7 @@ function dadosDaExpressao(expressao) {
 export function suporta(rol) {
   const termos = rol.termos.filter((t) => t.tipo === 'dado');
   if (!termos.length || !termos.every((t) => SUPORTADOS.has(t.lados))) return false;
-  return termos.reduce((s, t) => s + t.qtd * (t.lados === 100 ? 2 : 1), 0) <= MAX_DADOS;
+  return termos.reduce((s, t) => s + t.valores.length * (t.lados === 100 ? 2 : 1), 0) <= MAX_DADOS;
 }
 
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);

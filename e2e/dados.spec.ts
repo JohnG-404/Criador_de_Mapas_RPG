@@ -27,6 +27,7 @@ async function putTokens(page: Page, list: [string, number, number][]) {
 const rolls = (page: Page) => page.getByTestId('roll');
 
 test('dados na sala online: públicas chegam aos jogadores, ocultas não, até o mestre revelar', async ({ context }) => {
+  test.slow(); // duas telas e a sala online: no CI passa perto dos 30 s
   await context.addInitScript(() => {
     (window as unknown as { __atlasFakeRealtime: boolean }).__atlasFakeRealtime = true;
     // Sem o dado 3D nos testes: as rolagens vão direto para a crônica.
@@ -66,14 +67,31 @@ test('dados na sala online: públicas chegam aos jogadores, ocultas não, até o
   const gmTotal = await rolls(gm).first().getByTestId('roll-total').innerText();
   await expect(rolls(player).first().getByTestId('roll-total')).toHaveText(gmTotal);
 
+  // Fórmulas completas: o exemplo da ajuda vai para o campo e o jogador vê a mesma rolagem.
+  await gm.getByText('Fórmulas que dá para usar').click();
+  await gm.getByRole('button', { name: 'Usar 4d6dl1' }).click();
+  await expect(gm.getByLabel('Expressão livre')).toHaveValue('4d6dl1');
+  await gm.getByRole('button', { name: 'Rolar', exact: true }).click();
+  await expect(rolls(player)).toHaveCount(2);
+  await expect(rolls(player).first()).toContainText('4d6dl1');
+  await expect(rolls(player).first().locator('.dropped')).toHaveCount(1);
+  await gm.getByLabel('Expressão livre').fill('20d6!+2');
+  await gm.getByRole('button', { name: 'Rolar', exact: true }).click();
+  await expect(rolls(player)).toHaveCount(3);
+  await expect(rolls(player).first()).toContainText('20d6!');
+  expect(await rolls(player).first().locator('.roll-detail').innerText()).toBe(await rolls(gm).first().locator('.roll-detail').innerText());
+  await gm.getByLabel('Expressão livre').fill('d6!>5');
+  await gm.getByRole('button', { name: 'Rolar', exact: true }).click();
+  await expect(gm.getByRole('alert')).toContainText('!>=5');
+
   // Jogador rola: o mestre vê.
   await player.getByRole('button', { name: /^Vantagem/ }).click();
-  await expect(rolls(gm)).toHaveCount(3);
+  await expect(rolls(gm)).toHaveCount(5);
   await expect(rolls(gm).first()).toContainText('Ana');
 
   // Mestre revela a oculta.
   await gm.getByRole('button', { name: 'Revelar para a mesa' }).click();
-  await expect(rolls(player)).toHaveCount(3);
+  await expect(rolls(player)).toHaveCount(5);
   await expect(rolls(player).first()).toContainText('Revelada');
   await expect(rolls(player).first()).toContainText('Emboscada');
 

@@ -1,5 +1,5 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
-import type { DieTerm } from '../../core/dice/dice';
+import { dieText, termLabel, type DieTerm } from '../../core/dice/dice';
 import { loadDice3d, type DiceTable, type Mode3d } from '../../table/DiceTable';
 import { playerColor, SKIN_NAMES, type Rolagem } from '../../table/rolls';
 import { DiceIcon } from './DiceIcon';
@@ -9,6 +9,16 @@ const MODES: { id: Mode3d; label: string; title?: string }[] = [
   { id: 'todas', label: 'Todas' },
   { id: 'minhas', label: 'Só as minhas' },
   { id: 'desligado', label: 'Sem 3D', title: 'Mostra só na crônica, sem o dado 3D na tela' },
+];
+
+/** Exemplos da ajuda: clicar põe a fórmula no campo livre. */
+const FORMULAS: [string, string][] = [
+  ['4d6kh3', 'Rola 4d6 e fica com os 3 maiores (kl: os menores).'],
+  ['4d6dl1', 'Rola 4d6 e descarta o menor (dh: o maior).'],
+  ['3d6!', 'Cada 6 explode: rola mais um dado e soma.'],
+  ['3d6!>=5', 'Explode com 5 ou 6.'],
+  ['d20+5 vantagem', 'Rola 2d20 e fica com o maior.'],
+  ['d20+5 desvantagem', 'Rola 2d20 e fica com o menor.'],
 ];
 
 /** Rolador de dados da mesa (portado do rolador-dados) e a crônica das rolagens. */
@@ -80,9 +90,20 @@ export function DicePanel({ dice }: { dice: DiceTable }) {
         <button onClick={() => roll(`2d20kl1${modText}`)}>Desvantagem <small>2d20, o menor</small></button>
       </div>
       <form className="dice-free" onSubmit={(e) => { e.preventDefault(); if (expr.trim()) roll(expr.trim()); }}>
-        <input value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="Livre: 2d6+1d4+3, 4d6kh3" maxLength={60} aria-label="Expressão livre" />
+        <input value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="Livre: 2d6+3, 4d6kh3, 3d6!" maxLength={60} aria-label="Expressão livre" />
         <button type="submit" className="primary">Rolar</button>
       </form>
+      <details className="dice-help">
+        <summary>Fórmulas que dá para usar</summary>
+        <ul>
+          {FORMULAS.map(([formula, text]) => (
+            <li key={formula}>
+              <button type="button" onClick={() => setExpr(formula)} aria-label={`Usar ${formula}`}>{formula}</button>
+              <span>{text}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
       <input className="dice-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Descrição (opcional): Ataque, Furtividade…" maxLength={40} aria-label="Descrição da rolagem" />
       {gm && (
         <label className="dice-hidden">
@@ -151,11 +172,11 @@ function RollItem({ r, dice }: { r: Rolagem; dice: DiceTable }) {
             {i > 0 || t.sinal < 0 ? (t.sinal < 0 ? ' − ' : ' + ') : ''}
             {t.tipo === 'mod' ? t.valor : (
               <>
-                <code>{t.qtd}d{t.lados}{t.manter ?? ''}</code> [
+                <code>{termLabel(t)}</code> [
                 {t.valores.map((v, j) => (
                   <span key={j}>
                     {j > 0 && ', '}
-                    <span className={!t.mantidos[j] ? 'dropped' : v === t.lados ? 'max' : v === 1 ? 'min' : ''}>{v}</span>
+                    <span className={!t.mantidos[j] ? 'dropped' : v === t.lados ? 'max' : v === 1 ? 'min' : ''}>{dieText(t, j)}</span>
                   </span>
                 ))}]
               </>

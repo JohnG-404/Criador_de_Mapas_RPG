@@ -273,6 +273,10 @@ html, body, #root { margin: 0; height: 100%; }
 .dock-body .dice-adv button { display: flex; flex-direction: column; line-height: 1.2; }
 .dice-adv small { color: var(--muted); font-size: 11px; }
 .dice-free { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.dice-help summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.dice-help ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.dice-help li { display: grid; grid-template-columns: 130px 1fr; gap: 8px; align-items: center; }
+.dock-body .dice-help button { font-size: 12px; padding: 4px 6px; text-align: left; }
 .dice-hidden { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 6px 8px; border: 1px solid #6b2f33; background: #3a2226; border-radius: 8px; }
 .dice-hidden input { accent-color: var(--accent); }
 .dice-hidden small { color: #e0a6a8; margin-left: 4px; }
