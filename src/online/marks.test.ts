@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseMap } from '../core/doc/serialize';
 import { Editor } from '../editor/Editor';
-import { MarkBoard, PING_MS, PlayerMarker, RULER_MS } from './marks';
+import { GM_MARK, MarkBoard, PING_MS, PlayerMarker, RULER_MS, shareGmAreas } from './marks';
 import { forPlayers, type RoomMessage } from './protocol';
 
 /** Mestre, dois jogadores e a janela da TV. O mestre repassa as marcas, com o nome do lugar. */
@@ -156,5 +156,57 @@ describe('o que o mestre aceita', () => {
     r.enter('jogadora1', 'Ana').marker.ping(r.at(1, 1));
     expect(drawn).toHaveBeenCalled();
     expect(r.gm.marks).toHaveLength(1);
+  });
+});
+
+describe('áreas de efeito', () => {
+  it('a área do jogador chega aos outros com o formato; formato inválido vira régua', () => {
+    const r = room();
+    const ana = r.enter('jogadora1', 'Ana'), bia = r.enter('jogadora2', 'Bia');
+    ana.marker.setShape('cone');
+    ana.marker.start(r.at(1, 1)); ana.marker.dragTo(r.at(4, 1)); ana.marker.drop();
+    for (const b of [r.board, bia.board]) expect(b.marks).toMatchObject([{ name: 'Ana', shape: 'cone' }]);
+    // Trocar o formato apaga a área antiga de todos.
+    ana.marker.setShape(null);
+    expect(bia.board.marks).toEqual([]);
+    r.board.pass({ type: 'mark', id: 'jogadora1', kind: 'ruler', map: r.gm.playerDoc.id, a: r.at(0, 0), b: r.at(1, 0), shape: 'x' as never }, 'Ana');
+    expect(r.board.marks[0].shape).toBeUndefined();
+  });
+
+  it('a do mestre aparece enquanto está no mapa e some com Esc', () => {
+    const r = room();
+    const stop = shareGmAreas(r.gm, r.board);
+    const bia = r.enter('jogadora2', 'Bia');
+    r.gm.setRulerShape('circle');
+    r.gm.pointerDown(r.at(2, 2)); r.gm.pointerMove(r.at(5, 2));
+    vi.advanceTimersByTime(150);
+    expect(bia.board.marks).toMatchObject([{ author: GM_MARK, name: 'Mestre', shape: 'circle', b: r.at(5, 2) }]);
+    r.gm.pointerUp();
+    vi.advanceTimersByTime(RULER_MS * 3);
+    expect(bia.board.marks).toHaveLength(1);
+    r.gm.clearRuler();
+    expect(bia.board.marks).toEqual([]);
+    stop();
+  });
+
+  it('não mostra a régua comum, a área desligada nem a de um mapa que os jogadores não veem', () => {
+    const r = room();
+    const stop = shareGmAreas(r.gm, r.board);
+    const bia = r.enter('jogadora2', 'Bia');
+    const draw = () => { r.gm.pointerDown(r.at(2, 2)); r.gm.pointerMove(r.at(5, 2)); r.gm.pointerUp(); vi.advanceTimersByTime(150); };
+    r.gm.setTool('ruler'); draw();
+    expect(bia.board.marks).toEqual([]);
+    r.gm.setRulerShape('line'); draw();
+    expect(bia.board.marks).toHaveLength(1);
+    r.gm.setShareAreas(false);
+    expect(bia.board.marks).toEqual([]);
+    r.gm.setShareAreas(true); vi.advanceTimersByTime(150);
+    expect(bia.board.marks).toHaveLength(1);
+    r.gm.addMap({ name: 'Outro', gridKind: 'square', cols: 10, rows: 10, fill: 1, cellMeters: 1.5 });
+    expect(r.gm.doc).not.toBe(r.gm.playerDoc);
+    expect(bia.board.marks).toEqual([]);
+    r.gm.setTool('ruler'); draw();
+    expect(bia.board.marks).toEqual([]);
+    stop();
   });
 });

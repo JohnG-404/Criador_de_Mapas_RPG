@@ -20,6 +20,7 @@ import { generate, type GeneratorKind } from '../core/procgen';
 import { PaintCommand } from '../core/history/PaintCommand';
 import { floodFill } from '../core/tools/floodFill';
 import { strokeCells } from '../core/tools/strokeCells';
+import { snapAreaOrigin, type AreaShape } from '../core/tools/effectArea';
 import { cleanSheet, tokenTemplate, type TokenSheet } from '../core/doc/tokenTemplates';
 import { InitiativeCommand, nextTurn, prevTurn, pruneEntries, removeEntry, upsertEntries, EMPTY_INITIATIVE, type Initiative } from '../core/doc/initiative';
 import { rollExpression } from '../core/dice/dice';
@@ -113,7 +114,14 @@ export interface Overlay {
 }
 
 /** Medida da régua: de centro de célula a centro de célula. */
-export interface Ruler { a: Point; b: Point; cells: number; meters: number }
+export interface Ruler {
+  a: Point;
+  b: Point;
+  cells: number;
+  meters: number;
+  /** Área de efeito de `a` até `b` (ver effectArea.ts). Ausente = só a distância. */
+  shape?: AreaShape;
+}
 
 export const MIN_BRUSH = 1;
 export const MAX_BRUSH = 9;
@@ -139,6 +147,8 @@ export interface MapMark {
   /** Feita nesta tela: não precisa da etiqueta com o nome. */
   mine: boolean;
   kind: 'ping' | 'ruler';
+  /** Régua que desenha uma área de efeito. */
+  shape?: AreaShape;
   map: string;
   a: Point;
   b: Point;
@@ -167,6 +177,10 @@ export interface EditorState {
   /** Tamanho dos próximos rótulos, em células. */
   labelSize: number;
   fogMode: FogMode;
+  /** O que a régua desenha: uma área de efeito, ou null para medir distância. */
+  rulerShape: AreaShape | null;
+  /** As áreas de efeito do mestre aparecem para os jogadores. */
+  shareAreas: boolean;
   /** Pincel de relevo: subir, baixar, aplainar ou suavizar. */
   elevMode: ElevMode;
   /** Níveis por pincelada no centro do pincel (1 nível = 1/4 de célula). */
@@ -261,6 +275,8 @@ export class Editor {
       tokenTemplate: null,
       labelSize: DEFAULT_LABEL_SIZE,
       fogMode: 'hide',
+      rulerShape: null,
+      shareAreas: true,
       elevMode: 'raise',
       elevStrength: 4,
       autoReveal: true,
@@ -368,6 +384,12 @@ export class Editor {
     this.set({ brushSize: Math.min(MAX_BRUSH, Math.max(MIN_BRUSH, Math.round(size))) });
   }
   setShowGrid(showGrid: boolean) { this.set({ showGrid }); }
+  setRulerShape(rulerShape: AreaShape | null) {
+    this.endGestures();
+    this.clearRuler();
+    this.set({ rulerShape, tool: 'ruler' });
+  }
+  setShareAreas(shareAreas: boolean) { this.set({ shareAreas }); }
   setFogMode(fogMode: FogMode) { this.set({ fogMode, tool: 'fog' }); }
   setElevMode(elevMode: ElevMode) { this.set({ elevMode, tool: 'elevation' }); }
   setElevStrength(n: number) { this.set({ elevStrength: Math.max(1, Math.min(12, Math.round(n))) }); }
@@ -744,9 +766,10 @@ export class Editor {
     if (!this.toolLayerEditable) return;
     if (tool === 'select') return this.selectAt(p, !!mods.shift);
     if (tool === 'ruler') {
-      const c = this.snapCellCenter(p);
+      const shape = this.state.rulerShape;
+      const c = (shape && snapAreaOrigin(grid, shape, p)) ?? this.snapCellCenter(p);
       this.rulerDrag = { a: c, b: c };
-      this.ruler = this.measure(c, c);
+      this.ruler = this.measure(c, c, shape ?? undefined);
       this.refreshOverlay();
       return;
     }
@@ -821,7 +844,7 @@ export class Editor {
     if (this.groupDrag) return this.dragGroup(p);
     if (this.rulerDrag) {
       this.rulerDrag.b = this.snapCellCenter(p);
-      this.ruler = this.measure(this.rulerDrag.a, this.rulerDrag.b);
+      this.ruler = this.measure(this.rulerDrag.a, this.rulerDrag.b, this.ruler?.shape);
       this.refreshOverlay();
       return;
     }
@@ -836,7 +859,13 @@ export class Editor {
     if (this.moveDrag) return this.finishMove();
     if (this.boxDrag) return this.finishBox();
     if (this.groupDrag) return this.finishGroup();
-    if (this.rulerDrag) { this.rulerDrag = null; return; }
+    if (this.rulerDrag) {
+      const { a, b } = this.rulerDrag;
+      this.rulerDrag = null;
+      // Um clique sem arrastar não faz uma área.
+      if (this.ruler?.shape && a.x === b.x && a.y === b.y) this.clearRuler();
+      return;
+    }
     if (!this.stroke) return;
     this.history.push(this.stroke.cmd);
     this.stroke = null;
@@ -852,7 +881,7 @@ export class Editor {
   get isStroking() { return this.stroke !== null || this.pathDrag !== null || this.wallDrag !== null || this.moveDrag !== null || this.boxDrag !== null || this.groupDrag !== null; }
 
   /** Distância em células (diagonal conta 1 no grid quadrado, como na maioria dos sistemas) e em metros. */
-  measure(a: Point, b: Point): Ruler {
+  measure(a: Point, b: Point, shape?: AreaShape): Ruler {
     const grid = this.doc.grid;
     const ca = grid.worldToCell(a), cb = grid.worldToCell(b);
     let cells = 0;
@@ -861,7 +890,7 @@ export class Editor {
         ? Math.max(Math.abs(ca.col - cb.col), Math.abs(ca.row - cb.row))
         : Math.round(grid.distance(ca, cb));
     }
-    return { a, b, cells, meters: Math.round(cells * this.doc.options.cellMeters * 10) / 10 };
+    return { a, b, cells, meters: Math.round(cells * this.doc.options.cellMeters * 10) / 10, ...(shape ? { shape } : {}) };
   }
 
   clearRuler() {

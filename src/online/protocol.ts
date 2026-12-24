@@ -1,9 +1,10 @@
 import type { MapFile } from '../core/doc/serialize';
 import { serializeDoc } from '../core/doc/serialize';
-import { darknessHides } from '../core/doc/lighting';
 import { labelsForPlayers } from '../core/doc/labels';
+import { shownToPlayers } from '../core/doc/playerSight';
+import type { AreaShape } from '../core/tools/effectArea';
 import type { Point } from '../core/grid/GridSystem';
-import { FOG_HIDDEN, type MapDocument } from '../core/doc/MapDocument';
+import type { MapDocument } from '../core/doc/MapDocument';
 import type { ViewRect } from '../editor/playerSync';
 import type { MoveMode, Seat } from './seats';
 import { keyFromBase32 } from './seal';
@@ -27,8 +28,12 @@ export type RoomMessage =
   | { type: 'claim'; id: string; token: string | null }
   /** Jogador pede para mover o próprio personagem. `n` cresce a cada pedido. */
   | { type: 'move'; id: string; n: number; token: string; map: string; x: number; y: number }
-  /** Jogador aponta um lugar ou mede uma distância. O mestre confere, põe o nome e repassa a todos. */
-  | { type: 'mark'; id: string; kind: 'ping' | 'ruler'; map: string; a: Point; b: Point; name?: string }
+  /**
+   * Jogador aponta um lugar, mede uma distância ou desenha uma área de efeito (`shape`). O mestre
+   * confere, põe o nome e repassa a todos; as áreas dele vão com o id GM_MARK. Versões antigas
+   * do app não conhecem `shape` e mostram só a régua.
+   */
+  | { type: 'mark'; id: string; kind: 'ping' | 'ruler'; map: string; a: Point; b: Point; shape?: AreaShape; name?: string }
   /** Jogador apaga a própria régua. */
   | { type: 'unmark'; id: string }
   /**
@@ -92,12 +97,7 @@ export const isOldRoomCode = (code: string | null): code is string => !!code && 
  */
 export function forPlayers(doc: MapDocument): MapFile {
   const map = serializeDoc(doc);
-  const hidden = (x: number, y: number) => {
-    const c = doc.grid.worldToCell({ x, y });
-    return !!c && doc.fog.get(c.col, c.row) === FOG_HIDDEN;
-  };
-  const inDark = darknessHides(doc);
-  const tokens = map.tokens.filter((t) => t.pc || (!hidden(t.x, t.y) && !inDark(t)));
+  const tokens = map.tokens.filter(shownToPlayers(doc));
   // Retratos próprios só dos tokens que continuam visíveis (não revela inimigo escondido pela imagem).
   const used = new Set([...map.objects.map((o) => o.asset), ...tokens.flatMap((t) => (t.art ? [t.art] : [])), ...(map.background ? [map.background] : [])]);
   const assets = map.assets?.filter((a) => used.has(a.key));

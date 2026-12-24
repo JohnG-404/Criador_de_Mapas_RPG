@@ -1,4 +1,5 @@
 import type { Point } from '../core/grid/GridSystem';
+import { isAreaShape, snapAreaOrigin, type AreaShape } from '../core/tools/effectArea';
 import type { Editor, MapMark, Ruler } from '../editor/Editor';
 import { cleanName } from '../table/rolls';
 import type { RoomMessage } from './protocol';
@@ -16,6 +17,9 @@ export const RULER_MS = 10_000;
 const SEND_EVERY_MS = 100;
 const KEEP_EVERY_MS = 3000;
 
+/** Id das marcas do mestre (os lugares dos jogadores têm ids sorteados). */
+export const GM_MARK = 'mestredamesa';
+
 const validId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{8,32}$/.test(v);
 
 /** Pontos e réguas dos jogadores que estão no mapa agora. Não entram no arquivo nem no desfazer. */
@@ -28,7 +32,7 @@ export class MarkBoard extends Store {
   constructor(private editor: Editor, private own: string | null = null) { super(); }
 
   get marks(): readonly MapMark[] { return this.list; }
-  measure(m: MapMark): Ruler { return this.editor.measure(m.a, m.b); }
+  measure(m: MapMark): Ruler { return this.editor.measure(m.a, m.b, m.shape); }
 
   addSender(fn: (m: MarkMessage) => void) {
     this.senders.add(fn);
@@ -40,6 +44,9 @@ export class MarkBoard extends Store {
     const clean = this.put(m, name);
     if (clean) this.senders.forEach((fn) => fn(clean));
   }
+
+  /** Mestre: manda uma marca dele para as telas dos jogadores. */
+  relay(m: MarkMessage) { this.senders.forEach((fn) => fn(m)); }
 
   /** Marca que chegou do mestre. */
   show(m: MarkMessage) {
@@ -59,10 +66,11 @@ export class MarkBoard extends Store {
     if (!inside(m.a) || !inside(m.b)) return null;
     const { id, kind, map } = m;
     const a = { x: m.a.x, y: m.a.y }, b = { x: m.b.x, y: m.b.y };
+    const shape = kind === 'ruler' && isAreaShape(m.shape) ? { shape: m.shape } : {};
     const at = Date.now();
-    const mark: MapMark = { author: id, name, mine: id === this.own, kind, map, a, b, at, until: at + (kind === 'ping' ? PING_MS : RULER_MS) };
+    const mark: MapMark = { author: id, name, mine: id === this.own, kind, map, a, b, ...shape, at, until: at + (kind === 'ping' ? PING_MS : RULER_MS) };
     this.set([...this.list.filter((k) => k.author !== id || k.kind !== kind), mark]);
-    return { type: 'mark', id, kind, map, a, b, name };
+    return { type: 'mark', id, kind, map, a, b, ...shape, name };
   }
 
   stop() { clearTimeout(this.timer); this.set([]); }
@@ -83,6 +91,8 @@ export class MarkBoard extends Store {
 /** Lado do jogador: aponta com um toque e mede arrastando. */
 export class PlayerMarker extends Store {
   mode: MarkMode = 'mover';
+  /** O que Medir desenha: uma área de efeito, ou null para a distância. */
+  shape: AreaShape | null = null;
   private drag: { map: string; a: Point; b: Point } | null = null;
   private lastSent = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -96,11 +106,18 @@ export class PlayerMarker extends Store {
     this.emit();
   }
 
+  setShape(shape: AreaShape | null) {
+    if (shape === this.shape) return;
+    this.clear();
+    this.shape = shape;
+    this.emit();
+  }
+
   ping(p: Point) { this.mark('ping', p, p); }
 
-  /** Começa a régua no centro da célula. Devolve false fora do mapa. */
+  /** Começa a régua no centro da célula (o círculo, também num canto). Devolve false fora do mapa. */
   start(p: Point): boolean {
-    const a = this.center(p);
+    const a = this.shape ? snapAreaOrigin(this.editor.doc.grid, this.shape, p) : this.center(p);
     if (!a) return false;
     this.drag = { map: this.editor.doc.id, a, b: a };
     this.flush();
@@ -168,6 +185,45 @@ export class PlayerMarker extends Store {
   }
 
   private message(kind: 'ping' | 'ruler', a: Point, b: Point): MarkMessage {
-    return { type: 'mark', id: this.id, kind, map: this.editor.doc.id, a, b };
+    return { type: 'mark', id: this.id, kind, map: this.editor.doc.id, a, b, ...(kind === 'ruler' && this.shape ? { shape: this.shape } : {}) };
   }
+}
+
+/** Lado do mestre: enquanto a área de efeito dele está no mapa, os jogadores a veem. */
+export function shareGmAreas(editor: Editor, board: MarkBoard): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastSent = 0;
+  let key = '';
+  let shown = false;
+  const current = (): MarkMessage | null => {
+    const r = editor.overlay.ruler;
+    if (!r?.shape || !editor.getState().shareAreas || editor.doc !== editor.playerDoc || (r.a.x === r.b.x && r.a.y === r.b.y)) return null;
+    return { type: 'mark', id: GM_MARK, kind: 'ruler', map: editor.doc.id, a: r.a, b: r.b, shape: r.shape, name: 'Mestre' };
+  };
+  const flush = () => {
+    clearTimeout(timer);
+    const m = current();
+    if (!m) return;
+    lastSent = Date.now();
+    shown = true;
+    board.relay(m);
+    // Mantém a área viva e a mostra a quem entrar depois.
+    timer = setTimeout(flush, KEEP_EVERY_MS);
+  };
+  const hide = () => {
+    clearTimeout(timer);
+    if (shown) board.relay({ type: 'unmark', id: GM_MARK });
+    shown = false;
+  };
+  const sync = () => {
+    const m = current();
+    const next = m ? JSON.stringify(m) : '';
+    if (next === key) return;
+    key = next;
+    if (!m) { hide(); return; }
+    clearTimeout(timer);
+    timer = setTimeout(flush, Math.max(0, lastSent + SEND_EVERY_MS - Date.now()));
+  };
+  const offOverlay = editor.onOverlay(sync), offState = editor.subscribe(sync);
+  return () => { offOverlay(); offState(); hide(); };
 }

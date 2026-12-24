@@ -22,15 +22,24 @@ function room() {
   };
   return { keys, log, host, guest, atHost, removed };
 }
+/**
+ * Quais destes textos um estranho leria no canal: nas mensagens como passaram ou no conteúdo das
+ * caixas sem o base64. Use textos longos ou com espaço: um nome de três letras, como "Bia",
+ * aparece por acaso no base64 de uma caixa bem fechada.
+ */
+const leaked = (log: Wire[], texts: string[]) => {
+  const heard = [JSON.stringify(log), ...log.map((m) => atob(m.box))];
+  return texts.filter((t) => heard.some((h) => h.includes(t)));
+};
 const map: RoomMessage = { type: 'chunk', v: 1, i: 0, n: 1, data: 'SEGREDO' };
 
 describe('porta da sala', () => {
   it('só quem o mestre aceita recebe o mapa', () => {
     const r = room();
     const ana = r.guest(), bia = r.guest(), espiao = r.guest();
-    ana.door.knock('Ana');
-    bia.door.knock('Bia');
-    expect(r.host.waiting.map((w) => w.name)).toEqual(['Ana', 'Bia']);
+    ana.door.knock('Ana Prado');
+    bia.door.knock('Bia Prado');
+    expect(r.host.waiting.map((w) => w.name)).toEqual(['Ana Prado', 'Bia Prado']);
     expect(ana.door.status).toBe('wait');
     r.host.accept(ana.door.id);
     r.host.refuse(bia.door.id);
@@ -40,7 +49,7 @@ describe('porta da sala', () => {
     expect(ana.got).toEqual([map]);
     expect(bia.got).toEqual([]);
     expect(espiao.got).toEqual([]);
-    expect(JSON.stringify(r.log)).not.toMatch(/SEGREDO|Ana|Bia/);
+    expect(leaked(r.log, ['SEGREDO', 'Ana Prado', 'Bia Prado'])).toEqual([]);
     expect(r.host.waiting).toEqual([]);
   });
 

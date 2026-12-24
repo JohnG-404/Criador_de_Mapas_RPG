@@ -11,7 +11,7 @@ export function useShortcuts(editor: Editor, enabled: boolean) {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target;
       if (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) {
-        if (!(t instanceof HTMLInputElement && t.type === 'range')) return;
+        if (!(t instanceof HTMLInputElement && (t.type === 'range' || t.type === 'checkbox'))) return;
       }
       const key = e.key.toLowerCase();
       if (e.ctrlKey || e.metaKey) {
