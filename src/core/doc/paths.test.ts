@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildChunkMask } from '../../render/terrainMask';
-import { buildSceneData, groundHeights, WATER_DEPTH } from '../../render3d/sceneData';
+import { buildSceneData, effectsSurface, groundHeights, WATER_DEPTH } from '../../render3d/sceneData';
 import { forPlayers } from '../../online/protocol';
 import { MapDocument } from './MapDocument';
 import { cleanPaths, hitPath, pathFromStroke, pathInRect, pathLookup, pathShape, topPathAt, type MapPath } from './paths';
@@ -99,6 +99,8 @@ describe('caminhos no mapa', () => {
     const h = (d: MapDocument, col: number, row: number) => groundHeights(d, 40, 30)[row * 41 + col];
     expect(h(doc, 16, 10)).toBeCloseTo(-WATER_DEPTH);
     expect(h(doc, 16, 20)).toBe(0);
+    // A chuva bate na superfície do rio, não no fundo.
+    expect(effectsSurface(doc, groundHeights(doc, 40, 30), 40, 30)[10 * 41 + 16]).toBeCloseTo(-WATER_DEPTH * 0.3);
     const both = withPath(river, road);
     expect(h(both, 16, 10)).toBe(0);
     expect(h(both, 10, 10)).toBeCloseTo(-WATER_DEPTH);

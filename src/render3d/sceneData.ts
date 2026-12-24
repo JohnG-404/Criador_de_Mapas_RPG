@@ -299,16 +299,20 @@ const waterLevel = (level: number) => level * LEVEL_HEIGHT - WATER_DEPTH * 0.3;
 
 /**
  * Onde a chuva bate e a névoa pousa: a altura do chão (de groundHeights) ou,
- * onde há água, a superfície dela.
+ * onde há água (terreno ou rio à mão livre), a superfície dela.
  */
 export function effectsSurface(doc: MapDocument, heights: Float32Array, segX: number, segZ: number): Float32Array {
   const b = doc.grid.worldBounds();
   const out = heights.slice();
+  const pathAt = pathLookup(doc.paths.all(), doc.grid.cellSize);
+  const dry = makeSurface(doc, true);
   for (let j = 0; j <= segZ; j++) {
     for (let i = 0; i <= segX; i++) {
-      const c = doc.grid.worldToCell({ x: b.x + (i / segX) * b.width, y: b.y + (j / segZ) * b.height });
-      if (!c || doc.terrain.get(c.col, c.row) !== WATER_TERRAIN) continue;
+      const x = b.x + (i / segX) * b.width, y = b.y + (j / segZ) * b.height;
       const k = j * (segX + 1) + i;
+      if (pathAt(x, y) === WATER_TERRAIN) out[k] = Math.max(out[k], dry(x, y) - WATER_DEPTH * 0.3);
+      const c = doc.grid.worldToCell({ x, y });
+      if (!c || doc.terrain.get(c.col, c.row) !== WATER_TERRAIN) continue;
       out[k] = Math.max(out[k], waterLevel(doc.elevation.get(c.col, c.row) - ELEV_ZERO));
     }
   }
