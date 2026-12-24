@@ -485,3 +485,28 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 .mark-tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 [data-contrast='alto'] .mark-tools { background: #000; border: 2px solid #fff; }
 [data-contrast='alto'] .mark-tools button.active { background: #ffd400; color: #000; }
+
+/* ---------- som ambiente */
+.sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.panel .sound-grid button, .sound-grid button {
+  min-height: 34px; padding: 6px 4px; font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer;
+  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot)); border: 1px solid var(--btn-border); border-radius: var(--radius);
+}
+.sound-grid button:hover { border-color: var(--btn-hover); }
+.sound-grid button.active { background: linear-gradient(180deg, var(--sel-top), var(--sel-bot)); border-color: var(--accent); color: var(--accent-strong); }
+.sound-volume { display: block; margin-top: 10px; font-size: 12.5px; }
+.sound-volume span { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.sound-volume input { width: 100%; }
+.link-btn { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.player-sound {
+  position: absolute; left: 12px; top: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 4px; zoom: var(--ui-scale);
+  background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; box-shadow: 0 4px 16px #0008;
+}
+.player-sound button { display: grid; place-items: center; width: 44px; height: 44px; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 7px; cursor: pointer; }
+.player-sound button:hover { border-color: var(--btn-hover); }
+.player-sound button.active { color: var(--accent-strong); }
+.player-sound button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.player-sound input { width: 96px; margin-right: 8px; }
+[data-contrast='alto'] .player-sound { background: #000; border: 2px solid #fff; }
+[data-contrast='alto'] .sound-grid button { background: #000; border: 1px solid #fff; }
+[data-contrast='alto'] .sound-grid button.active { background: #ffd400; color: #000; }

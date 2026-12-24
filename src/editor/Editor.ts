@@ -1,6 +1,7 @@
 import { ItemsCommand, newId } from '../core/doc/ItemLayer';
 import { FOG_CLEAR, FOG_HIDDEN, isBlankMap, MapDocument, type NewMapOptions } from '../core/doc/MapDocument';
 import { clampGlowRadius, defaultGlow, MAGIC_CIRCLE, objectGlow, WeatherCommand, type GlowSpec, type Weather } from '../core/doc/effects';
+import { SoundCommand, type MapSound } from '../core/doc/sound';
 import { CUSTOM_ASSET_PREFIX, DEFAULT_VISION, hitLink, hitNote, hitObject, hitToken, OBJECT_ASSETS, TOKEN_COLORS, type MapLink, type MapObject, type Note, type Token } from '../core/doc/objects';
 import { parseMap, serializeDoc, type Campaign } from '../core/doc/serialize';
 import { checkWalk, type WalkResult } from '../core/doc/movement';
@@ -1114,6 +1115,19 @@ export class Editor {
     if (cmd.isEmpty()) return;
     cmd.apply();
     this.history.push(cmd);
+  }
+
+  /** Troca o som ambiente ou o volume do mapa aberto. */
+  setSound(patch: Partial<MapSound>) {
+    const { sound } = this.doc;
+    const before = sound.get();
+    sound.set({ ...before, ...patch });
+    this.commitSound(before);
+  }
+
+  /** Registra no desfazer um som que já mudou desde `before` (ex.: ao soltar a barra de volume). */
+  commitSound(before: MapSound) {
+    this.history.push(new SoundCommand(this.doc.sound, before, this.doc.sound.get()));
   }
 
   /** Brilho de magia do objeto ou token selecionado (undefined = não brilha). */

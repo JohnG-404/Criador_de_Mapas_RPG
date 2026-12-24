@@ -118,6 +118,7 @@ A arte vem do SpriteCook, do [Poly Haven](https://polyhaven.com) e do [OpenGameA
 - [Objetos](assets/objetos/realista/CREDITOS.md)
 - [Modelos 3D](assets/modelos/CREDITOS.md)
 - [Miniaturas 3D](assets/miniaturas/CREDITOS.md)
+- [Sons ambientes](assets/sons/CREDITOS.md), criados por [tools/sons.py](tools/sons.py)
 - [Tokens e fichas](assets/tokens/CREDITOS.md), com valores do SRD 5.1 (CC BY 4.0)
 - [Arte original do SpriteCook](assets/spritecook/CREDITOS.md)
 
