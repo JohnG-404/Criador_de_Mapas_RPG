@@ -597,7 +597,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         </div>
         {show3d && viewRef.current && (
           <Suspense fallback={null}>
-            <View3DPanel editor={editor} view={viewRef.current} showGrid={state.showGrid} docVersion={state.docVersion} onClose={close3d} />
+            <View3DPanel editor={editor} view={viewRef.current} showGrid={state.showGrid} showEffects={state.layers.effects.visible} docVersion={state.docVersion} onClose={close3d} />
           </Suspense>
         )}
       </div>

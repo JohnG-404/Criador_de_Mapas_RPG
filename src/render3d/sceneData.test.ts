@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MapDocument } from '../core/doc/MapDocument';
+import { rectangleSegments } from '../core/doc/walls';
 import { ELEV_ZERO, LEVEL_HEIGHT } from '../core/doc/elevation';
-import { buildSceneData, groundHeights, WALL_HEIGHTS, WALL_THICKNESS, WATER_DEPTH } from './sceneData';
+import { rainArea } from './effects3d';
+import { buildSceneData, effectsSurface, groundHeights, WALL_HEIGHTS, WALL_THICKNESS, WATER_DEPTH, weatherCover } from './sceneData';
 
 const opts = { name: 't', gridKind: 'square' as const, cols: 10, rows: 8, fill: 1, cellMeters: 1.5 };
 
@@ -119,5 +121,40 @@ describe('cena 3D', () => {
     expect(h[4 * 11 + 1]).toBe(0);
     expect(h[4 * 11 + 5]).toBeGreaterThan(0);
     expect(h[4 * 11 + 5]).toBeLessThan(top);
+  });
+});
+
+describe('efeitos no 3D', () => {
+  it('a chuva não entra nas salas fechadas, nos dois tipos de grid', () => {
+    for (const gridKind of ['square', 'hex'] as const) {
+      const doc = new MapDocument({ ...opts, gridKind });
+      expect(weatherCover(doc)).toBeNull();
+      rectangleSegments({ x: 67, y: 67 }, { x: 195, y: 195 }).forEach(([a, b], i) => doc.walls.put(`w${i}`, { id: `w${i}`, a, b, kind: i ? 'wall' : 'door', open: true }));
+      const m = weatherCover(doc)!;
+      const world = doc.grid.worldBounds();
+      const at = (x: number, y: number) => m.data[Math.floor(((y - world.y) / world.height) * m.height) * m.width + Math.floor(((x - world.x) / world.width) * m.width)];
+      expect(at(128, 128)).toBe(0);
+      expect(at(240, 128)).toBe(255);
+      expect(at(128, 226)).toBe(255);
+    }
+  });
+
+  it('os efeitos pousam na superfície da água e acompanham o relevo', () => {
+    const doc = new MapDocument(opts);
+    for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) doc.terrain.set(c, r, 3);
+    for (let c = 6; c < 10; c++) for (let r = 0; r < 8; r++) doc.elevation.set(c, r, ELEV_ZERO + 2);
+    const h = groundHeights(doc, 20, 16);
+    const top = effectsSurface(doc, h, 20, 16);
+    const i = (x: number, z: number) => z * 2 * 21 + x * 2;
+    expect(h[i(1, 1)]).toBeCloseTo(-WATER_DEPTH);
+    expect(top[i(1, 1)]).toBeCloseTo(-WATER_DEPTH * 0.3);
+    expect(top[i(8, 4)]).toBeCloseTo(2 * LEVEL_HEIGHT);
+    expect(top[i(4, 6)]).toBe(0);
+  });
+
+  it('a chuva cobre o mapa inteiro de longe e só o trecho visível de perto', () => {
+    expect(rainArea(60, { x: 20, z: 10 }, 40, 26)).toMatchObject({ w: 40, d: 26, x: 20, z: 13 });
+    const near = rainArea(6, { x: 2, z: 13 }, 40, 26);
+    expect(near).toMatchObject({ size: 16, w: 16, d: 16, x: 8, z: 13, share: 1 });
   });
 });

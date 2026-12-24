@@ -10,7 +10,7 @@ import { playerColor } from '../table/rolls';
 import { ContentRenderer } from './ContentRenderer';
 import { FogRenderer } from './FogRenderer';
 import { LightRenderer } from './LightRenderer';
-import { effectsClock } from './effectsShader';
+import { effectsClock, EFFECTS_FRAME_MS, effectsTime, STILL_TIME_S } from './effectsShader';
 import { GlowRenderer } from './GlowRenderer';
 import { WeatherRenderer } from './WeatherRenderer';
 import { ElevationRenderer } from './ElevationRenderer';
@@ -60,13 +60,6 @@ const MAJOR_EVERY = 10;
 const ZOOM_STEP = 1.2;
 /** Maior lado (px) de uma imagem exportada; texturas maiores falham em muitas GPUs. */
 const MAX_EXPORT_SIDE = 8192;
-
-/** Intervalo entre quadros quando só os efeitos se mexem (30 por segundo). */
-const EFFECTS_FRAME_MS = 33;
-/** Volta do relógio dos efeitos, para o tempo não perder precisão no shader. */
-const EFFECTS_LOOP_S = 3600;
-/** Instante mostrado quando os efeitos estão parados (movimento reduzido e imagens exportadas). */
-const STILL_TIME_S = 12;
 
 type Drag =
   | { kind: 'pan'; pointerId: number; last: Point }
@@ -604,7 +597,7 @@ export class MapView {
     const shown = this.mode === 'player' || !!this.layers?.effects.visible;
     const flow = shown && !still && !this.doc.weather.get().stillWater && this.terrainHolder.visible;
     if (u.uFlow !== (flow ? 1 : 0)) { u.uFlow = flow ? 1 : 0; this.dirty = true; }
-    u.uTime = still ? STILL_TIME_S : (now / 1000) % EFFECTS_LOOP_S;
+    u.uTime = effectsTime(now, still);
     const animate = !still && shown && !this.effectsPaused
       && (!!this.weather?.active || !!this.glows?.active || (flow && !!this.terrain?.hasWaterIn(this.camera.visibleWorldRect())));
     const flag = animate ? 'animados' : 'parados';

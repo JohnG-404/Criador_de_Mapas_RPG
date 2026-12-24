@@ -4,6 +4,7 @@ import { DEFAULT_WALL_STYLE, IMAGE_WALL_STYLE, wallStyleOf } from '../core/doc/w
 import { LIGHT_POINT } from '../core/doc/lighting';
 import { tokenArtKey } from '../render/tokenArt';
 import { tokenBodyKey } from './miniModels';
+import { shelteredCells } from '../core/doc/effects';
 import { ELEV_ZERO, LEVEL_HEIGHT } from '../core/doc/elevation';
 import { isRiver, pathLookup } from '../core/doc/paths';
 
@@ -237,7 +238,7 @@ export function buildSceneData(doc: MapDocument, wallHeight: WallHeight = 'media
       minHeight = Math.min(minHeight, level * LEVEL_HEIGHT - WATER_DEPTH);
       if (doc.terrain.get(c, r) !== WATER_TERRAIN) continue;
       const poly = doc.grid.cellPolygon({ col: c, row: r }).map((p) => [p.x / cell, p.y / cell] as [number, number]);
-      water.push({ poly, y: level * LEVEL_HEIGHT - WATER_DEPTH * 0.3 });
+      water.push({ poly, y: waterLevel(level) });
     }
   }
 
@@ -291,4 +292,47 @@ export function groundHeights(doc: MapDocument, segX: number, segZ: number): Flo
     }
   }
   return out;
+}
+
+/** Altura da superfície da água numa célula com o nível de relevo dado. */
+const waterLevel = (level: number) => level * LEVEL_HEIGHT - WATER_DEPTH * 0.3;
+
+/**
+ * Onde a chuva bate e a névoa pousa: a altura do chão (de groundHeights) ou,
+ * onde há água, a superfície dela.
+ */
+export function effectsSurface(doc: MapDocument, heights: Float32Array, segX: number, segZ: number): Float32Array {
+  const b = doc.grid.worldBounds();
+  const out = heights.slice();
+  for (let j = 0; j <= segZ; j++) {
+    for (let i = 0; i <= segX; i++) {
+      const c = doc.grid.worldToCell({ x: b.x + (i / segX) * b.width, y: b.y + (j / segZ) * b.height });
+      if (!c || doc.terrain.get(c.col, c.row) !== WATER_TERRAIN) continue;
+      const k = j * (segX + 1) + i;
+      out[k] = Math.max(out[k], waterLevel(doc.elevation.get(c.col, c.row) - ELEV_ZERO));
+    }
+  }
+  return out;
+}
+
+/** Pontos por célula e lado máximo da máscara do clima. */
+const COVER_RES = 4;
+const COVER_MAX = 1024;
+
+/** Máscara do clima: 255 onde chove e 0 dentro das salas fechadas. Null se não há sala fechada. */
+export function weatherCover(doc: MapDocument): { data: Uint8Array; width: number; height: number } | null {
+  const { grid } = doc;
+  const cells = shelteredCells(grid, doc.walls.all());
+  if (!cells) return null;
+  const b = grid.worldBounds();
+  const k = Math.min(COVER_RES / grid.cellSize, COVER_MAX / b.width, COVER_MAX / b.height);
+  const width = Math.max(1, Math.round(b.width * k)), height = Math.max(1, Math.round(b.height * k));
+  const data = new Uint8Array(width * height).fill(255);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const c = grid.worldToCell({ x: b.x + ((x + 0.5) / width) * b.width, y: b.y + ((y + 0.5) / height) * b.height });
+      if (c && cells[c.row * grid.cols + c.col]) data[y * width + x] = 0;
+    }
+  }
+  return { data, width, height };
 }
