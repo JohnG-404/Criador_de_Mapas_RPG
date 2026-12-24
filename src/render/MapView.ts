@@ -999,8 +999,9 @@ export class MapView {
   refreshCursor() { this.updateCursor(); }
 
   private updateCursor() {
+    // Antes de o PixiJS iniciar, ler app.canvas dá erro (o mapa da sala pode chegar antes).
+    if (!(this.app as { renderer?: unknown }).renderer) return;
     const canvas = this.app.canvas;
-    if (!canvas) return;
     if (this.drag?.kind === 'pan' || this.drag?.kind === 'token') canvas.style.cursor = 'grabbing';
     else if (!this.spaceDown && this.marker && this.marker.mode !== 'mover') canvas.style.cursor = 'crosshair';
     else if (!this.spaceDown && this.lastPointer && this.mover?.hit(this.lastPointer)) canvas.style.cursor = 'move';
