@@ -9,6 +9,7 @@ import type { WallSegment } from './walls';
 import { InitiativeStore } from './initiative';
 import { AmbientStore } from './lighting';
 import type { MapPath } from './paths';
+import type { MapLabel } from './labels';
 import { WeatherStore } from './effects';
 import { SoundStore } from './sound';
 
@@ -37,6 +38,8 @@ export class MapDocument {
   readonly objects = new ItemLayer<MapObject>();
   readonly tokens = new ItemLayer<Token>();
   readonly notes = new ItemLayer<Note>();
+  /** Nomes de salas, ruas e regiões, que os jogadores também veem (ver labels.ts). */
+  readonly labels = new ItemLayer<MapLabel>();
   /** Passagens para outros mapas da campanha. */
   readonly links = new ItemLayer<MapLink>();
   /** Id estável do mapa dentro da campanha (as passagens apontam para ele). */
@@ -70,6 +73,6 @@ export class MapDocument {
 
 /** Mapa recém-criado, sem nada desenhado. */
 export function isBlankMap(d: MapDocument): boolean {
-  if (d.paths.size || d.walls.size || d.objects.size || d.tokens.size || d.notes.size || d.links.size || d.background || hasRelief(d.elevation)) return false;
+  if (d.paths.size || d.walls.size || d.objects.size || d.tokens.size || d.notes.size || d.labels.size || d.links.size || d.background || hasRelief(d.elevation)) return false;
   return d.terrain.toArray().every((v) => v === d.options.fill) && d.fog.toArray().every((v) => v === 0);
 }

@@ -10,6 +10,7 @@ export const KIND_NAMES: Record<AreaKind, [string, string]> = {
   objects: ['objeto', 'objetos'],
   tokens: ['token', 'tokens'],
   notes: ['nota', 'notas'],
+  labels: ['rótulo', 'rótulos'],
   links: ['passagem', 'passagens'],
 };
 

@@ -5,6 +5,7 @@ import type { MapDocument } from '../core/doc/MapDocument';
 import { objectAsset, type MapObject, type Token } from '../core/doc/objects';
 import { terrainById } from '../core/doc/terrain';
 import type { Clip } from '../editor/clipboard';
+import { labelCorners, type MapLabel } from '../core/doc/labels';
 import { pathShape, type MapPath } from '../core/doc/paths';
 import { sameCell, type Cell, type CellRange, type Point } from '../core/grid/GridSystem';
 import type { AreaSelection, Editor, LayerId, LayerState, MapMark } from '../editor/Editor';
@@ -494,8 +495,8 @@ export class MapView {
     this.content = content;
     content.onChange = () => this.invalidate();
     content.start();
-    this.contentHolder.addChild(content.objects, content.walls, content.tokens);
-    this.notesHolder.addChild(content.imageWalls, content.lightPoints, content.links, content.notes);
+    this.contentHolder.addChild(content.objects, content.walls, content.labels, content.tokens);
+    this.notesHolder.addChild(content.imageWalls, content.lightPoints, content.emptyLabels, content.links, content.notes);
     const light = new LightRenderer(this.doc, this.mode);
     light.onChange = () => this.invalidate();
     this.light = light;
@@ -566,6 +567,7 @@ export class MapView {
       this.content.objects.visible = this.content.lightPoints.visible = layers.objects.visible;
       this.content.tokens.visible = layers.tokens.visible;
       this.content.notes.visible = layers.notes.visible;
+      this.content.labels.visible = this.content.emptyLabels.visible = layers.labels.visible;
       this.content.links.visible = layers.links.visible;
     }
   }
@@ -800,6 +802,10 @@ export class MapView {
       const h = cell * 0.31 + pad;
       g.rect(note.x - h, note.y - h, h * 2, h * 2).stroke({ width: 2 / z, color: theme.selection, alpha: 1 });
     }
+    const label = this.editor.selectedLabel();
+    if (label && this.layers?.labels.visible) {
+      g.poly(labelCorners(label, cell, pad).flatMap((p) => [p.x, p.y])).stroke({ width: 2 / z, color: theme.selection, alpha: 1 });
+    }
     const tok = this.editor.selectedToken();
     if (tok && this.layers?.tokens.visible) {
       g.circle(tok.x, tok.y, (tok.size * cell) / 2 * 0.9 + pad).stroke({ width: 2 / z, color: theme.selection, alpha: 1 });
@@ -987,7 +993,7 @@ export class MapView {
         .stroke({ width: 2 / z, color: 0x0b1620, alpha: 1, cap: 'round', join: 'round' });
     };
     const gap = 4 / z;
-    const counts = { objects: 0, tokens: 0, notes: 0, links: 0 };
+    const counts = { objects: 0, tokens: 0, notes: 0, labels: 0, links: 0 };
     if (filter.objects && this.layers?.objects.visible) {
       for (const id of area.objects) {
         const o = this.doc.objects.get(id);
@@ -1016,6 +1022,15 @@ export class MapView {
         counts.notes++;
         const h = cell * 0.31 + gap;
         ring('notes', () => g.rect(n.x - h, n.y - h, h * 2, h * 2), { x: n.x + h, y: n.y - h });
+      }
+    }
+    if (filter.labels && this.layers?.labels.visible) {
+      for (const id of area.labels) {
+        const l = this.doc.labels.get(id);
+        if (!l) continue;
+        counts.labels++;
+        const pts = labelCorners(l, cell, gap);
+        ring('labels', () => g.poly(pts.flatMap((p) => [p.x, p.y])), pts[1]);
       }
     }
     if (filter.links && this.layers?.links.visible) {
@@ -1048,6 +1063,7 @@ export class MapView {
     if (counts.objects) parts.push(plural(counts.objects, 'objeto', 'objetos'));
     if (counts.tokens) parts.push(plural(counts.tokens, 'token', 'tokens'));
     if (counts.notes) parts.push(plural(counts.notes, 'nota', 'notas'));
+    if (counts.labels) parts.push(plural(counts.labels, 'rótulo', 'rótulos'));
     if (counts.links) parts.push(plural(counts.links, 'passagem', 'passagens'));
     this.drawTag(g, parts.length ? parts.join(' · ') : 'Nada selecionado', rect, AREA_COLORS.terrain, z);
   }
@@ -1125,7 +1141,7 @@ export class MapView {
         g.moveTo(w.a.x, w.a.y).lineTo(w.b.x, w.b.y).stroke({ width: cell * 0.3, color: w.kind === 'door' ? 0x8a5a2b : 0x3b3833, cap: 'round' });
       }
     }
-    if (this.content) root.addChild(this.content.buildGhost(of<MapObject>('objects'), of<Token>('tokens')));
+    if (this.content) root.addChild(this.content.buildGhost(of<MapObject>('objects'), of<Token>('tokens'), of<MapLabel>('labels')));
     const marks = root.addChild(new Graphics());
     for (const n of of<Point>('notes')) marks.rect(n.x - cell * 0.31, n.y - cell * 0.31, cell * 0.62, cell * 0.62).fill(AREA_COLORS.notes);
     for (const l of of<Point>('links')) marks.circle(l.x, l.y, cell * 0.36).fill(AREA_COLORS.links);
@@ -1405,6 +1421,7 @@ export const AREA_COLORS = {
   objects: 0xffa24a,
   tokens: 0xff5fa2,
   notes: 0xc59bff,
+  labels: 0xfff1c9,
   links: 0xffe066,
 } as const;
 

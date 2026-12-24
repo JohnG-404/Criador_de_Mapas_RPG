@@ -124,6 +124,27 @@ describe('copiar e colar', () => {
     expect(e.doc.tokens.get(b.id)!.sheet!.hp).toBe(a.sheet!.hp - 1);
   });
 
+  it('rótulos de texto vão junto, sozinhos ou na área, com tamanho e rotação', () => {
+    const e = new Editor(MAP);
+    const id = 'r-teste';
+    e.doc.labels.put(id, { id, ...at(e, 4, 4), text: 'Taverna', size: 1.2, rot: 30 });
+    e.selectAll();
+    e.copySelection();
+    e.addMap({ ...MAP, name: 'Outro' });
+    e.startPaste();
+    e.dropPaste();
+    const pasted = e.doc.labels.all()[0];
+    expect(pasted).toMatchObject({ text: 'Taverna', size: 1.2, rot: 30 });
+    expect(e.getState().area!.labels).toEqual([pasted.id]);
+    e.setTool('select');
+    e.clearSelection();
+    click(e, 4, 4);
+    expect(e.duplicateSelection()).toBe(true);
+    click(e, 12, 9);
+    expect(e.doc.labels.size).toBe(2);
+    expect(e.getState().selection).toEqual({ layer: 'labels', id: e.doc.labels.all()[1].id });
+  });
+
   it('camada travada e fora do mapa ficam de fora', () => {
     const e = room();
     e.copySelection();
