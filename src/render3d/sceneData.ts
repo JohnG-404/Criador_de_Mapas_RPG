@@ -4,7 +4,7 @@ import { DEFAULT_WALL_STYLE, IMAGE_WALL_STYLE, wallStyleOf } from '../core/doc/w
 import { LIGHT_POINT } from '../core/doc/lighting';
 import { tokenArtKey } from '../render/tokenArt';
 import { tokenBodyKey } from './miniModels';
-import { shelteredCells } from '../core/doc/effects';
+import { findShelter } from '../core/doc/shelter';
 import { ELEV_ZERO, LEVEL_HEIGHT } from '../core/doc/elevation';
 import { isRiver, pathLookup } from '../core/doc/paths';
 
@@ -326,16 +326,15 @@ const COVER_MAX = 1024;
 /** Máscara do clima: 255 onde chove e 0 dentro das salas fechadas. Null se não há sala fechada. */
 export function weatherCover(doc: MapDocument): { data: Uint8Array; width: number; height: number } | null {
   const { grid } = doc;
-  const cells = shelteredCells(grid, doc.walls.all());
-  if (!cells) return null;
+  const shelter = findShelter(grid, doc.walls.all());
+  if (!shelter) return null;
   const b = grid.worldBounds();
   const k = Math.min(COVER_RES / grid.cellSize, COVER_MAX / b.width, COVER_MAX / b.height);
   const width = Math.max(1, Math.round(b.width * k)), height = Math.max(1, Math.round(b.height * k));
   const data = new Uint8Array(width * height).fill(255);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const c = grid.worldToCell({ x: b.x + ((x + 0.5) / width) * b.width, y: b.y + ((y + 0.5) / height) * b.height });
-      if (c && cells[c.row * grid.cols + c.col]) data[y * width + x] = 0;
+      if (shelter.at({ x: b.x + ((x + 0.5) / width) * b.width, y: b.y + ((y + 0.5) / height) * b.height })) data[y * width + x] = 0;
     }
   }
   return { data, width, height };

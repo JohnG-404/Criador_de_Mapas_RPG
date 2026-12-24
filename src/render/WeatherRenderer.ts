@@ -1,6 +1,6 @@
 import { Container, Mesh, MeshGeometry, Shader, Texture } from 'pixi.js';
-import { shelteredCells } from '../core/doc/effects';
 import type { MapDocument } from '../core/doc/MapDocument';
+import { findShelter } from '../core/doc/shelter';
 import { effectsClock, EFFECTS_VERTEX, WEATHER_FRAGMENT } from './effectsShader';
 
 /** Tamanho aproximado, na tela, de uma unidade do desenho da chuva. */
@@ -98,8 +98,8 @@ export class WeatherRenderer {
   /** Imagem com as salas fechadas em branco. */
   private drawShelter(): Texture | null {
     const { grid } = this.doc;
-    const cells = shelteredCells(grid, this.doc.walls.all());
-    if (!cells) return null;
+    const shelter = findShelter(grid, this.doc.walls.all());
+    if (!shelter) return null;
     const b = grid.worldBounds();
     const k = Math.min(SHELTER_PX / grid.cellSize, SHELTER_MAX / b.width, SHELTER_MAX / b.height);
     const canvas = document.createElement('canvas');
@@ -110,14 +110,13 @@ export class WeatherRenderer {
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.setTransform(canvas.width / b.width, 0, 0, canvas.height / b.height, (-b.x * canvas.width) / b.width, (-b.y * canvas.height) / b.height);
     g.fillStyle = g.strokeStyle = '#fff';
-    // O contorno fino fecha as emendas entre células vizinhas.
+    // O contorno fino fecha as emendas entre pedaços vizinhos.
     g.lineWidth = 0.5 / k;
     g.beginPath();
-    cells.forEach((v, i) => {
-      if (!v) return;
-      grid.cellPolygon({ col: i % grid.cols, row: Math.floor(i / grid.cols) }).forEach((p, j) => (j ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    for (const area of shelter.areas) {
+      area.forEach((p, j) => (j ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
       g.closePath();
-    });
+    }
     g.fill();
     g.stroke();
     return Texture.from(canvas, true);
