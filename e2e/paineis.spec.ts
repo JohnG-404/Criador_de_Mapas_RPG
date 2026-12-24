@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { fileAction } from './ui';
 
 type Atlas = { editor: { setTool(t: string): void; maps: { id: string }[]; doc: { options: { name: string } }; addMap(o: unknown): void; switchMap(id: string): void } };
 
@@ -157,4 +158,34 @@ test('celular: barra inferior abre ferramentas e campanha como folhas', async ({
   expect(await inViewport(page, 'maps-panel')).toBe(true);
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('menuitem', { name: 'Salvar' })).toBeVisible();
+});
+
+test('miniatura do mapa na Campanha acompanha gerar, desfazer e pintar', async ({ page }) => {
+  await open(page);
+  const thumb = page.getByTestId('maps-panel').locator('img.map-thumb');
+  await expect(thumb).toHaveCount(1, { timeout: 10_000 });
+  const src = () => thumb.getAttribute('src');
+  const empty = await src();
+
+  await fileAction(page, 'Gerar');
+  await page.getByRole('button', { name: 'Gerar', exact: true }).last().click();
+  await expect.poll(src, { timeout: 10_000 }).not.toBe(empty);
+  const generated = await src();
+
+  await page.getByRole('button', { name: /^Desfazer/ }).click();
+  await expect.poll(src, { timeout: 10_000 }).not.toBe(generated);
+  const undone = await src();
+
+  const box = (await page.locator('canvas[data-testid="map-canvas"]').boundingBox())!;
+  await page.evaluate(() => {
+    const { editor } = (window as unknown as { atlas: { editor: { setTool(t: string): void; setTerrain(t: number): void; setBrushSize(n: number): void } } }).atlas;
+    editor.setTool('brush');
+    editor.setTerrain(3);
+    editor.setBrushSize(5);
+  });
+  await page.mouse.move(box.x + box.width * 0.35, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(src, { timeout: 10_000 }).not.toBe(undone);
 });
