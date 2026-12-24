@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import type { Editor, EditorState } from '../../editor/Editor';
 import type { MapView } from '../../render/MapView';
 
@@ -8,21 +8,24 @@ import type { MapView } from '../../render/MapView';
  */
 export function useMapThumbs(view: RefObject<MapView | null>, editor: Editor, state: EditorState) {
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  const docId = editor.doc.id;
-  const first = useRef(true);
 
+  // Edições não mudam docVersion (só trocar de mapa muda), então quem avisa é onDocChange.
   useEffect(() => {
-    const delay = first.current ? 1200 : 1500;
-    first.current = false;
-    const t = window.setTimeout(function draw() {
-      if (editor.isStroking) { window.setTimeout(draw, 800); return; }
-      const v = view.current;
-      const url = v?.renderThumbnail(160);
-      if (!url || editor.doc.id !== docId) return;
-      setThumbs((all) => (all[docId] === url ? all : { ...all, [docId]: url }));
-    }, delay);
-    return () => window.clearTimeout(t);
-  }, [view, editor, docId, state.docVersion]);
+    let timer = 0;
+    const draw = () => {
+      if (editor.isStroking) { timer = window.setTimeout(draw, 800); return; }
+      const { id } = editor.doc;
+      const url = view.current?.renderThumbnail(160);
+      if (url) setThumbs((all) => (all[id] === url ? all : { ...all, [id]: url }));
+    };
+    const schedule = (delay: number) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(draw, delay);
+    };
+    schedule(1200);
+    const off = editor.onDocChange(() => schedule(1500));
+    return () => { off(); window.clearTimeout(timer); };
+  }, [view, editor]);
 
   // Mapas que saíram da campanha (ou campanha nova) não guardam miniatura velha.
   useEffect(() => {
