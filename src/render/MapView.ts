@@ -18,6 +18,10 @@ import { WeatherRenderer } from './WeatherRenderer';
 import { ElevationRenderer } from './ElevationRenderer';
 import { TerrainRenderer } from './TerrainRenderer';
 import { theme } from './theme';
+import { drawEffectArea } from './drawEffectArea';
+import { shownToPlayers } from '../core/doc/playerSight';
+import { areaLabel, effectArea, tokensInArea, type AreaShape } from '../core/tools/effectArea';
+import { GM_MARK } from '../online/marks';
 
 /** Mestre edita e vê a névoa translúcida; jogador só olha, com a névoa opaca. */
 export type ViewMode = 'gm' | 'player';
@@ -134,6 +138,8 @@ export class MapView {
   private marksLayer = new Container();
   private marksShape = new Graphics();
   private markLabels: Text[] = [];
+  /** Tela do jogador: tokens que ele pode ver no mapa atual. */
+  private sight: { doc: MapDocument; shown: (t: Token) => boolean } | null = null;
   private layers: Record<LayerId, LayerState> | null = null;
   private lastPointer: Point | null = null;
   private altDown = false;
@@ -854,7 +860,9 @@ export class MapView {
     }
     this.markLabels.forEach((t, i) => { t.visible = i < marks.length; });
     marks.forEach((m, i) => {
-      const color = playerColor(m.name, 'jogador');
+      const gm = m.author === GM_MARK;
+      const color = playerColor(m.name, gm ? 'mestre' : 'jogador');
+      this.markLabels[i].style.fill = gm ? 0x1b1e26 : 0xffffff;
       if (m.kind === 'ping') this.drawPing(g, m, color, this.markLabels[i]);
       else this.drawPlayerRuler(g, m, color, this.markLabels[i]);
     });
@@ -892,12 +900,14 @@ export class MapView {
   private drawPlayerRuler(g: Graphics, m: MapMark, color: string, label: Text) {
     const z = this.camera.zoom;
     const { a, b } = m;
-    for (const [width, c] of [[7 / z, 0xffffff], [3.5 / z, color]] as const) g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width, color: c, cap: 'round' });
+    const area = m.shape ? this.drawAreaOfEffect(g, m.shape, a, b, color) : null;
+    if (!area) for (const [width, c] of [[7 / z, 0xffffff], [3.5 / z, color]] as const) g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width, color: c, cap: 'round' });
     for (const p of [a, b]) g.circle(p.x, p.y, 6 / z).fill(color).stroke({ width: 2 / z, color: 0xffffff });
     const { cells, meters } = this.editor.measure(a, b);
-    const text = `${m.mine ? '' : `${m.name} · `}${cells} ${cells === 1 ? 'célula' : 'células'} · ${meters.toLocaleString('pt-BR')} m`;
+    const size = area?.text ?? `${cells} ${cells === 1 ? 'célula' : 'células'} · ${meters.toLocaleString('pt-BR')} m`;
+    const text = `${m.mine ? '' : `${m.name} · `}${size}`;
     // Longe do dedo e fora do traço: acima ou abaixo da ponta, para onde a régua aponta.
-    this.markLabel(g, label, text, color, { x: b.x, y: b.y + ((b.y > a.y ? 1 : -1) * 26) / z });
+    this.markLabel(g, label, text, color, area?.at ?? { x: b.x, y: b.y + ((b.y > a.y ? 1 : -1) * 26) / z });
   }
 
   /** Etiqueta com a cor do jogador; sem texto (o próprio ponto), some. */
@@ -1128,17 +1138,43 @@ export class MapView {
     this.rulerLabel.visible = !!ruler;
     if (!ruler) return;
     const { a, b } = ruler;
-    g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 5 / z, color: 0x000000, alpha: 0.5, cap: 'round' });
-    g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 2.5 / z, color: theme.hoverFill, alpha: 1, cap: 'round' });
+    const area = ruler.shape ? this.drawAreaOfEffect(g, ruler.shape, a, b, theme.hoverFill) : null;
+    if (!area) {
+      g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 5 / z, color: 0x000000, alpha: 0.5, cap: 'round' });
+      g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 2.5 / z, color: theme.hoverFill, alpha: 1, cap: 'round' });
+    }
     for (const p of [a, b]) g.circle(p.x, p.y, 5 / z).fill(theme.hoverFill).stroke({ width: 1.5 / z, color: 0x000000, alpha: 0.6 });
     const label = this.rulerLabel;
-    label.text = `${ruler.cells} ${ruler.cells === 1 ? 'célula' : 'células'} · ${ruler.meters.toLocaleString('pt-BR')} m`;
+    label.text = area?.text ?? `${ruler.cells} ${ruler.cells === 1 ? 'célula' : 'células'} · ${ruler.meters.toLocaleString('pt-BR')} m`;
     label.scale.set(1 / z);
     // Etiqueta logo acima do ponto final.
-    label.position.set(b.x, b.y - 18 / z);
+    label.position.set(area?.at.x ?? b.x, area?.at.y ?? b.y - 18 / z);
     const w = label.width + 12 / z;
     const h = label.height + 6 / z;
     g.roundRect(label.x - w / 2, label.y - h / 2, w, h, 5 / z).fill({ color: theme.hoverFill }).stroke({ width: 1 / z, color: 0x000000, alpha: 0.5 });
+  }
+
+  /** Desenha a área com os tokens atingidos e devolve a etiqueta, que fica fora da área (null sem tamanho ainda). */
+  private drawAreaOfEffect(g: Graphics, shape: AreaShape, a: Point, b: Point, color: number | string): { text: string; at: Point } | null {
+    const { grid, options } = this.doc;
+    const area = effectArea(grid, shape, a, b);
+    if (!area) return null;
+    let tokens = this.editor.getState().layers.tokens.visible ? tokensInArea(grid, area, this.doc.tokens.all()) : [];
+    if (this.mode === 'player' && tokens.length) {
+      // O destaque não pode entregar um inimigo escondido. O mapa do jogador é recriado a cada edição.
+      if (this.sight?.doc !== this.doc) this.sight = { doc: this.doc, shown: shownToPlayers(this.doc) };
+      tokens = tokens.filter(this.sight.shown);
+    }
+    drawEffectArea(g, grid, area, tokens, color, this.camera.zoom);
+    const text = `${areaLabel(area, options.cellMeters)}${tokens.length ? ` · ${plural(tokens.length, 'token', 'tokens')}` : ''}`;
+    // Em cima da área; se não couber na tela, embaixo; se nem assim, na borda da tela.
+    const { x, y, width, height } = area.bounds;
+    const v = this.camera.visibleWorldRect();
+    const gap = 20 / this.camera.zoom;
+    const lo = v.y + gap, hi = v.y + v.height - gap;
+    const top = y - gap, bottom = y + height + gap;
+    const at = { x: x + width / 2, y: top >= lo && top <= hi ? top : bottom >= lo && bottom <= hi ? bottom : Math.min(hi, Math.max(lo, top)) };
+    return { text, at };
   }
 
   private setHover(cell: Cell | null) {

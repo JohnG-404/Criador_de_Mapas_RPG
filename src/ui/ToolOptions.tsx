@@ -10,6 +10,7 @@ import { IMAGE_WALL_STYLE, WALL_STYLES } from '../core/doc/walls';
 import { EffectsPanel, GlowControls } from './EffectsPanel';
 import type { Ambience } from '../audio/useAmbience';
 import { PathPanel } from './PathPanel';
+import { RulerPanel } from './RulerPanel';
 import { LightControls, LightPanel } from './LightPanel';
 import { LinkPanel } from './CampaignPanel';
 import { AreaSelectionPanel } from './AreaSelectionPanel';
@@ -160,12 +161,7 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
         </section>
       )}
 
-      {tool === 'ruler' && (
-        <section>
-          <h2>Régua</h2>
-          <p className="help">Arraste de uma célula a outra para medir. A diagonal conta como 1 célula. <kbd>Esc</kbd> apaga a medida.</p>
-        </section>
-      )}
+      {tool === 'ruler' && <RulerPanel editor={editor} state={state} />}
 
       {tool === 'note' && !editor.selectedNote() && (
         <section>
