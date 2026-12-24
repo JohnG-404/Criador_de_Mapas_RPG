@@ -1,13 +1,15 @@
 import { GLOW_COLORS, MAX_GLOW_RADIUS, MIN_GLOW_RADIUS, type Strength } from '../core/doc/effects';
 import { objectAsset } from '../core/doc/objects';
+import type { Ambience } from '../audio/useAmbience';
 import type { Editor } from '../editor/Editor';
+import { SoundPanel } from './SoundPanel';
 import { reducedMotion } from './a11y/settings';
 
 const RAIN = ['Nenhuma', 'Fraca', 'Forte'];
 const MIST = ['Nenhuma', 'Leve', 'Densa'];
 
-/** Opções da ferramenta Efeitos: clima e água do mapa e o brilho do item selecionado. */
-export function EffectsPanel({ editor }: { editor: Editor }) {
+/** Opções da ferramenta Efeitos: clima, água e som do mapa e o brilho do item selecionado. */
+export function EffectsPanel({ editor, ambience }: { editor: Editor; ambience: Ambience }) {
   const w = editor.doc.weather.get();
   const obj = editor.selectedObject();
   const tok = editor.selectedToken();
@@ -37,6 +39,7 @@ export function EffectsPanel({ editor }: { editor: Editor }) {
           Água em movimento
         </label>
       </section>
+      <SoundPanel editor={editor} ambience={ambience} />
       {(obj || tok) && (
         <section data-testid="glow-source">
           <h2>{obj ? objectAsset(obj.asset)?.name ?? 'Objeto' : tok!.name}</h2>

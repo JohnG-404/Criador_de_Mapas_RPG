@@ -12,6 +12,21 @@ const marks = (p: Page) => p.evaluate(() => {
   const { editor } = (window as unknown as Win).atlas;
   return editor.marks.map((m) => `${m.kind} ${m.name} ${editor.measure(m.a, m.b).cells}`);
 });
+/**
+ * Anota na própria página as marcas que aparecem. O ponto some em 4 s, e numa máquina lenta
+ * olhar uma página depois da outra pode demorar mais do que isso.
+ */
+const record = (p: Page) => p.evaluate(() => {
+  const w = window as unknown as Win & { seen: string[] };
+  w.seen = [];
+  setInterval(() => {
+    for (const m of w.atlas.editor.marks) {
+      const text = `${m.kind} ${m.name} ${w.atlas.editor.measure(m.a, m.b).cells}`;
+      if (!w.seen.includes(text)) w.seen.push(text);
+    }
+  }, 50);
+});
+const recorded = (p: Page) => p.evaluate(() => (window as unknown as { seen: string[] }).seen);
 const camera = (p: Page) => p.evaluate(() => { const { x, y, zoom } = (window as unknown as Win).atlas.view.camera; return { x, y, zoom }; });
 /** Ponto da tela no centro de uma célula. */
 const cell = (p: Page, col: number, row: number) => p.evaluate((c) => {
@@ -55,8 +70,9 @@ test('sala online: jogador aponta e mede; mestre, outro jogador e TV veem', asyn
   await ana.getByRole('button', { name: 'Apontar' }).click();
   const before = await camera(ana);
   const at = await cell(ana, 12, 10);
+  for (const p of [gm, bia, tv]) await record(p);
   await ana.mouse.click(at.x, at.y);
-  for (const p of [gm, bia, tv]) await expect.poll(() => marks(p)).toEqual(['ping Ana 0']);
+  for (const p of [gm, bia, tv]) await expect.poll(() => recorded(p)).toEqual(['ping Ana 0']);
   await gm.screenshot({ path: info.outputPath('mestre-ponto.png') });
   await expect.poll(() => marks(gm), { timeout: 8000 }).toEqual([]);
   // Arrastar neste modo continua movendo o mapa, sem apontar.
