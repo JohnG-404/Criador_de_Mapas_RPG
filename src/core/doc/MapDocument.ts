@@ -10,6 +10,7 @@ import { InitiativeStore } from './initiative';
 import { AmbientStore } from './lighting';
 import type { MapPath } from './paths';
 import { WeatherStore } from './effects';
+import { SoundStore } from './sound';
 
 export interface NewMapOptions {
   name: string;
@@ -54,6 +55,8 @@ export class MapDocument {
   readonly ambient = new AmbientStore();
   /** Chuva, névoa do clima e água (ver effects.ts). Começa com tempo limpo. */
   readonly weather = new WeatherStore();
+  /** Som ambiente (ver sound.ts). Começa em silêncio. */
+  readonly sound = new SoundStore();
 
   constructor(readonly options: NewMapOptions) {
     const { gridKind, cols, rows } = options;

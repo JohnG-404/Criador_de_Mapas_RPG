@@ -5,6 +5,7 @@ import { styleField, type WallSegment } from './walls';
 import { cleanSheet, tokenTemplate } from './tokenTemplates';
 import { cleanInitiative, type Initiative } from './initiative';
 import { cleanGlow, cleanWeather, CLEAR_WEATHER, sameWeather, type Weather } from './effects';
+import { cleanSound, type MapSound } from './sound';
 import { AMBIENTS, cleanLight, type Ambient } from './lighting';
 import { cleanPaths, type MapPath } from './paths';
 import { clampLevel, ELEV_ZERO, hasRelief } from './elevation';
@@ -39,6 +40,8 @@ export interface MapFile {
   ambient?: Ambient;
   /** Clima (ausente = tempo limpo, como nos arquivos antigos). */
   weather?: Weather;
+  /** Som ambiente (ausente = silêncio, como nos arquivos antigos). */
+  sound?: MapSound;
 }
 
 export const FORMAT = 'atlas-board-map';
@@ -68,6 +71,7 @@ export function serializeDoc(doc: MapDocument): MapFile {
     ...(doc.initiative.get().entries.length ? { initiative: doc.initiative.get() } : {}),
     ...(doc.ambient.get() !== 'claro' ? { ambient: doc.ambient.get() } : {}),
     ...(sameWeather(doc.weather.get(), CLEAR_WEATHER) ? {} : { weather: doc.weather.get() }),
+    ...(doc.sound.get().id ? { sound: doc.sound.get() } : {}),
   };
 }
 
@@ -171,6 +175,7 @@ export function parseMap(text: string | MapFile): MapDocument {
   const ambient = AMBIENTS.find((a) => a.key === f.ambient);
   if (ambient) doc.ambient.set(ambient.key);
   if (f.weather) doc.weather.set(cleanWeather(f.weather));
+  if (f.sound) doc.sound.set(cleanSound(f.sound));
   if (f.initiative) doc.initiative.set(cleanInitiative(f.initiative, (id) => !!doc.tokens.get(id)));
   return doc;
 }
