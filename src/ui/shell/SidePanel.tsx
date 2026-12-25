@@ -6,7 +6,7 @@ import { MapsPanel } from '../CampaignPanel';
 import { UiIcon, type IconName } from '../icons';
 import { DicePanel } from '../table/DicePanel';
 import { InitiativePanel } from '../table/InitiativePanel';
-import { LayersPanel } from '../ToolOptions';
+import { LayersPanel } from '../LayersPanel';
 
 export type SideTab = 'campanha' | 'camadas' | 'dados' | 'iniciativa';
 

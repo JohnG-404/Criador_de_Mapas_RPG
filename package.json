@@ -15,6 +15,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource/alegreya": "^5.3.1",
     "@fontsource/atkinson-hyperlegible": "^5.3.0",
     "@fontsource/cinzel": "^5.3.0",
     "@noble/ciphers": "^2.5.0",

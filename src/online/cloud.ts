@@ -87,7 +87,7 @@ function realStore(): CloudStore {
       if (error.message.includes('e-mail inválido')) throw new CloudError('E-mail inválido.');
       if (error.message.includes('limite de convites')) throw new CloudError('Limite de 50 convites por mapa.');
       if (error.message.includes('grande demais')) throw new CloudError('O mapa passou do limite de 8 MB da nuvem.');
-      throw new CloudError(fail);
+      throw new CloudError(navigator.onLine === false ? `${fail} Você está sem internet.` : fail);
     }
     return data as T;
   };

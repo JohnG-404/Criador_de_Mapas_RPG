@@ -8,6 +8,7 @@ import { parseMap, serializeDoc, type Campaign } from '../core/doc/serialize';
 import { checkWalk, type WalkResult } from '../core/doc/movement';
 import { AmbientCommand, cellsSeenByPlayers, clampRadius, objectLight, TORCH_LIGHT, type Ambient, type LightSpec } from '../core/doc/lighting';
 import type { ItemLayer } from '../core/doc/ItemLayer';
+import { clampOpacity, cleanSheetName, freeSheetName, isBaseSheet, MAX_FREE_SHEETS, moveSheet, newSheetId, SheetsCommand, sheetOf, type Sheet, type SheetKind } from '../core/doc/layers';
 import { EMPTY, TERRAINS, WATER_ID } from '../core/doc/terrain';
 import { clampPathWidth, hitPath, isRiver, MIN_PATH_CELLS, PATH_WIDTH_STEP, pathFromStroke, pathInRect, ROAD_TERRAINS, topPathAt, type MapPath, type PathMode, type StrokePoint } from '../core/doc/paths';
 import {
@@ -71,6 +72,9 @@ export const LAYERS: { id: LayerId; name: string }[] = [
 ];
 
 export interface LayerState { visible: boolean; locked: boolean }
+/** As camadas fixas e, pelo id, as criadas pelo mestre que ele já ocultou ou travou. */
+export type LayerStates = Record<LayerId, LayerState> & { [sheet: string]: LayerState | undefined };
+const FREE_LAYER: LayerState = { visible: true, locked: false };
 
 export type SelectableLayer = 'objects' | 'tokens' | 'notes' | 'labels' | 'links' | 'paths';
 const ITEM_LAYERS: SelectableLayer[] = ['paths', 'objects', 'tokens', 'notes', 'labels', 'links'];
@@ -212,7 +216,9 @@ export interface EditorState {
   clipboard: Clip | null;
   /** O que está sendo colado (o fantasma segue o mouse até soltar). */
   placing: Clip | null;
-  layers: Record<LayerId, LayerState>;
+  layers: LayerStates;
+  /** Camada de objetos e de terreno em que as ferramentas trabalham. */
+  activeSheets: Record<SheetKind, string>;
   canUndo: boolean;
   canRedo: boolean;
   /** Muda a cada mapa novo, para a visualização recriar tudo. */
@@ -328,6 +334,7 @@ export class Editor {
         labels: { visible: true, locked: false },
         links: { visible: true, locked: false },
       },
+      activeSheets: { objects: 'objects', terrain: 'terrain' },
       canUndo: false,
       canRedo: false,
       docVersion: 0,
@@ -337,6 +344,7 @@ export class Editor {
       // Desfazer pode apagar o item selecionado.
       const sel = this.state.selection;
       const gone = sel && !this.doc[sel.layer].get(sel.id);
+      this.checkActiveSheets();
       this.set({ canUndo: this.history.canUndo, canRedo: this.history.canRedo, ...(gone ? { selection: null } : {}), ...(this.state.area ? { area: this.pruneArea(this.state.area) } : {}) });
     });
   }
@@ -382,22 +390,144 @@ export class Editor {
       if (t) this.commit(this.doc.tokens, 'Cor do token', [[t.id, { ...t, color: tokenColor }]]);
     }
   }
-  setLayer(id: LayerId, patch: Partial<LayerState>) {
-    const layers = { ...this.state.layers, [id]: { ...this.state.layers[id], ...patch } };
+  /** Oculta, mostra, trava ou destrava uma camada fixa ou criada pelo mestre. */
+  setLayer(id: string, patch: Partial<LayerState>) {
+    const next = { ...this.layerState(id), ...patch };
+    const layers = { ...this.state.layers, [id]: next } as LayerStates;
     const sel = this.state.selection;
-    const dropSel = sel && sel.layer === id && (!layers[id].visible || layers[id].locked);
+    const obj = this.selectedObject();
+    const dropSel = sel && (obj ? this.sheetIdOf(obj) : sel.layer) === id && (!next.visible || next.locked);
     this.set({ layers, ...(dropSel ? { selection: null } : {}) });
     // O que ficou oculto ou travado sai da seleção em área, para não ser alterado sem querer.
     const area = this.state.area;
-    if (area && (id === 'terrain' || id in area) && !this.layerUsable(id)) this.set({ area: nonEmptyArea({ ...area, [id === 'terrain' ? 'cells' : id]: [], covered: area.covered?.filter((c) => c.layer !== id) }) });
+    if (!area || this.layerUsable(id)) return;
+    if (id === this.state.activeSheets.terrain) this.set({ area: nonEmptyArea({ ...area, cells: [] }) });
+    else if (this.doc.sheets.get(id)?.kind === 'objects') {
+      const usable = (o: string) => { const it = this.doc.objects.get(o); return !!it && this.objectUsable(it); };
+      this.set({ area: nonEmptyArea({ ...area, objects: area.objects.filter(usable), covered: area.covered?.filter((c) => c.layer !== 'objects' || usable(c.id)) }) });
+    } else if (id !== 'terrain' && id in area) this.set({ area: nonEmptyArea({ ...area, [id]: [], covered: area.covered?.filter((c) => c.layer !== id) }) });
   }
   /** A camada da ferramenta atual está visível e destravada? */
   get toolLayerEditable() {
     const layer = TOOLS.find((t) => t.id === this.state.tool)?.layer;
     if (!layer) return true;
-    const l = this.state.layers[layer];
-    return l.visible && !l.locked;
+    return this.layerUsable(layer === 'objects' || layer === 'terrain' ? this.state.activeSheets[layer] : layer);
   }
+
+  // ---- camadas de objetos e de terreno
+  /** Camada fixa ou criada pelo mestre: visível e destravada até ele mudar. */
+  layerState(id: string): LayerState { return this.state.layers[id] ?? FREE_LAYER; }
+  /** Nome de qualquer camada, para avisos. */
+  layerName(id: string) { return this.doc.sheets.get(id)?.name ?? LAYERS.find((l) => l.id === id)?.name ?? 'Camada'; }
+  sheetIdOf(o: MapObject) { return sheetOf(this.doc.sheets, o); }
+  objectVisible(o: MapObject) { return this.layerState(this.sheetIdOf(o)).visible; }
+  private objectUsable(o: MapObject) { return this.layerUsable(this.sheetIdOf(o)); }
+  /** Terreno da camada ativa: onde pincel, borracha, balde e seleção em área mexem. */
+  private get terrain() { return this.doc.sheets.terrain(this.state.activeSheets.terrain); }
+  private get terrainUsable() { return this.layerUsable(this.state.activeSheets.terrain); }
+
+  /** Objetos das camadas visíveis e destravadas, do que está por cima para o que está por baixo. */
+  private usableObjects(): MapObject[] {
+    const order = new Map(this.doc.sheets.all().map((s, i) => [s.id, i]));
+    return this.doc.objects.all().filter((o) => this.objectUsable(o)).reverse()
+      .sort((a, b) => order.get(this.sheetIdOf(b))! - order.get(this.sheetIdOf(a))!);
+  }
+
+  /** Campo `sheet` de um objeto novo (nenhum na camada básica). */
+  private sheetField(id = this.state.activeSheets.objects) { return isBaseSheet(id) ? {} : { sheet: id }; }
+
+  /** Escolhe a camada em que as ferramentas daquele tipo trabalham. */
+  setActiveSheet(id: string) {
+    const s = this.doc.sheets.get(id);
+    if (!s || this.state.activeSheets[s.kind] === id) return;
+    this.endGestures();
+    this.set({ activeSheets: { ...this.state.activeSheets, [s.kind]: id } });
+    // As células da seleção em área são as da camada ativa.
+    const { area } = this.state;
+    if (area && s.kind === 'terrain' && !this.terrainUsable) this.set({ area: nonEmptyArea({ ...area, cells: [] }) });
+    this.refreshOverlay();
+  }
+
+  /** Desfazer ou trocar de mapa pode tirar a camada ativa. */
+  private checkActiveSheets() {
+    const { objects, terrain } = this.state.activeSheets;
+    const next = { objects: this.doc.sheets.get(objects) ? objects : 'objects', terrain: this.doc.sheets.get(terrain) ? terrain : 'terrain' };
+    if (next.objects !== objects || next.terrain !== terrain) this.set({ activeSheets: next });
+  }
+
+  get canAddSheet() { return this.doc.sheets.all().filter((s) => !isBaseSheet(s.id)).length < MAX_FREE_SHEETS; }
+
+  /** Cria uma camada logo acima da ativa daquele tipo e passa a trabalhar nela. */
+  addSheet(kind: SheetKind): string | null {
+    if (!this.canAddSheet) return null;
+    this.endGestures();
+    const list = this.doc.sheets.all();
+    const sheet: Sheet = { id: newSheetId(), kind, name: freeSheetName(list), opacity: 1 };
+    const at = list.findIndex((s) => s.id === this.state.activeSheets[kind]) + 1;
+    this.changeSheets('Nova camada', [...list.slice(0, at), sheet, ...list.slice(at)]);
+    this.setActiveSheet(sheet.id);
+    return sheet.id;
+  }
+
+  renameSheet(id: string, raw: string) {
+    const name = cleanSheetName(raw);
+    if (name && !isBaseSheet(id)) this.patchSheet('Renomear camada', id, { name });
+  }
+
+  /** Sobe (+1) ou desce (-1) a camada entre as do mesmo tipo. */
+  moveSheet(id: string, delta: 1 | -1) { this.changeSheets('Ordem das camadas', moveSheet(this.doc.sheets.all(), id, delta)); }
+
+  /** Muda a opacidade já no mapa. Durante o arrasto da barra não entra no histórico: ver commitSheets. */
+  previewOpacity(id: string, opacity: number) {
+    this.doc.sheets.set(this.doc.sheets.all().map((s) => (s.id === id ? { ...s, opacity: clampOpacity(opacity) } : s)));
+  }
+
+  /** Registra no desfazer uma opacidade que já mudou desde `before`. */
+  commitSheets(before: readonly Sheet[]) {
+    this.history.push(new SheetsCommand('Opacidade da camada', this.doc.sheets, before, this.doc.sheets.all()));
+  }
+
+  /** Quantos objetos a camada tem, ou se há algo pintado nela. */
+  sheetContent(id: string): number {
+    return this.doc.sheets.get(id)?.kind === 'terrain'
+      ? Number(this.doc.sheets.terrain(id).toArray().some((v) => v !== EMPTY))
+      : this.doc.objects.all().filter((o) => this.sheetIdOf(o) === id).length;
+  }
+
+  /** Apaga uma camada criada pelo mestre com tudo o que está nela, num passo do histórico. */
+  removeSheet(id: string) {
+    const sheet = this.doc.sheets.get(id);
+    if (!sheet || isBaseSheet(id) || this.layerState(id).locked) return;
+    this.endGestures();
+    const changes = sheet.kind === 'objects' ? this.doc.objects.all().filter((o) => this.sheetIdOf(o) === id).map((o): [string, null] => [o.id, null]) : [];
+    const list = this.doc.sheets.all();
+    const cmd = new SheetsCommand('Apagar camada', this.doc.sheets, list, list.filter((s) => s.id !== id));
+    cmd.apply();
+    this.commitGroup('Apagar camada', [{ layer: this.layerOf('objects'), changes }], [cmd]);
+  }
+
+  /** Leva o objeto selecionado, ou os da seleção em área, para outra camada. */
+  moveSelectionToSheet(id: string) {
+    if (this.doc.sheets.get(id)?.kind !== 'objects' || !this.layerUsable(id)) return;
+    this.endGestures();
+    const { area } = this.state;
+    const one = this.selectedObject();
+    const items = area ? this.activeIds(area, 'objects').map((o) => this.doc.objects.get(o)).filter((o) => !!o) : one ? [one] : [];
+    this.commit(this.doc.objects, 'Mudar de camada', items.filter((o) => this.sheetIdOf(o) !== id).map((o) => {
+      const { sheet: _old, ...rest } = o;
+      return [o.id, { ...rest, ...this.sheetField(id) }];
+    }));
+  }
+
+  private patchSheet(label: string, id: string, patch: Partial<Sheet>) {
+    this.changeSheets(label, this.doc.sheets.all().map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  }
+
+  private changeSheets(label: string, next: readonly Sheet[]) {
+    const cmd = new SheetsCommand(label, this.doc.sheets, this.doc.sheets.all(), next);
+    if (!cmd.isEmpty()) this.history.execute(cmd);
+  }
+
   onOverlay(fn: () => void) {
     this.overlayListeners.add(fn);
     return () => { this.overlayListeners.delete(fn); };
@@ -493,6 +623,14 @@ export class Editor {
     for (let row = 0; row < grid.rows; row++) {
       for (let col = 0; col < grid.cols; col++) terrain.paint(col, row, result.terrain[row * grid.cols + col]);
     }
+    // As camadas criadas pelo mestre continuam, mas vazias: cobririam o mapa gerado.
+    const covers = doc.sheets.ofKind('terrain').filter((s) => !isBaseSheet(s.id)).map((s) => {
+      const layer = doc.sheets.terrain(s.id);
+      const cmd = new PaintCommand(layer, 'Terreno gerado');
+      layer.toArray().forEach((v, i) => { if (v !== EMPTY) cmd.paint(i % grid.cols, Math.floor(i / grid.cols), EMPTY); });
+      cmd.flush();
+      return cmd;
+    });
     const fog = new PaintCommand(doc.fog, 'Névoa');
     for (let row = 0; row < grid.rows; row++) for (let col = 0; col < grid.cols; col++) fog.paint(col, row, FOG_CLEAR);
     const walls = new ItemsCommand(doc.walls, 'Paredes geradas');
@@ -519,7 +657,7 @@ export class Editor {
     doc.walls.emit();
     doc.objects.emit();
     this.set({ selection: null });
-    this.history.push(new CompositeCommand('Gerar mapa', [terrain, paths, fog, walls, objects]));
+    this.history.push(new CompositeCommand('Gerar mapa', [terrain, ...covers, paths, fog, walls, objects]));
   }
 
   /** Troca o documento (mapa novo, arquivo aberto, salvamento automático): vira uma campanha de um mapa só. */
@@ -730,6 +868,7 @@ export class Editor {
     // O mouse ainda não passou pelo mapa novo.
     this.hoverPoint = null;
     this.doc = doc;
+    this.checkActiveSheets();
     this.history.clear();
     this.set({ docVersion: this.state.docVersion + 1, selection: null, area: null });
   }
@@ -839,10 +978,10 @@ export class Editor {
       const start = grid.worldToCell(p);
       if (!start) return;
       const value = this.state.terrain;
-      if (this.doc.terrain.getCell(start) === value) return;
-      const cmd = new PaintCommand(this.doc.terrain, 'Balde');
-      for (const c of floodFill(grid, this.doc.terrain, start, BUCKET_LIMIT)) cmd.paint(c.col, c.row, value);
-      this.doc.terrain.flush();
+      if (this.terrain.getCell(start) === value) return;
+      const cmd = new PaintCommand(this.terrain, 'Balde');
+      for (const c of floodFill(grid, this.terrain, start, BUCKET_LIMIT)) cmd.paint(c.col, c.row, value);
+      cmd.flush();
       this.history.push(cmd);
       return;
     }
@@ -875,7 +1014,7 @@ export class Editor {
         this.refreshOverlay();
         return;
       }
-      const cmd = new PaintCommand(this.doc.terrain, tool === 'brush' ? 'Pincel' : 'Borracha');
+      const cmd = new PaintCommand(this.terrain, tool === 'brush' ? 'Pincel' : 'Borracha');
       this.stroke = { cmd, last: p, value: tool === 'eraser' ? EMPTY : this.state.terrain };
       this.paintSegment(p, p);
     }
@@ -944,6 +1083,12 @@ export class Editor {
   }
 
   get isStroking() { return this.stroke !== null || this.shapeDrag !== null || this.pathDrag !== null || this.wallDrag !== null || this.moveDrag !== null || this.boxDrag !== null || this.groupDrag !== null; }
+
+  /** Há um gesto em andamento, contando a régua. */
+  get gestureActive() { return this.isStroking || this.rulerDrag !== null; }
+
+  /** Um item ou a seleção em área está sendo arrastado. */
+  get carrying() { return this.moveDrag !== null || this.groupDrag !== null; }
 
   /** Distância em células (diagonal conta 1 no grid quadrado, como na maioria dos sistemas) e em metros. */
   measure(a: Point, b: Point, shape?: AreaShape): Ruler {
@@ -1226,7 +1371,7 @@ export class Editor {
     const cell = this.doc.grid.cellSize;
     const t = this.layerUsable('tokens') ? this.doc.tokens.all().reverse().find((t) => hitToken(t, cell, p)) : undefined;
     // Quem já é fonte de luz vale mais que o móvel em volta (tocha em cima da mesa).
-    const objects = this.layerUsable('objects') && !t ? this.doc.objects.all().reverse().filter((o) => hitObject(o, cell, p)) : [];
+    const objects = t ? [] : this.usableObjects().filter((o) => hitObject(o, cell, p));
     const o = objects.find((o) => objectLight(o));
     if (t || o) {
       this.set({ selection: t ? { layer: 'tokens', id: t.id } : { layer: 'objects', id: o!.id } });
@@ -1234,9 +1379,9 @@ export class Editor {
       this.updateLight({ on: !cur || !!cur.off });
       return;
     }
-    if (!this.layerUsable('objects') || !this.doc.grid.worldToCell(p)) return;
+    if (!this.layerUsable(this.state.activeSheets.objects) || !this.doc.grid.worldToCell(p)) return;
     const id = newId('o');
-    this.commit(this.doc.objects, 'Tocha', [[id, { id, asset: 'tocha', ...this.snapCellCenter(p), rot: 0, scale: 1 }]]);
+    this.commit(this.doc.objects, 'Tocha', [[id, { id, asset: 'tocha', ...this.snapCellCenter(p), rot: 0, scale: 1, ...this.sheetField() }]]);
     this.set({ selection: { layer: 'objects', id } });
   }
 
@@ -1286,16 +1431,16 @@ export class Editor {
   private glowAt(p: Point) {
     const cell = this.doc.grid.cellSize;
     const t = this.layerUsable('tokens') ? this.doc.tokens.all().reverse().find((t) => hitToken(t, cell, p)) : undefined;
-    const o = this.layerUsable('objects') && !t ? this.doc.objects.all().reverse().find((o) => hitObject(o, cell, p)) : undefined;
+    const o = t ? undefined : this.usableObjects().find((o) => hitObject(o, cell, p));
     if (t || o) {
       this.set({ selection: t ? { layer: 'tokens', id: t.id } : { layer: 'objects', id: o!.id } });
       const cur = this.selectedGlow();
       this.updateGlow({ on: !cur || !!cur.off });
       return;
     }
-    if (!this.layerUsable('objects') || !this.doc.grid.worldToCell(p)) return;
+    if (!this.layerUsable(this.state.activeSheets.objects) || !this.doc.grid.worldToCell(p)) return;
     const id = newId('o');
-    this.commit(this.doc.objects, 'Círculo mágico', [[id, { id, asset: MAGIC_CIRCLE, ...this.snapCellCenter(p), rot: 0, scale: 1 }]]);
+    this.commit(this.doc.objects, 'Círculo mágico', [[id, { id, asset: MAGIC_CIRCLE, ...this.snapCellCenter(p), rot: 0, scale: 1, ...this.sheetField() }]]);
     this.set({ selection: { layer: 'objects', id } });
   }
 
@@ -1304,12 +1449,13 @@ export class Editor {
     return sel?.layer === 'tokens' ? this.doc.tokens.get(sel.id) ?? null : null;
   }
 
-  private layerUsable(id: LayerId) {
-    const l = this.state.layers[id];
+  private layerUsable(id: string) {
+    const l = this.layerState(id);
     return l.visible && !l.locked;
   }
 
-  private selectAt(p: Point, add = false) {
+  /** O item da camada mais alta sob o ponto (camadas ocultas ou travadas não contam). */
+  itemAt(p: Point): Selection {
     const cell = this.doc.grid.cellSize;
     let hit: Selection = null;
     if (this.layerUsable('tokens')) {
@@ -1325,13 +1471,19 @@ export class Editor {
       if (n) hit = { layer: 'notes', id: n.id };
     }
     if (!hit) hit = this.labelHit(p);
-    if (!hit && this.layerUsable('objects')) {
-      const o = this.doc.objects.all().reverse().find((o) => hitObject(o, cell, p));
+    if (!hit) {
+      const o = this.usableObjects().find((o) => hitObject(o, cell, p));
       if (o) hit = { layer: 'objects', id: o.id };
     }
     // Estradas e rios ocupam muito mapa: só arrastam depois de selecionados, para uma caixa poder começar em cima deles.
     const path = this.selectedPath();
     if (!hit && path && this.layerUsable('paths') && hitPath(path, cell, p)) hit = { layer: 'paths', id: path.id };
+    return hit;
+  }
+
+  private selectAt(p: Point, add = false) {
+    const cell = this.doc.grid.cellSize;
+    const hit = this.itemAt(p);
     // Pegou um item que está na seleção em área: arrasta o grupo todo.
     const area = this.state.area;
     if (hit && area && this.activeIds(area, hit.layer).includes(hit.id)) return this.startGroupDrag(p, hit, area);
@@ -1354,6 +1506,34 @@ export class Editor {
       return;
     }
     this.startMoveDrag(p, hit);
+  }
+
+  /** Arrastar a partir daqui com Selecionar move alguma coisa? (No toque, se não move, arrasta o mapa.) */
+  grabs(p: Point): boolean {
+    const { area } = this.state;
+    return this.itemAt(p) !== null || (area !== null && insideRect(area.rect, p));
+  }
+
+  /** Toque longo: seleciona o que está no ponto, sem começar a arrastar. A seleção em área só fica se o ponto for dela. */
+  holdAt(p: Point): 'item' | 'area' | null {
+    let hit = this.itemAt(p);
+    const { area } = this.state;
+    if (area && (hit ? this.activeIds(area, hit.layer).includes(hit.id) : insideRect(area.rect, p))) return 'area';
+    if (!hit && this.layerUsable('paths')) {
+      const path = topPathAt(this.doc.paths.all(), this.doc.grid.cellSize, p);
+      if (path) hit = { layer: 'paths', id: path.id };
+    }
+    if (!hit) return null;
+    this.set({ selection: hit, area: null });
+    return 'item';
+  }
+
+  /** Começa uma caixa de seleção, mesmo em cima de um item; pointerMove e pointerUp continuam. */
+  startBox(p: Point) {
+    this.endGestures();
+    this.boxDrag = { a: p, b: p, add: false };
+    this.set({ selection: null, area: null });
+    this.refreshOverlay();
   }
 
   private labelHit(p: Point): Selection {
@@ -1431,7 +1611,7 @@ export class Editor {
     const cells: Cell[] = [];
     const elevation: Cell[] = [];
     const range = grid.cellRangeInRect(rect);
-    const terrainOn = this.layerUsable('terrain'), elevOn = this.layerUsable('elevation');
+    const terrainOn = this.terrainUsable, elevOn = this.layerUsable('elevation');
     if (range && (terrainOn || elevOn)) {
       for (let row = range.minRow; row <= range.maxRow; row++) {
         for (let col = range.minCol; col <= range.maxCol; col++) {
@@ -1448,7 +1628,7 @@ export class Editor {
     const walls = this.layerUsable('walls') ? this.doc.walls.all().filter((w) => near(w.a) && near(w.b)).map((w) => w.id) : [];
     const map = grid.worldBounds();
     const paths = this.layerUsable('paths') ? this.doc.paths.all().filter((p) => pathInRect(p, grid.cellSize, rect, map)).map((p) => p.id) : [];
-    return { rect, cells, elevation, walls, paths, objects: ids('objects'), tokens: ids('tokens'), notes: ids('notes'), labels: ids('labels'), links: ids('links') };
+    return { rect, cells, elevation, walls, paths, objects: this.doc.objects.all().filter((o) => this.objectUsable(o) && inside(o)).map((o) => o.id), tokens: ids('tokens'), notes: ids('notes'), labels: ids('labels'), links: ids('links') };
   }
 
   /** Ids de uma camada que a seleção em área considera agora (respeita o filtro). */
@@ -1475,6 +1655,19 @@ export class Editor {
     this.endGestures();
     if (this.state.tool !== 'select') this.setTool('select');
     this.set({ selection: null, area: this.areaInRect(this.doc.grid.worldBounds()) });
+  }
+
+  /** Seleciona o retângulo de células entre duas pontas (Shift + setas). */
+  selectCells(a: Cell, b: Cell) {
+    this.cancelPaste();
+    this.endGestures();
+    if (this.state.tool !== 'select') this.setTool('select');
+    // Um pouco para dentro: no hexágono, o centro das linhas vizinhas cai bem em cima da borda da caixa.
+    const { grid } = this.doc;
+    const inset = grid.cellSize * 0.02;
+    const r = cellsRect(grid, a, b);
+    this.set({ selection: null, area: nonEmptyArea(this.areaInRect({ x: r.x + inset, y: r.y + inset, width: r.width - inset * 2, height: r.height - inset * 2 })) });
+    this.refreshOverlay();
   }
 
   private pruneArea(area: AreaSelection): AreaSelection {
@@ -1581,7 +1774,13 @@ export class Editor {
     if (!d.moved) return;
     const extra: Command[] = [];
     // O lugar de onde o terreno e o relevo saíram recebe o que há em volta.
-    if (d.moveTerrain) extra.push(this.moveCells(this.doc.terrain, d.cells, d.delta, this.surroundingValue(this.doc.terrain, d.cells, EMPTY)));
+    if (d.moveTerrain) {
+      // Uma camada criada pelo mestre é transparente: o lugar fica vazio, e as células vazias não apagam o destino.
+      const { terrain } = this;
+      const base = terrain === this.doc.terrain;
+      const cells = base ? d.cells : d.cells.filter((c) => terrain.getCell(c) !== EMPTY);
+      extra.push(this.moveCells(terrain, cells, d.delta, base ? this.surroundingValue(terrain, cells, EMPTY) : EMPTY));
+    }
     if (d.moveElevation) extra.push(this.moveCells(this.doc.elevation, d.elevation, d.delta, this.surroundingValue(this.doc.elevation, d.elevation, ELEV_ZERO)));
     const groups = new Map<SelectableLayer, [string, AreaItem][]>();
     for (const { layer, item } of d.before) {
@@ -1683,9 +1882,9 @@ export class Editor {
     const extra: Command[] = [];
     const cells = this.activeCells(area);
     if (cells.length) {
-      const cmd = new PaintCommand(this.doc.terrain, 'Apagar seleção');
+      const cmd = new PaintCommand(this.terrain, 'Apagar seleção');
       for (const c of cells) cmd.paint(c.col, c.row, EMPTY);
-      this.doc.terrain.flush();
+      cmd.flush();
       extra.push(cmd);
     }
     const relief = this.activeElevation(area);
@@ -1706,9 +1905,9 @@ export class Editor {
   fillArea() {
     const area = this.state.area;
     if (!area) return;
-    const cmd = new PaintCommand(this.doc.terrain, 'Preencher seleção');
+    const cmd = new PaintCommand(this.terrain, 'Preencher seleção');
     for (const c of this.activeCells(area)) cmd.paint(c.col, c.row, this.state.terrain);
-    this.doc.terrain.flush();
+    cmd.flush();
     this.history.push(cmd);
   }
 
@@ -1764,11 +1963,11 @@ export class Editor {
     const { area, selection } = this.state;
     if (area) {
       return makeClip(this.doc, {
-        rect: area.rect, cells: this.activeCells(area), elevation: this.activeElevation(area), walls: this.activeWalls(area),
+        rect: area.rect, terrain: this.terrain, cells: this.activeCells(area), elevation: this.activeElevation(area), walls: this.activeWalls(area),
         items: ITEM_LAYERS.flatMap((layer) => this.activeIds(area, layer).map((id) => ({ layer, id }))),
       });
     }
-    return selection ? makeClip(this.doc, { rect: null, cells: [], elevation: [], walls: [], items: [selection] }) : null;
+    return selection ? makeClip(this.doc, { rect: null, terrain: this.terrain, cells: [], elevation: [], walls: [], items: [selection] }) : null;
   }
 
   /** Ctrl+C. */
@@ -1843,15 +2042,23 @@ export class Editor {
   }
 
   /** Partes do que está sendo colado que este mapa não aceita agora. */
-  pasteBlocked(clip: Clip): { grid: boolean; layers: LayerId[] } {
-    const kinds: [LayerId, number][] = [
-      ['terrain', clip.cells.length], ['elevation', clip.elevation.length], ['walls', clip.walls.length],
-      ...ITEM_LAYERS.map((l): [LayerId, number] => [l, clip.items.filter((i) => i.layer === l).length]),
+  pasteBlocked(clip: Clip): { grid: boolean; layers: string[] } {
+    const objects = new Map<string, number>();
+    for (const { layer, item } of clip.items) if (layer === 'objects') { const s = this.pasteSheet(item as MapObject); objects.set(s, (objects.get(s) ?? 0) + 1); }
+    const kinds: [string, number][] = [
+      [this.state.activeSheets.terrain, clip.cells.length], ['elevation', clip.elevation.length], ['walls', clip.walls.length],
+      ...objects,
+      ...ITEM_LAYERS.filter((l) => l !== 'objects').map((l): [string, number] => [l, clip.items.filter((i) => i.layer === l).length]),
     ];
     return {
       grid: clip.grid !== this.doc.grid.kind && clip.cells.length + clip.elevation.length + clip.walls.length > 0,
       layers: kinds.filter(([l, n]) => n && !this.layerUsable(l)).map(([l]) => l),
     };
+  }
+
+  /** Camada que recebe um objeto colado: a dele, se existe neste mapa, ou a ativa. */
+  private pasteSheet(o: MapObject) {
+    return !o.sheet ? 'objects' : this.doc.sheets.get(o.sheet) ? o.sheet : this.state.activeSheets.objects;
   }
 
   /**
@@ -1868,7 +2075,7 @@ export class Editor {
     const sameGrid = clip.grid === grid.kind;
     const label = 'Colar';
 
-    const paint = (layer: TerrainLayer, id: LayerId, cells: ClipCell[]) => {
+    const paint = (layer: TerrainLayer, id: string, cells: ClipCell[]) => {
       const cmd = new PaintCommand(layer, label);
       const done: Cell[] = [];
       if (sameGrid && this.layerUsable(id)) {
@@ -1880,7 +2087,7 @@ export class Editor {
       }
       return { cmd, done };
     };
-    const terrain = paint(doc.terrain, 'terrain', clip.cells);
+    const terrain = paint(this.terrain, this.state.activeSheets.terrain, clip.cells);
     const elevation = paint(doc.elevation, 'elevation', clip.elevation);
 
     const map = grid.worldBounds();
@@ -1897,10 +2104,15 @@ export class Editor {
     const names = doc.tokens.all().map((t) => t.name);
     const groups = new Map<SelectableLayer, [string, AreaItem][]>();
     for (const { layer, item } of clip.items) {
-      if (!this.layerUsable(layer)) continue;
+      const sheet = layer === 'objects' ? this.pasteSheet(item as MapObject) : null;
+      if (!this.layerUsable(sheet ?? layer)) continue;
       const to = { x: item.x + dx, y: item.y + dy };
       const next = { ...structuredClone(item), ...to, id: newId(ID_PREFIX[layer]) };
       if (layer === 'paths' ? !pathInRect(next as MapPath, grid.cellSize, map, map) : !grid.worldToCell(to)) continue;
+      if (sheet) {
+        delete (next as MapObject).sheet;
+        Object.assign(next, this.sheetField(sheet));
+      }
       if (layer === 'tokens') {
         const t = next as Token;
         if (grid.kind === 'hex' || !sameGrid) Object.assign(t, this.snapCellCenter(to));
@@ -2059,7 +2271,7 @@ export class Editor {
     const cells = this.shapeDragCells();
     this.shapeDrag = null;
     const name = { rect: 'Retângulo', ellipse: 'Círculo', line: 'Linha' }[shape];
-    const cmd = new PaintCommand(this.doc.terrain, value === EMPTY ? `Apagar ${name.toLowerCase()}` : name);
+    const cmd = new PaintCommand(this.terrain, value === EMPTY ? `Apagar ${name.toLowerCase()}` : name);
     for (const c of cells) cmd.paint(c.col, c.row, value);
     cmd.flush();
     this.history.push(cmd);
@@ -2128,7 +2340,7 @@ export class Editor {
   private placeObject(p: Point, free: boolean) {
     const pos = free ? p : this.snapHalf(p);
     const id = newId('o');
-    this.commit(this.doc.objects, 'Objeto', [[id, { id, asset: this.state.objectAsset, ...pos, rot: 0, scale: 1 }]]);
+    this.commit(this.doc.objects, 'Objeto', [[id, { id, asset: this.state.objectAsset, ...pos, rot: 0, scale: 1, ...this.sheetField() }]]);
   }
 
   private placeNote(p: Point) {
@@ -2253,6 +2465,32 @@ export class Editor {
   private endGestures() {
     if (this.paste) { this.paste.pressed = false; return; }
     if (this.stroke || this.shapeDrag || this.pathDrag || this.wallDrag || this.moveDrag || this.rulerDrag || this.boxDrag || this.groupDrag) this.pointerUp();
+  }
+
+  /** Desiste do gesto em andamento e deixa o mapa como estava antes dele (ex.: o segundo dedo começou uma pinça). */
+  cancelGesture() {
+    if (this.paste) { this.paste.pressed = false; return; }
+    this.stroke?.cmd.revert();
+    if (this.pathDrag) {
+      this.doc.paths.put(this.pathDrag.id, null);
+      this.doc.paths.emit();
+    }
+    if (this.moveDrag?.moved) {
+      const layer = this.layerOf(this.moveDrag.layer);
+      layer.put(this.moveDrag.id, this.moveDrag.before);
+      layer.emit();
+    }
+    if (this.groupDrag?.moved) {
+      const { before, walls, rect, cells, elevation } = this.groupDrag;
+      for (const { layer, item } of before) this.layerOf(layer).put(item.id, item);
+      new Set(before.map((b) => b.layer)).forEach((l) => this.layerOf(l).emit());
+      for (const w of walls) this.doc.walls.put(w.id, w);
+      if (walls.length) this.doc.walls.emit();
+      if (this.state.area) this.set({ area: { ...this.state.area, rect, cells, elevation } });
+    }
+    if (this.rulerDrag) this.ruler = null;
+    this.stroke = this.pathDrag = this.moveDrag = this.groupDrag = this.rulerDrag = this.shapeDrag = this.wallDrag = this.boxDrag = null;
+    this.refreshOverlay();
   }
 
   private paintSegment(a: Point, b: Point) {

@@ -126,6 +126,8 @@
 }
 .menu-pop [role='menuitem'][aria-disabled='true'] { opacity: 0.45; cursor: default; background: transparent; border-color: transparent; }
 .menu-pop .danger-item { color: var(--danger); }
+.item-menu { min-width: 180px; }
+.item-menu [role='menuitem'] { min-height: 44px; }
 .menu-icon-gap { width: 18px; flex: none; }
 .menu-label { flex: 1; }
 .menu-hint { font-size: 11.5px; color: var(--muted); }
@@ -480,4 +482,5 @@
 .update-banner button:hover { border-color: var(--btn-hover); }
 [data-contrast='alto'] .update-banner { color: #fff; background: #000; border: 2px solid #fff; }
 [data-contrast='alto'] .update-banner button, [data-contrast='alto'] .update-banner button.primary { color: #fff; background: #000; border: 2px solid #fff; }
+.offline-progress { width: 100%; height: 10px; accent-color: var(--accent); }
 .cloud-list.versions-list { max-height: min(420px, 50vh); }

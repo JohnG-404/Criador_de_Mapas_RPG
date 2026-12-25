@@ -8,6 +8,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     launchOptions: { executablePath },
+    // O uso sem internet tem testes próprios (sem-internet.spec.ts). Nos outros, cada
+    // página nova guardaria o app inteiro no navegador sem precisar.
+    serviceWorkers: 'block',
     viewport: { width: 1280, height: 800 },
   },
   webServer: {

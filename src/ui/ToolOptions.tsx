@@ -4,7 +4,7 @@ import { readImageAsset, readTokenImage } from './importImage';
 import { SYSTEMS, TOKEN_TEMPLATES, tokenTemplate, type TokenSystem } from '../core/doc/tokenTemplates';
 import { TOKEN_ART_URLS } from '../render/tokenArt';
 import { TERRAINS } from '../core/doc/terrain';
-import { LAYERS, MAX_BRUSH, MIN_BRUSH, TOOLS, type Editor, type EditorState } from '../editor/Editor';
+import { MAX_BRUSH, MIN_BRUSH, TOOLS, type Editor, type EditorState } from '../editor/Editor';
 import { OBJECT_THUMB_URLS, WALL_TEXTURE_URLS } from '../render/objectTextures';
 import { IMAGE_WALL_STYLE, WALL_STYLES } from '../core/doc/walls';
 import { EffectsPanel, GlowControls } from './EffectsPanel';
@@ -16,7 +16,8 @@ import { LightControls, LightPanel } from './LightPanel';
 import { LinkPanel } from './CampaignPanel';
 import { AreaSelectionPanel } from './AreaSelectionPanel';
 import { ClipboardButtons } from './PastePanel';
-import { EYE, EYE_OFF, LOCK, TOOL_ICONS, ToolIcon as Icon, UNLOCK } from './toolIcons';
+import { TOOL_ICONS, ToolIcon as Icon } from './toolIcons';
+import { ActiveSheetPicker, MoveToSheet } from './LayersPanel';
 import { CatalogSearch } from './shell/CatalogSearch';
 import { matches } from './shell/search';
 import { TERRAIN_TEXTURE_URLS } from '../render/terrainTextures';
@@ -57,6 +58,9 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
         )}
       </header>
       <div className="pane-body panel">
+      {terrainTool && <ActiveSheetPicker editor={editor} state={state} kind="terrain" />}
+      {tool === 'object' && <ActiveSheetPicker editor={editor} state={state} kind="objects" />}
+
       {(tool === 'brush' || tool === 'eraser') && (
         <section data-testid="paint-shape">
           <h2>Forma</h2>
@@ -288,42 +292,6 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
   );
 }
 
-/** Camadas: mostrar, ocultar, travar e destravar (aba Camadas da barra direita). */
-export function LayersPanel({ editor, state }: { editor: Editor; state: EditorState }) {
-  return (
-    <section className="panel-section" data-testid="layers-panel">
-      <h3>Camadas</h3>
-      <ul className="layers">
-        {LAYERS.map((l) => {
-          const ls = state.layers[l.id];
-          return (
-            <li key={l.id} className={ls.visible ? '' : 'hidden-layer'}>
-              <span>{l.name}</span>
-              <button
-                aria-pressed={!ls.visible}
-                aria-label={`${ls.visible ? 'Ocultar' : 'Mostrar'} ${l.name}`}
-                title={ls.visible ? 'Ocultar' : 'Mostrar'}
-                onClick={() => editor.setLayer(l.id, { visible: !ls.visible })}
-              >
-                <Icon d={ls.visible ? EYE : EYE_OFF} size={16} />
-              </button>
-              <button
-                aria-pressed={ls.locked}
-                aria-label={`${ls.locked ? 'Destravar' : 'Travar'} ${l.name}`}
-                title={ls.locked ? 'Destravar' : 'Travar'}
-                onClick={() => editor.setLayer(l.id, { locked: !ls.locked })}
-              >
-                <Icon d={ls.locked ? LOCK : UNLOCK} size={16} />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="help">Camada oculta some do mapa só para você. Camada travada não aceita edição.</p>
-    </section>
-  );
-}
-
 function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
   return (
     <div className="colors" role="radiogroup" aria-label="Cor do token">
@@ -353,7 +321,7 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
     return (
       <section>
         <h2>Seleção</h2>
-        <p className="help">Clique num objeto, token, rótulo, nota, passagem, estrada ou rio para selecionar e arraste para mover. Arraste num espaço vazio para selecionar uma área. Clique numa porta para abrir ou fechar.</p>
+        <p className="help">Clique num objeto, token, rótulo, nota, passagem, estrada ou rio para selecionar e arraste para mover. Arraste num espaço vazio para selecionar uma área. Clique numa porta para abrir ou fechar. No toque: um dedo no vazio move o mapa, segurar e arrastar seleciona uma área, e segurar num item abre o menu dele.</p>
       </section>
     );
   }
@@ -369,6 +337,7 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
           <button onClick={() => editor.resizeSelection(1)} title="Aumentar (])" aria-label="Aumentar">+</button>
         </div>
         <p className="help">{Math.round(obj.rot)}° · escala {obj.scale.toLocaleString('pt-BR')}</p>
+        <MoveToSheet editor={editor} current={editor.sheetIdOf(obj)} />
         <LightControls editor={editor} />
         <GlowControls editor={editor} />
         <button className="danger" onClick={() => editor.deleteSelection()}>Apagar (Del)</button>

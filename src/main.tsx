@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { installFullscreenKey } from './desktop';
 import { browserAutosave } from './editor/autosave';
 import { isPlayerWindow } from './editor/playerSync';
+import { startOffline } from './offline/offline';
 import { App } from './ui/App';
 import { PlayerApp } from './ui/PlayerApp';
 import './ui/styles.css';
@@ -25,6 +26,7 @@ const root = createRoot(document.getElementById('root')!);
 if (isPlayerWindow()) {
   root.render(<StrictMode><PlayerApp /></StrictMode>);
 } else {
+  startOffline();
   const autosave = browserAutosave();
   void autosave.load().then((saved) => {
     root.render(<StrictMode><App autosave={autosave} saved={saved} /></StrictMode>);

@@ -31,12 +31,37 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Selecionar uma área | Selecionar (V): arraste a partir de um espaço vazio. O painel mostra o que entrou (terreno, relevo, estradas e rios, paredes e portas, objetos, tokens, rótulos, notas e passagens), com filtro por tipo. Paredes, estradas e rios entram quando estão inteiros dentro da caixa. Arraste dentro da caixa para mover tudo junto; Shift + arrastar soma outra área; Ctrl+A pega o mapa todo; Delete apaga; Esc limpa |
 | Copiar, colar e duplicar | Com algo selecionado (um item ou uma área), `Ctrl+C` copia e `Ctrl+V` mostra uma prévia que segue o mouse: clique para soltar, Shift + clique para soltar várias vezes, setas e Enter pelo teclado, Esc cancela. `Ctrl+D` faz os dois de uma vez. Vale entre mapas da campanha: copie, abra o outro mapa e cole. A área respeita o filtro do painel. Entre grid quadrado e hexagonal passam só os itens, sem terreno, relevo e paredes. A cópia de um token ganha o próximo número (Goblin 2, Goblin 3) |
 | Abrir e fechar portas | Selecionar (V): clique na porta |
-| Mover o mapa | Botão direito ou do meio, Espaço + arrastar, ferramenta Mover (H) ou setas |
+| Mover o mapa | Botão direito ou do meio, Espaço + arrastar, ferramenta Mover (H). Pelo teclado, as setas quando o foco está fora do mapa ou com a ferramenta Mover, e `Ctrl`+setas com o foco no mapa |
 | Zoom | Roda do mouse, pinça no trackpad, `+` e `-`; `0` enquadra o mapa |
 | Régua | Régua (M): arraste de uma célula a outra; Esc apaga |
 | Áreas de efeito | Na Régua, escolha **Cone**, **Círculo**, **Linha** ou **Quadrado** e arraste da origem até a ponta. O mapa pinta as células atingidas, marca os tokens dentro e mostra o tamanho em metros e pés; o painel lista os nomes. O círculo começa no canto ou no centro da célula, o que estiver mais perto do clique. Cone e linha não atingem a célula de origem. Paredes e portas fechadas seguram a área: só é atingido o que a origem alcança em linha reta, e o contorno mais leve mostra o alcance inteiro. Se ela começar em cima de uma parede, vale o lado para onde você arrastar. Os jogadores veem a área do mestre enquanto ela estiver no mapa (desligue em **Mostrar aos jogadores**), sem revelar tokens nem paredes escondidos pela névoa ou pelo escuro; ali aparece só o contorno. Também aparece na vista 3D, com as áreas dos jogadores |
-| Camadas | Aba Camadas: olho oculta, cadeado trava |
+| Camadas | Aba Camadas: olho oculta (só para você), cadeado trava |
+| Camadas de objetos e de terreno | Aba Camadas, **Nova camada de objetos** ou **Nova camada de terreno** (até 20 por mapa). Clique no nome para trabalhar nela: pincel, borracha, balde e objetos novos vão para a camada **em uso**. Duplo clique renomeia, e o menu **⋯** muda a ordem e apaga. A **opacidade** vale também para os jogadores e nas exportações; o nome só você vê. Para levar um objeto a outra camada, selecione-o e troque a **Camada** nas opções. Na vista 3D os objetos ficam sempre opacos e somem só com opacidade 0. Versões do app sem camadas livres abrem o mapa, mas juntam os objetos numa camada só e perdem o terreno das outras se salvarem |
 | Ver em 3D | Botão **3D**: paredes com altura (baixa, média ou alta), portas, árvores, móveis, pedras e outros objetos com modelos 3D, água afundada e tokens como miniaturas (**Com corpo**, com o personagem em pé, ou **Peão**, com o retrato; tokens com imagem própria ficam sempre no peão). Arraste para girar, botão direito move, roda aproxima. Os rótulos ficam no chão e viram para quem olha; as áreas de efeito da Régua e as dos jogadores aparecem ao vivo (para mudar a sua, volte ao 2D). Só o mestre abre a vista 3D, e ela mostra tudo, inclusive o que está na Névoa de guerra. `Esc` ou **Voltar ao 2D** fecha |
+
+## Usar o mapa só com o teclado
+
+`F6` leva o foco de uma área da tela para a outra, até o mapa (um clique no mapa também serve). As setas mostram o cursor na última célula usada e andam a partir dela; a câmera acompanha. O leitor de tela lê o que há em cada célula: terreno, altura, tokens, objetos, paredes, portas e névoa.
+
+| Ação | Como |
+|---|---|
+| Andar | Setas. Com Parede (`W`) o cursor anda pelos cantos das células; com Porta (`D`), a seta escolhe o lado da célula e, apertada de novo, passa para a célula seguinte |
+| Usar a ferramenta | `Enter`. Com Pincel livre, Borracha, Névoa e Relevo, segure `Enter` e ande para pintar |
+| Formas, paredes, estradas e régua | `Enter` no começo, setas até o fim e `Enter` de novo. `Shift`+setas no meio do gesto faz o mesmo que Shift com o mouse. `Esc` cancela |
+| Selecionar um item | Com Selecionar (`V`), `Enter` em cima dele. Numa célula sem item, `Enter` abre ou fecha a porta da borda |
+| Selecionar uma área | `Shift`+setas, com qualquer ferramenta |
+| Mover o que está selecionado | `Enter` em cima dele levanta, setas movem, `Enter` solta, `Esc` devolve |
+| Apagar parede ou porta | `Alt`+`Enter`, de preferência com Porta, que marca o lado certo |
+| Voltar ao painel | `Tab` ou `F6` |
+
+## Toque (tablet e celular)
+
+| Gesto | O que faz |
+|---|---|
+| Um dedo | Usa a ferramenta escolhida. Com **Selecionar**, arrasta um item; num espaço vazio, move o mapa |
+| Dois dedos | Movem o mapa e dão zoom, com qualquer ferramenta. O que o primeiro dedo tiver começado a desenhar é desfeito |
+| Segurar e arrastar | Com **Selecionar**, seleciona uma área, mesmo começando em cima de um item. Um anel aparece em volta do dedo quando já dá para arrastar |
+| Segurar num item | Com **Selecionar**, abre o menu do item: girar (objetos e rótulos), duplicar, copiar e apagar. Dentro de uma área selecionada, o menu vale para a área toda. Num espaço vazio, aparece **Colar aqui** se houver algo copiado |
 
 ## Personagens, névoa, luz e notas
 
@@ -84,6 +109,7 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Mapa de exemplo | Menu **Arquivo → Abrir mapa de exemplo**: uma estalagem com adega, personagens e névoa. Substitui o mapa atual, depois de confirmar |
 | Salvar / abrir | Menu **Arquivo → Salvar** e **Abrir** (Ctrl+S / Ctrl+O), arquivo `.rpgmap`. O mapa também é salvo sozinho no navegador |
 | Importar mapa pronto | Menu **Arquivo → Importar mapa pronto** (ou **Abrir**): mapas do Dungeondraft e de outros programas no formato Universal VTT (`.dd2vtt`, `.uvtt` ou `.df2vtt`), já com paredes, portas e luzes. Entra como um mapa novo na campanha; se só houver um mapa em branco, toma o lugar dele. As paredes já estão na imagem, então só o mestre vê uma linha azul sobre elas (na vista 3D elas sobem em pedra). O que você pintar com o Pincel cobre a imagem, e a Borracha a mostra de novo. Se a imagem já tem a iluminação pintada, o mapa entra como **Claro**. A imagem é reduzida para até 4096 px de lado |
+| Usar sem internet | Só na versão web. Depois da primeira visita, o editor 2D abre sem internet no mesmo endereço e navegador, com os mapas salvos ali. Em **Arquivo → Usar sem internet**, **Baixar 3D e sons** guarda também a vista 3D completa e os sons ambientes (uns 20 MB), e **Instalar** (quando o navegador oferece) cria um ícone para abrir numa janela própria. Com internet, vem sempre a versão mais nova. Sala online, nuvem e conta precisam de internet; a **Janela dos jogadores** não. Limpar os dados do navegador apaga o app e os mapas guardados, então salve também o arquivo `.rpgmap` |
 | Exportar | Menu **Arquivo → Exportar**: imagem PNG, arquivo de mesa virtual `.dd2vtt` (Universal VTT, com paredes, portas e luzes, abre no Foundry, Roll20, Owlbear Rodeo e outros) ou PDF em escala real dividido em folhas A4 (imprima em 100%) |
 | Nuvem | Menu **Arquivo → Nuvem**: salva o mapa no Supabase. Sem conta, funciona por link (a chave vai depois do `#`) e quem tem o link edita. Com conta, o mapa fica em seu nome, aparece em **Meus mapas** em qualquer computador e você escolhe quem abre: convidados por e-mail (só ver ou editar) e o acesso por link (desligado, ver ou editar; dá para gerar um link novo e matar o antigo). Mapas antigos continuam abrindo pelo link e podem ser guardados na conta. Limite de 8 MB por mapa. Tabelas e funções em `supabase/migrations` |
 | Conta | Botão **Entrar** (opcional): e-mail e senha, ou entrar sem senha por um link enviado ao e-mail (Supabase Auth). O link de mapa sem chave (`?mapa=id`) pede login e vale para o dono e os convidados |

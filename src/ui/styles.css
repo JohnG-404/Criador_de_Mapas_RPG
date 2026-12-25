@@ -80,6 +80,22 @@ html, body, #root { margin: 0; height: 100%; }
 .layers li { display: flex; align-items: center; gap: 4px; font-size: 13px; padding: 3px 4px 3px 8px; border-radius: 6px; background: #2b303c; }
 .layers li span { flex: 1; }
 .layers li.hidden-layer span { color: var(--muted); text-decoration: line-through; }
+.layers li.layer-group { flex-direction: column; align-items: stretch; padding: 6px; }
+.layer-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.layer-group li { flex-wrap: wrap; }
+.layer-group .layer-pick { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+.layer-group .layer-pick span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-group .layer-pick small { flex: none; color: var(--accent); }
+.layer-group .layer-pick:disabled { cursor: default; opacity: 1; }
+.layer-group .layer-spacer { flex: none; width: 30px; }
+.layer-group .icon-btn { height: 30px; }
+.layer-group .text-input { flex: 1; min-width: 0; width: auto; margin: 0; }
+.layer-group .slider { margin: 6px 2px 0; }
+.layer-group .slider input { width: 100%; }
+.layers .layer-group .add-map { display: flex; margin-top: 6px; border-color: var(--btn-border); }
+.layers .layer-group .add-map:disabled { opacity: .5; cursor: default; }
+.layer-group .confirm-row { flex-basis: 100%; }
+.layer-group .confirm-row button { padding: 6px 10px; }
 .layers button, .row-buttons button, .panel .danger {
   background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 6px; cursor: pointer; padding: 4px; display: grid; place-items: center; font: inherit;
 }
@@ -544,3 +560,7 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 [data-contrast='alto'] .paste-bar { background: #000; border: 2px solid #fff; }
 .panel .segmented.three { margin-bottom: 8px; }
 .panel .segmented.three button + button { border-left: 1px solid var(--panel-border); }
+
+/* O palco corta o que passa dele: o contorno de foco do mapa fica por dentro. */
+.stage canvas:focus-visible { outline-offset: -3px; }
+[data-focus='forte'] .stage canvas:focus-visible { outline-offset: -4px !important; }

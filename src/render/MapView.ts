@@ -8,7 +8,7 @@ import type { Clip } from '../editor/clipboard';
 import { labelCorners, type MapLabel } from '../core/doc/labels';
 import { pathShape, type MapPath } from '../core/doc/paths';
 import { sameCell, type Cell, type CellRange, type Point } from '../core/grid/GridSystem';
-import type { AreaSelection, Editor, LayerId, LayerState, MapMark } from '../editor/Editor';
+import type { AreaSelection, Editor, LayerStates, MapMark, ToolId } from '../editor/Editor';
 import { playerColor } from '../table/rolls';
 import { ContentRenderer } from './ContentRenderer';
 import { FogRenderer } from './FogRenderer';
@@ -19,6 +19,7 @@ import { WeatherRenderer } from './WeatherRenderer';
 import { ElevationRenderer } from './ElevationRenderer';
 import { TerrainRenderer } from './TerrainRenderer';
 import { theme } from './theme';
+import { KeyCursor } from '../editor/KeyCursor';
 import { drawEffectArea } from './drawEffectArea';
 import { shownToPlayers } from '../core/doc/playerSight';
 import { describeArea } from '../core/tools/areaHits';
@@ -32,6 +33,18 @@ export interface MapViewEvents {
   onHoverCell?: (cell: Cell | null) => void;
   onZoomChange?: (zoom: number) => void;
   onReady?: () => void;
+  /** Texto para o leitor de tela (cursor do teclado). */
+  onAnnounce?: (text: string) => void;
+  /** Toque longo no editor: abre o menu do que está ali (posição na janela). null fecha. */
+  onHoldMenu?: (menu: HoldMenu | null) => void;
+}
+
+export interface HoldMenu {
+  x: number;
+  y: number;
+  /** Ponto do mapa sob o dedo. */
+  at: Point;
+  target: 'item' | 'area' | null;
 }
 
 /** Quem move o personagem do jogador na tela dele (ver PlayerSeat). */
@@ -56,6 +69,10 @@ export interface MapMarker {
 
 /** Até quantos px o dedo pode escorregar e ainda ser um toque. */
 const TAP_SLOP_PX = 8;
+/** Tempo parado (ms) para o toque virar toque longo. */
+const HOLD_MS = 450;
+/** Segundo dedo até este tempo (ms) depois de a ferramenta começar: era uma pinça, e o começo do traço é desfeito. */
+const PINCH_GRACE_MS = 400;
 /** Raio mínimo (px na tela) para pegar o próprio token com o dedo. */
 const TOUCH_RADIUS_PX = 24;
 /** Tamanho mínimo da célula na tela (px) ao ir até o próprio personagem. */
@@ -66,12 +83,18 @@ const MIN_CELL_SCREEN_PX = 6;
 /** A cada quantas células desenha uma linha mais forte (só no grid quadrado). */
 const MAJOR_EVERY = 10;
 const ZOOM_STEP = 1.2;
+/** Quanto cada seta move o mapa (px na tela). */
+const PAN_STEP = 64;
 /** Maior lado (px) de uma imagem exportada; texturas maiores falham em muitas GPUs. */
 const MAX_EXPORT_SIDE = 8192;
 
 type Drag =
   | { kind: 'pan'; pointerId: number; last: Point }
-  | { kind: 'tool'; pointerId: number }
+  | { kind: 'tool'; pointerId: number; since: number }
+  /** Dedo no editor que ainda não andou: pode virar toque, traço, pinça ou toque longo. */
+  | { kind: 'press'; pointerId: number; start: Point }
+  /** Toque longo: soltar deixa o menu aberto, arrastar faz uma seleção em área. */
+  | { kind: 'hold'; pointerId: number; start: Point }
   | { kind: 'token'; pointerId: number }
   /** Apontar: vira 'pan' se o dedo andar. */
   | { kind: 'tap'; pointerId: number; start: Point }
@@ -142,18 +165,28 @@ export class MapView {
   private markLabels: Text[] = [];
   /** Tela do jogador: tokens que ele pode ver no mapa atual. */
   private sight: { doc: MapDocument; shown: (t: Token) => boolean } | null = null;
-  private layers: Record<LayerId, LayerState> | null = null;
+  private layers: LayerStates | null = null;
+  /** Terreno das camadas criadas pelo mestre, por cima do básico. */
+  private sheetTerrains = new Map<string, TerrainRenderer>();
+  private offSheets: (() => void) | null = null;
   private lastPointer: Point | null = null;
+  private lastClient: Point = { x: 0, y: 0 };
   private altDown = false;
   private hoverCell: Cell | null = null;
   private dirty = true;
   private gridCache: (CellRange & { zoom: number; showGrid: boolean }) | null = null;
   private mapCacheZoom = 0;
   private drag: Drag | null = null;
-  /** Último ponto da tela tocado ao arrastar o token, apontar ou medir (início da pinça). */
+  /** O gesto atual é de dedo (caneta e mouse não viram pinça). */
+  private dragTouch = false;
+  private holdTimer = 0;
+  /** Último ponto da tela tocado fora do arrasto do mapa (início da pinça). */
   private tokenTouch: Point = { x: 0, y: 0 };
   private spaceDown = false;
   private destroyed = false;
+  /** Cursor movido pelas setas quando o mapa tem o foco (só no editor). */
+  private keyCursor: KeyCursor;
+  private lastTool: ToolId | null = null;
   private rafId = 0;
   private cleanup: Array<() => void> = [];
   private doc: MapDocument;
@@ -168,6 +201,7 @@ export class MapView {
     this.doc = editor.doc;
     this.docVersion = editor.getState().docVersion;
     this.showGrid = editor.getState().showGrid;
+    this.keyCursor = new KeyCursor(editor, () => this.onKeyCursor(), (text) => events.onAnnounce?.(text));
     if (mode === 'gm') {
       editor.viewCenter = () => {
         const v = this.camera.visibleWorldRect();
@@ -194,9 +228,19 @@ export class MapView {
     const canvas = this.app.canvas;
     canvas.style.display = 'block';
     canvas.style.touchAction = 'none';
+    // iPad e iPhone: segurar o dedo não abre a lupa nem marca texto.
+    canvas.style.userSelect = 'none';
+    canvas.style.setProperty('-webkit-user-select', 'none');
+    canvas.style.setProperty('-webkit-touch-callout', 'none');
     canvas.tabIndex = 0;
     canvas.setAttribute('aria-label', 'Área do mapa');
     canvas.dataset.testid = 'map-canvas';
+    if (this.mode === 'gm') {
+      // Sem isto, o leitor de tela fica com as setas para ele.
+      canvas.setAttribute('role', 'application');
+      canvas.setAttribute('aria-roledescription', 'mapa');
+      canvas.setAttribute('aria-description', 'Setas andam pelas células, Enter usa a ferramenta, Shift com setas seleciona, Tab sai do mapa.');
+    }
 
     this.world.addChild(this.mapLayer, this.terrainHolder, this.elevationHolder, this.gridLayer, this.contentHolder, this.weatherHolder, this.lightHolder, this.glowHolder, this.fogHolder, this.notesHolder, this.ghostHolder, this.hoverLayer, this.overlayLayer, this.areaLabel, this.rulerBg, this.rulerLabel, this.marksLayer);
     this.marksLayer.addChild(this.marksShape);
@@ -236,8 +280,11 @@ export class MapView {
 
   destroy() {
     this.destroyed = true;
+    window.clearTimeout(this.holdTimer);
     this.cleanup.forEach((fn) => fn());
     this.cleanup = [];
+    this.offSheets?.();
+    this.clearSheetTerrains();
     this.terrain?.destroy();
     this.content?.destroy();
     this.fog?.destroy();
@@ -356,6 +403,7 @@ export class MapView {
    */
   renderRegion(frame: { x: number; y: number; width: number; height: number }, scale: number, opts: { grid: boolean; tokens: boolean; content?: boolean; relief?: boolean; light?: boolean; effects?: boolean }): HTMLCanvasElement {
     this.terrain?.update();
+    this.sheetTerrains.forEach((t) => t.update());
     const tokens = this.content?.tokens;
     const saved = {
       scale: this.world.scale.x, x: this.world.position.x, y: this.world.position.y,
@@ -459,6 +507,9 @@ export class MapView {
   private async loadDocument() {
     this.background?.destroy();
     this.background = null;
+    this.offSheets?.();
+    this.offSheets = null;
+    this.clearSheetTerrains();
     this.terrain?.destroy();
     this.content?.destroy();
     this.content = null;
@@ -487,6 +538,11 @@ export class MapView {
     this.background = background;
     if (background) this.terrainHolder.addChild(background);
     this.terrainHolder.addChild(renderer.container);
+    this.syncSheetTerrains();
+    this.offSheets = this.doc.sheets.onChange(() => {
+      this.syncSheetTerrains();
+      this.invalidate();
+    });
     const elevation = new ElevationRenderer(this.doc);
     elevation.buildAll();
     elevation.onChange = () => this.invalidate();
@@ -521,6 +577,7 @@ export class MapView {
     this.gridCache = null;
     this.mapCacheZoom = 0;
     this.hoverCell = null;
+    this.keyCursor.sync();
     this.clearGhost();
     // Só reenquadra quando o mapa muda (a janela do jogador recebe o mapa a cada edição).
     const size = `${this.doc.id}:${this.doc.grid.kind}:${this.doc.grid.cols}x${this.doc.grid.rows}`;
@@ -542,11 +599,42 @@ export class MapView {
       this.gridCache = null;
     }
     this.applyLayers();
+    if (s.tool !== this.lastTool) { this.lastTool = s.tool; this.keyCursor.sync(); }
     this.updateCursor();
     this.invalidate();
   }
 
   private invalidate() { this.dirty = true; }
+
+  /** Cria, tira, ordena e ajusta a opacidade do terreno de cada camada. */
+  private syncSheetTerrains() {
+    const sheets = this.doc.sheets.ofKind('terrain');
+    for (const [id, t] of this.sheetTerrains) {
+      if (sheets.some((s) => s.id === id)) continue;
+      t.destroy();
+      this.sheetTerrains.delete(id);
+    }
+    for (const s of sheets) {
+      if (s.id === 'terrain') { this.terrain!.container.alpha = s.opacity; continue; }
+      let t = this.sheetTerrains.get(s.id);
+      if (!t) {
+        t = new TerrainRenderer(this.doc, this.doc.sheets.terrain(s.id));
+        t.useTexturesOf(this.terrain!);
+        t.buildAll();
+        t.onChange = () => this.invalidate();
+        t.container.visible = this.mode === 'player' || this.editor.layerState(s.id).visible;
+        this.sheetTerrains.set(s.id, t);
+      }
+      t.container.alpha = s.opacity;
+      // Volta para o fim da fila: a ordem dos filhos segue a da lista.
+      this.terrainHolder.addChild(t.container);
+    }
+  }
+
+  private clearSheetTerrains() {
+    this.sheetTerrains.forEach((t) => t.destroy());
+    this.sheetTerrains.clear();
+  }
 
   private applyLayers() {
     const layers = this.editor.getState().layers;
@@ -560,12 +648,15 @@ export class MapView {
     this.fogHolder.visible = layers.fog.visible;
     this.lightHolder.visible = layers.light.visible;
     this.weatherHolder.visible = this.glowHolder.visible = layers.effects.visible;
-    this.terrainHolder.visible = layers.terrain.visible;
+    // A imagem de fundo e as estradas acompanham o Terreno básico.
+    if (this.background) this.background.visible = layers.terrain.visible;
+    if (this.terrain) this.terrain.container.visible = layers.terrain.visible;
+    for (const [id, t] of this.sheetTerrains) t.container.visible = this.editor.layerState(id).visible;
     this.terrain?.setPathsVisible(layers.paths.visible);
     this.elevationHolder.visible = layers.elevation.visible;
     if (this.content) {
       this.content.walls.visible = this.content.imageWalls.visible = layers.walls.visible;
-      this.content.objects.visible = this.content.lightPoints.visible = layers.objects.visible;
+      this.content.setHiddenSheets(new Set(Object.keys(layers).filter((id) => !this.editor.layerState(id).visible)));
       this.content.tokens.visible = layers.tokens.visible;
       this.content.notes.visible = layers.notes.visible;
       this.content.labels.visible = this.content.emptyLabels.visible = layers.labels.visible;
@@ -591,6 +682,7 @@ export class MapView {
       else this.afterCameraChange();
     }
     if (this.terrain?.update()) this.dirty = true;
+    for (const t of this.sheetTerrains.values()) if (t.update()) this.dirty = true;
     if (this.fog?.update()) this.dirty = true;
     if (this.light?.update()) this.dirty = true;
     if (this.elevation?.update()) this.dirty = true;
@@ -625,16 +717,20 @@ export class MapView {
     this.app.render();
   }
 
+  private hasWaterIn(r: { x: number; y: number; width: number; height: number }) {
+    return [this.terrain, ...this.sheetTerrains.values()].some((t) => t?.container.visible && t.container.alpha > 0 && t.hasWaterIn(r));
+  }
+
   /** Acerta o relógio dos efeitos; devolve true se há algo se mexendo na tela. */
   private updateEffects(now: number): boolean {
     const u = effectsClock.uniforms;
     const still = reducedMotion();
     const shown = this.mode === 'player' || !!this.layers?.effects.visible;
-    const flow = shown && !still && !this.doc.weather.get().stillWater && this.terrainHolder.visible;
+    const flow = shown && !still && !this.doc.weather.get().stillWater;
     if (u.uFlow !== (flow ? 1 : 0)) { u.uFlow = flow ? 1 : 0; this.dirty = true; }
     u.uTime = effectsTime(now, still);
     const animate = !still && shown && !this.effectsPaused
-      && (!!this.weather?.active || !!this.glows?.active || (flow && !!this.terrain?.hasWaterIn(this.camera.visibleWorldRect())));
+      && (!!this.weather?.active || !!this.glows?.active || (flow && this.hasWaterIn(this.camera.visibleWorldRect())));
     const flag = animate ? 'animados' : 'parados';
     if (this.app.canvas.dataset.effects !== flag) this.app.canvas.dataset.effects = flag;
     return animate;
@@ -747,6 +843,11 @@ export class MapView {
     const area = this.editor.getState().tool === 'select' ? this.editor.getState().area : null;
     this.areaLabel.visible = false;
     if (marquee) this.drawArea(g, marquee, z, true);
+    // Toque longo: o anel em volta do dedo mostra que arrastar agora seleciona.
+    if (this.drag?.kind === 'hold') {
+      const c = this.camera.screenToWorld(this.drag.start);
+      g.circle(c.x, c.y, 34 / z).fill({ color: theme.selection, alpha: 0.15 }).stroke({ width: 3 / z, color: theme.selection });
+    }
     else if (area) this.drawArea(g, area, z, false);
     this.drawGhost(g, ghost, z);
     if (shape) {
@@ -787,7 +888,7 @@ export class MapView {
     if (path && this.layers?.paths.visible && this.layers.terrain.visible) this.tracePath(g, path, theme.selection, z);
     const pad = 3 / z;
     const obj = this.editor.selectedObject();
-    if (obj && this.layers?.objects.visible) {
+    if (obj && this.editor.objectVisible(obj)) {
       const a = objectAsset(obj.asset);
       if (a) {
         const hw = (a.w * cell * obj.scale) / 2 + pad;
@@ -810,6 +911,28 @@ export class MapView {
     const tok = this.editor.selectedToken();
     if (tok && this.layers?.tokens.visible) {
       g.circle(tok.x, tok.y, (tok.size * cell) / 2 * 0.9 + pad).stroke({ width: 2 / z, color: theme.selection, alpha: 1 });
+    }
+    this.drawKeyCursor(g, z);
+  }
+
+  /** Cursor do teclado: contorno claro com borda escura, visível em qualquer terreno. */
+  private drawKeyCursor(g: Graphics, z: number) {
+    const cell = this.keyCursor.at, p = this.keyCursor.point;
+    if (!this.keyCursor.visible || !cell || !p) return;
+    const corner = this.keyCursor.kind === 'corner';
+    const r = 9 / z;
+    for (const [width, color] of [[6 / z, 0x000000], [3 / z, 0xffffff]] as const) {
+      if (corner) g.moveTo(p.x - r, p.y).lineTo(p.x + r, p.y).moveTo(p.x, p.y - r).lineTo(p.x, p.y + r).circle(p.x, p.y, r);
+      else g.poly(this.doc.grid.cellPolygon(cell).flatMap((q) => [q.x, q.y]));
+      g.stroke({ width, color, alpha: 1 });
+    }
+    // Com Porta, uma barra grossa por cima do contorno mostra o lado escolhido.
+    const { doorPreview, eraseTarget } = this.editor.overlay;
+    const edge = this.keyCursor.kind === 'side' ? eraseTarget ?? doorPreview : null;
+    if (edge) {
+      for (const [width, color] of [[13 / z, 0x000000], [9 / z, eraseTarget ? theme.danger : theme.hoverFill]] as const) {
+        g.moveTo(edge.a.x, edge.a.y).lineTo(edge.b.x, edge.b.y).stroke({ width, color, alpha: 1, cap: 'round' });
+      }
     }
   }
 
@@ -995,11 +1118,11 @@ export class MapView {
     };
     const gap = 4 / z;
     const counts = { objects: 0, tokens: 0, notes: 0, labels: 0, links: 0 };
-    if (filter.objects && this.layers?.objects.visible) {
+    if (filter.objects) {
       for (const id of area.objects) {
         const o = this.doc.objects.get(id);
         const a = o && objectAsset(o.asset);
-        if (!o || !a) continue;
+        if (!o || !a || !this.editor.objectVisible(o)) continue;
         counts.objects++;
         const hw = (a.w * cell * o.scale) / 2 + gap, hh = (a.h * cell * o.scale) / 2 + gap;
         const r = (o.rot * Math.PI) / 180, cos = Math.cos(r), sin = Math.sin(r);
@@ -1046,7 +1169,7 @@ export class MapView {
     // Itens que já estavam onde a área foi solta: tracejado branco e selo "!".
     for (const c of area.covered ?? []) {
       const it = this.doc[c.layer].get(c.id);
-      if (!it || !this.layers?.[c.layer].visible) continue;
+      if (!it || !(c.layer === 'objects' ? this.editor.objectVisible(it as MapObject) : this.layers?.[c.layer].visible)) continue;
       const rr = c.layer === 'tokens' ? ((it as { size: number }).size * cell) / 2 * 0.9 + gap : cell * 0.5 + gap;
       dashedCircle(g, it.x, it.y, rr, 6 / z, 4 / z);
       g.stroke({ width: 2.5 / z, color: 0xffffff, alpha: 0.95 });
@@ -1205,6 +1328,55 @@ export class MapView {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
+  /** O cursor do teclado andou, apareceu ou sumiu. */
+  private onKeyCursor() {
+    const { visible, at, point } = this.keyCursor;
+    this.setHover(visible ? at : null);
+    if (visible && point) this.reveal(point);
+    this.invalidate();
+  }
+
+  /** Anda com a câmera só o bastante para o ponto, e uma célula e meia em volta, caberem na tela. */
+  private reveal(p: Point) {
+    const v = this.camera.visibleWorldRect();
+    const b = this.doc.grid.worldBounds();
+    const m = Math.min(this.doc.grid.cellSize * 1.5, v.width / 3, v.height / 3);
+    const shift = (at: number, view: number, size: number, lo: number, hi: number) =>
+      Math.min(0, Math.max(at - m, lo) - view) + Math.max(0, Math.min(at + m, hi) - (view + size));
+    const dx = shift(p.x, v.x, v.width, b.x, b.x + b.width), dy = shift(p.y, v.y, v.height, b.y, b.y + b.height);
+    if (!dx && !dy) return;
+    this.camera.x += dx;
+    this.camera.y += dy;
+    this.afterCameraChange();
+  }
+
+  /** Teclas do mapa com foco: andar, usar a ferramenta e esticar a seleção. */
+  private bindKeyCursor(on: (target: HTMLElement, type: 'keydown' | 'keyup' | 'focus' | 'blur', fn: (e: Event) => void) => void) {
+    const canvas = this.app.canvas;
+    const cursor = this.keyCursor;
+    on(canvas, 'keydown', (ev) => {
+      const e = ev as KeyboardEvent;
+      // Colando, setas e Enter são do que está sendo colado. Com o 3D na frente, ninguém veria o cursor.
+      if (e.metaKey || this.effectsPaused || this.drag || this.editor.getState().placing) return;
+      const dir = ARROWS[e.key];
+      const panTool = !this.editor.toolEdits;
+      const mods = { shift: e.shiftKey, alt: e.altKey };
+      if (dir) {
+        // Ctrl + setas (ou a ferramenta Mover mapa) movem a câmera, como quando o foco está fora do mapa.
+        if (e.altKey) return;
+        if (e.ctrlKey || (panTool && !e.shiftKey)) { this.camera.panBy(-dir.x * PAN_STEP, -dir.y * PAN_STEP); this.afterCameraChange(); }
+        else cursor.move(dir, mods);
+      } else if (e.key === 'Enter' && !e.ctrlKey && !panTool) { if (!e.repeat) cursor.press(mods); }
+      else if (!(e.key === 'Escape' && cursor.cancel())) return;
+      e.preventDefault();
+      // Os atalhos da janela não podem usar a mesma tecla de novo.
+      e.stopPropagation();
+    });
+    on(canvas, 'keyup', (e) => { if ((e as KeyboardEvent).key === 'Enter') cursor.release(); });
+    on(canvas, 'focus', () => { if (!this.drag && this.editor.toolEdits && canvas.matches(':focus-visible')) cursor.show(); });
+    on(canvas, 'blur', () => cursor.leave());
+  }
+
   /** A ferramenta do jogador mudou. */
   refreshCursor() { this.updateCursor(); }
 
@@ -1220,6 +1392,43 @@ export class MapView {
     else if (this.editor.getState().tool === 'select') canvas.style.cursor = 'default';
     else if (!this.editor.toolLayerEditable) canvas.style.cursor = 'not-allowed';
     else canvas.style.cursor = 'crosshair';
+  }
+
+  /** Com Selecionar (e sem nada para colar), o dedo no vazio arrasta o mapa e o toque longo abre o menu. */
+  private get selecting() {
+    const { tool, placing } = this.editor.getState();
+    return tool === 'select' && !placing;
+  }
+
+  private startHold() {
+    const d = this.drag;
+    if (d?.kind !== 'press' || !this.selecting) return;
+    this.drag = { kind: 'hold', pointerId: d.pointerId, start: d.start };
+    const at = this.camera.screenToWorld(d.start);
+    const target = this.editor.holdAt(at);
+    const r = this.app.canvas.getBoundingClientRect();
+    navigator.vibrate?.(15);
+    this.events.onHoldMenu?.({ x: r.left + d.start.x, y: r.top + d.start.y, at, target });
+    this.invalidate();
+  }
+
+  /** O dedo saiu do lugar: decide se arrasta o mapa, usa a ferramenta ou começa uma seleção em área. */
+  private startTouchDrag(d: { kind: 'press' | 'hold'; pointerId: number; start: Point }, p: Point, e: PointerEvent) {
+    window.clearTimeout(this.holdTimer);
+    const from = this.camera.screenToWorld(d.start);
+    if (d.kind === 'press' && this.selecting && !this.editor.grabs(from)) {
+      this.drag = { kind: 'pan', pointerId: d.pointerId, last: p };
+      this.camera.panBy(p.x - d.start.x, p.y - d.start.y);
+      this.afterCameraChange();
+      this.updateCursor();
+      return;
+    }
+    if (d.kind === 'hold') {
+      this.events.onHoldMenu?.(null);
+      this.editor.startBox(from);
+    } else this.editor.pointerDown(from, mods(e));
+    this.drag = { kind: 'tool', pointerId: d.pointerId, since: performance.now() };
+    this.editor.pointerMove(this.camera.screenToWorld(p), mods(e));
   }
 
   private bindInput() {
@@ -1241,24 +1450,40 @@ export class MapView {
       this.afterCameraChange();
     }, { passive: false });
 
+    if (this.mode === 'gm') this.bindKeyCursor(on);
+
     on(canvas, 'pointerdown', (e) => {
-      canvas.focus();
       const p = this.localPoint(e);
-      // Tela do jogador: o segundo dedo começa a pinça (e larga o token no lugar de antes).
+      if (this.mode === 'gm' && !this.drag) this.keyCursor.follow(this.camera.screenToWorld(p));
+      canvas.focus();
+      // O segundo dedo começa a pinça (na tela do jogador, larga o token no lugar de antes).
       const d = this.drag;
-      if (d && this.mode === 'player' && e.pointerType === 'touch' && d.kind !== 'pinch') {
+      if (d && this.dragTouch && e.pointerType === 'touch' && d.kind !== 'pinch') {
+        window.clearTimeout(this.holdTimer);
+        if (d.kind === 'hold') this.events.onHoldMenu?.(null);
+        if (d.kind === 'tool') {
+          // Um traço já longo fica como está (dá para desfazer).
+          if (performance.now() - d.since < PINCH_GRACE_MS) this.editor.cancelGesture(); else this.editor.pointerUp();
+        }
         if (d.kind === 'token') this.mover?.cancelDrag();
         if (d.kind === 'measure') this.marker?.cancel();
         this.drag = { kind: 'pinch', pointerId: d.pointerId, a: d.kind === 'pan' ? d.last : this.tokenTouch, b: p, other: e.pointerId };
         canvas.setPointerCapture(e.pointerId);
+        this.updateCursor();
         return;
       }
       if (d) return;
+      this.dragTouch = e.pointerType === 'touch';
       // Botão esquerdo usa a ferramenta; meio/direito, Espaço ou a ferramenta Mover arrastam o mapa.
       const useTool = e.button === 0 && this.toolEdits && !this.spaceDown;
       canvas.setPointerCapture(e.pointerId);
-      if (useTool) {
-        this.drag = { kind: 'tool', pointerId: e.pointerId };
+      if (useTool && this.dragTouch) {
+        this.drag = { kind: 'press', pointerId: e.pointerId, start: p };
+        this.tokenTouch = p;
+        window.clearTimeout(this.holdTimer);
+        if (this.selecting) this.holdTimer = window.setTimeout(() => this.startHold(), HOLD_MS);
+      } else if (useTool) {
+        this.drag = { kind: 'tool', pointerId: e.pointerId, since: performance.now() };
         this.editor.pointerDown(this.camera.screenToWorld(p), mods(e));
       } else if (e.button === 0 && !this.spaceDown && this.marker?.mode === 'apontar') {
         this.drag = { kind: 'tap', pointerId: e.pointerId, start: p };
@@ -1307,11 +1532,23 @@ export class MapView {
             this.updateCursor();
           }
         }
+        else if (d.kind === 'press' || d.kind === 'hold') {
+          this.tokenTouch = p;
+          if (Math.hypot(p.x - d.start.x, p.y - d.start.y) > TAP_SLOP_PX) this.startTouchDrag(d, p, e);
+        }
         else {
+          this.tokenTouch = p;
           this.editor.pointerMove(this.camera.screenToWorld(p), mods(e));
         }
       }
       const world = this.camera.screenToWorld(p);
+      // O navegador repete o último pointermove quando a tela muda: só um movimento de verdade tira o cursor do teclado.
+      const still = e.clientX === this.lastClient.x && e.clientY === this.lastClient.y;
+      this.lastClient = { x: e.clientX, y: e.clientY };
+      if (this.keyCursor.visible && !this.drag) {
+        if (still || this.keyCursor.busy) return;
+        this.keyCursor.hide();
+      }
       this.lastPointer = world;
       this.altDown = e.altKey;
       if (!this.drag) this.editor.hover(world, { alt: e.altKey });
@@ -1328,7 +1565,13 @@ export class MapView {
         return;
       }
       if (this.drag?.pointerId !== e.pointerId) return;
+      window.clearTimeout(this.holdTimer);
       if (this.drag.kind === 'tool') this.editor.pointerUp(mods(e));
+      if (this.drag.kind === 'press' && e.type !== 'pointercancel') {
+        this.editor.pointerDown(this.camera.screenToWorld(this.drag.start), mods(e));
+        this.editor.pointerUp(mods(e));
+      }
+      if (this.drag.kind === 'hold') this.invalidate();
       if (this.drag.kind === 'token') { if (e.type === 'pointercancel') this.mover?.cancelDrag(); else this.mover?.drop(); }
       if (this.drag.kind === 'measure') { if (e.type === 'pointercancel') this.marker?.cancel(); else this.marker?.drop(); }
       if (this.drag.kind === 'tap' && e.type !== 'pointercancel') this.marker?.ping(this.camera.screenToWorld(this.drag.start));
@@ -1340,6 +1583,7 @@ export class MapView {
     on(canvas, 'pointerleave', () => {
       if (this.drag) return;
       this.lastPointer = null;
+      if (this.keyCursor.visible) return;
       this.setHover(null);
       this.editor.hover(null);
     });
@@ -1352,7 +1596,8 @@ export class MapView {
       const alt = e.type === 'keydown';
       if (alt === this.altDown) return;
       this.altDown = alt;
-      if (!this.drag) this.editor.hover(this.lastPointer, { alt });
+      if (this.keyCursor.visible) this.keyCursor.setAlt(alt);
+      else if (!this.drag) this.editor.hover(this.lastPointer, { alt });
     };
     on(window, 'keydown', modKey);
     on(window, 'keyup', modKey);
@@ -1360,7 +1605,7 @@ export class MapView {
 
     on(window, 'keydown', (e) => {
       if (isTypingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-      const pan = 64;
+      const pan = PAN_STEP;
       if (!getA11y().letterShortcuts && ['+', '=', '-', '_', '0'].includes(e.key)) return;
       // Tela do jogador: as setas andam com o personagem (com Shift, movem o mapa).
       const dir = e.shiftKey ? undefined : ARROWS[e.key];

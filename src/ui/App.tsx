@@ -9,7 +9,7 @@ import { startAutosave, type Autosave, type LoadedAutosave } from '../editor/aut
 import { isUvttName, UVTT_EXTENSIONS } from '../core/import/uvtt';
 import { readMapFile, saveMapFile } from '../editor/persistence';
 import { PLAYER_QUERY, startPlayerBroadcast } from '../editor/playerSync';
-import { MapView } from '../render/MapView';
+import { MapView, type HoldMenu } from '../render/MapView';
 import type { GeneratorKind } from '../core/procgen';
 import { ExportDialog } from './ExportDialog';
 import { OnlineDialog } from './OnlineDialog';
@@ -26,8 +26,11 @@ import { ExampleMapDialog } from './ExampleMapDialog';
 import { VersionsDialog } from './VersionsDialog';
 import { UpdateBanner } from './UpdateBanner';
 import { useAppUpdate } from './useAppUpdate';
+import { OfflineDialog } from './OfflineDialog';
+import { megabytes, offlineStore, type OfflineState } from '../offline/offline';
 import { ToolOptions } from './ToolOptions';
 import { useShortcuts } from './useShortcuts';
+import { ItemMenu } from './ItemMenu';
 import { clipSummary, PasteBar } from './PastePanel';
 import { AccessibilityDialog } from './a11y/AccessibilityDialog';
 import { UiIcon } from './icons';
@@ -98,6 +101,12 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const closeSheet = useCallback(() => setSheetOpen(false), []);
   const [hover, setHover] = useState<Cell | null>(null);
   const [zoom, setZoom] = useState(1);
+  /** Toque longo no mapa (tablet e celular). */
+  const [holdMenu, setHoldMenu] = useState<HoldMenu | null>(null);
+  const closeHoldMenu = useCallback((focus: boolean) => {
+    setHoldMenu(null);
+    if (focus) hostRef.current?.querySelector('canvas')?.focus();
+  }, []);
   const [newMapOpen, setNewMapOpen] = useState(false);
   const [exampleOpen, setExampleOpen] = useState(false);
   const closeExample = useCallback(() => setExampleOpen(false), []);
@@ -113,6 +122,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const [onlineOpen, setOnlineOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
   const [a11yOpen, setA11yOpen] = useState(false);
+  const [offlineOpen, setOfflineOpen] = useState(false);
+  const closeOffline = useCallback(() => setOfflineOpen(false), []);
+  const offline = useSyncExternalStore(offlineStore.subscribe, offlineStore.get);
   const closeA11y = useCallback(() => setA11yOpen(false), []);
   const closeCloud = useCallback(() => setCloudOpen(false), []);
   const auth = useSyncExternalStore(authStore.subscribe, authStore.get);
@@ -156,7 +168,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   useEffect(() => () => roomRef.current?.stop(), []);
   const close3d = useCallback(() => setShow3d(false), []);
   const [lastGen, setLastGen] = useState<{ kind: GeneratorKind; seed: string } | null>(null);
-  const dialogOpen = newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
+  const dialogOpen = newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
   const [notice, setNotice] = useState<{ text: string; error?: boolean; busy?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -169,6 +181,13 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     const t = window.setTimeout(() => setNotice(null), notice.error ? 6000 : 2500);
     return () => window.clearTimeout(t);
   }, [notice]);
+
+  const wasOnline = useRef(true);
+  useEffect(() => {
+    if (offline.online === wasOnline.current) return;
+    wasOnline.current = offline.online;
+    notify(offline.online ? 'A internet voltou.' : 'Sem internet. Dá para continuar: o mapa segue sendo salvo neste aparelho.');
+  }, [offline.online, notify]);
 
   /** Grava o que estiver pendente. Rejeita se o último salvamento falhou. */
   const savingRef = useRef<{ flush: () => Promise<void>; failed: boolean } | null>(null);
@@ -333,7 +352,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     const target = next === 'map'
       ? el.querySelector<HTMLElement>('canvas')
       : el.querySelector<HTMLElement>('[role="radio"][tabindex="0"], [role="tab"][tabindex="0"]')
-        ?? el.querySelector<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), select, textarea, [tabindex="0"]');
+        // O primeiro botão pode ser só do celular e estar escondido: esse não recebe foco.
+        ?? [...el.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), select, textarea, [tabindex="0"]')].find((b) => b.getClientRects().length > 0);
     (target ?? el).focus();
   }, []);
 
@@ -398,7 +418,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   }, []);
 
   useEffect(() => {
-    const view = new MapView(editor, { onHoverCell: setHover, onZoomChange: setZoom });
+    const view = new MapView(editor, { onHoverCell: setHover, onZoomChange: setZoom, onAnnounce: setAnnouncement, onHoldMenu: setHoldMenu });
     viewRef.current = view;
     // Acesso pelo console do navegador (e pelos testes de ponta a ponta).
     (window as unknown as { atlas?: unknown }).atlas = { editor, view };
@@ -418,8 +438,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const doc = editor.doc;
   const opts = doc.options;
   const hoverLevel = hover ? doc.elevation.getCell(hover) - ELEV_ZERO : 0;
-  const hoverPath = hover ? topPathAt(doc.paths.all(), doc.grid.cellSize, doc.grid.cellToWorld(hover)) : undefined;
-  const hoverTerrain = hover ? TERRAINS.find((t) => t.id === (hoverPath?.terrain ?? doc.terrain.getCell(hover)))?.name ?? 'Vazio' : null;
+  const hoverCover = hover ? doc.sheets.coverAt(hover.col, hover.row) : 0;
+  const hoverPath = hover && !hoverCover ? topPathAt(doc.paths.all(), doc.grid.cellSize, doc.grid.cellToWorld(hover)) : undefined;
+  const hoverTerrain = hover ? TERRAINS.find((t) => t.id === (hoverCover || (hoverPath?.terrain ?? doc.terrain.getCell(hover))))?.name ?? 'Vazio' : null;
   const focusPoint = useCallback((p: { x: number; y: number }) => viewRef.current?.centerOn(p), []);
   const openCloud = useCallback(() => { void startAuth(); setCloudOpen(true); }, []);
 
@@ -433,6 +454,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     { id: 'versions', label: 'Versões anteriores', icon: 'scroll', title: 'Cópias que o app guarda sozinho neste navegador, para voltar atrás', onSelect: () => setVersionsOpen(true) },
     { id: 'cloud', label: 'Nuvem', icon: 'cloud', title: 'Salvar e abrir mapas na nuvem, para continuar em outro computador', onSelect: openCloud },
     { id: 'export', label: 'Exportar', icon: 'export', separatorBefore: true, title: 'Imagem PNG, arquivo para mesa virtual ou PDF para imprimir', onSelect: () => setExportOpen(true) },
+    ...(offline.phase !== 'unsupported' ? [{ id: 'offline', label: 'Usar sem internet', icon: 'download' as const, hint: offlineHint(offline), title: 'Guardar o app neste navegador para abrir sem internet, e instalar', onSelect: () => setOfflineOpen(true) }] : []),
     ...(isDesktop() ? [{ id: 'update', label: 'Procurar atualizações', icon: 'portal' as const, hint: version ? `v${version}` : undefined, separatorBefore: true, title: 'Ver se há uma versão nova do app e instalar', onSelect: () => void update.look(true) }] : []),
   ];
   const liveItems: MenuItem[] = [
@@ -617,6 +639,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           </button>
           <SoundToggle ambience={ambience} />
         </div>
+        {holdMenu && <ItemMenu editor={editor} state={state} menu={holdMenu} onClose={closeHoldMenu} />}
         {state.placing && <PasteBar editor={editor} clip={state.placing} />}
         {show3d && viewRef.current && (
           <Suspense fallback={null}>
@@ -647,7 +670,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           {opts.cellMeters.toLocaleString('pt-BR')} m
         </span>
         <span data-testid="hover-cell">
-          {hover ? `Célula ${hover.col + 1}, ${hover.row + 1} · ${hoverTerrain}${hoverLevel ? ` · altura ${hoverLevel > 0 ? '+' : ''}${hoverLevel}` : ''}` : 'Passe o mouse sobre o mapa'}
+          {hover ? `Célula ${hover.col + 1}, ${hover.row + 1} · ${hoverTerrain}${hoverLevel ? ` · altura ${hoverLevel > 0 ? '+' : ''}${hoverLevel}` : ''}` : 'Passe o mouse ou use as setas no mapa'}
         </span>
         {saveState.failed ? (
           <button className="save-state failed" onClick={() => void save()} title="Salve o arquivo para não perder o mapa" data-testid="save-state">
@@ -657,6 +680,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           <span className={`save-state${saveState.pending ? ' pending' : ''}`} data-testid="save-state" title="O mapa é guardado neste navegador a cada mudança">
             <span className="dot" aria-hidden="true" />{savedLabel}
           </span>
+        )}
+        {!offline.online && (
+          <span data-testid="net-state" title="Sala online, nuvem e conta voltam a funcionar quando a internet voltar">Sem internet</span>
         )}
         <span className="spacer" />
         <span data-testid="content-counts" className="hide-compact">
@@ -740,6 +766,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           onDone={(msg, error) => { setExportOpen(false); notify(msg, error); }}
         />
       )}
+      {offlineOpen && <OfflineDialog state={offline} onClose={closeOffline} />}
       {cloudOpen && (
         <CloudDialog
           campaign={() => editor.campaign()}
@@ -806,6 +833,12 @@ function ago(at: number) {
   if (s < 60) return `${Math.max(1, Math.round(s / 5) * 5 || s)} s`;
   const m = Math.round(s / 60);
   return m < 60 ? `${m} min` : `${Math.round(m / 60)} h`;
+}
+
+function offlineHint(o: OfflineState) {
+  if (o.phase === 'full') return 'Pronto';
+  if (o.phase === 'downloading') return `${Math.round(o.done * 100)}%`;
+  return o.phase === 'basic' ? `Faltam ${megabytes(o.missingBytes)}` : 'Guardando…';
 }
 
 function plural(n: number, one: string, many: string) {
