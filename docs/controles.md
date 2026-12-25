@@ -31,13 +31,28 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Selecionar uma área | Selecionar (V): arraste a partir de um espaço vazio. O painel mostra o que entrou (terreno, relevo, estradas e rios, paredes e portas, objetos, tokens, rótulos, notas e passagens), com filtro por tipo. Paredes, estradas e rios entram quando estão inteiros dentro da caixa. Arraste dentro da caixa para mover tudo junto; Shift + arrastar soma outra área; Ctrl+A pega o mapa todo; Delete apaga; Esc limpa |
 | Copiar, colar e duplicar | Com algo selecionado (um item ou uma área), `Ctrl+C` copia e `Ctrl+V` mostra uma prévia que segue o mouse: clique para soltar, Shift + clique para soltar várias vezes, setas e Enter pelo teclado, Esc cancela. `Ctrl+D` faz os dois de uma vez. Vale entre mapas da campanha: copie, abra o outro mapa e cole. A área respeita o filtro do painel. Entre grid quadrado e hexagonal passam só os itens, sem terreno, relevo e paredes. A cópia de um token ganha o próximo número (Goblin 2, Goblin 3) |
 | Abrir e fechar portas | Selecionar (V): clique na porta |
-| Mover o mapa | Botão direito ou do meio, Espaço + arrastar, ferramenta Mover (H) ou setas |
+| Mover o mapa | Botão direito ou do meio, Espaço + arrastar, ferramenta Mover (H). Pelo teclado, as setas quando o foco está fora do mapa ou com a ferramenta Mover, e `Ctrl`+setas com o foco no mapa |
 | Zoom | Roda do mouse, pinça no trackpad, `+` e `-`; `0` enquadra o mapa |
 | Régua | Régua (M): arraste de uma célula a outra; Esc apaga |
 | Áreas de efeito | Na Régua, escolha **Cone**, **Círculo**, **Linha** ou **Quadrado** e arraste da origem até a ponta. O mapa pinta as células atingidas, marca os tokens dentro e mostra o tamanho em metros e pés; o painel lista os nomes. O círculo começa no canto ou no centro da célula, o que estiver mais perto do clique. Cone e linha não atingem a célula de origem. Paredes e portas fechadas seguram a área: só é atingido o que a origem alcança em linha reta, e o contorno mais leve mostra o alcance inteiro. Se ela começar em cima de uma parede, vale o lado para onde você arrastar. Os jogadores veem a área do mestre enquanto ela estiver no mapa (desligue em **Mostrar aos jogadores**), sem revelar tokens nem paredes escondidos pela névoa ou pelo escuro; ali aparece só o contorno. Também aparece na vista 3D, com as áreas dos jogadores |
 | Camadas | Aba Camadas: olho oculta (só para você), cadeado trava |
 | Camadas de objetos e de terreno | Aba Camadas, **Nova camada de objetos** ou **Nova camada de terreno** (até 20 por mapa). Clique no nome para trabalhar nela: pincel, borracha, balde e objetos novos vão para a camada **em uso**. Duplo clique renomeia, e o menu **⋯** muda a ordem e apaga. A **opacidade** vale também para os jogadores e nas exportações; o nome só você vê. Para levar um objeto a outra camada, selecione-o e troque a **Camada** nas opções. Na vista 3D os objetos ficam sempre opacos e somem só com opacidade 0. Versões do app sem camadas livres abrem o mapa, mas juntam os objetos numa camada só e perdem o terreno das outras se salvarem |
 | Ver em 3D | Botão **3D**: paredes com altura (baixa, média ou alta), portas, árvores, móveis, pedras e outros objetos com modelos 3D, água afundada e tokens como miniaturas (**Com corpo**, com o personagem em pé, ou **Peão**, com o retrato; tokens com imagem própria ficam sempre no peão). Arraste para girar, botão direito move, roda aproxima. Os rótulos ficam no chão e viram para quem olha; as áreas de efeito da Régua e as dos jogadores aparecem ao vivo (para mudar a sua, volte ao 2D). Só o mestre abre a vista 3D, e ela mostra tudo, inclusive o que está na Névoa de guerra. `Esc` ou **Voltar ao 2D** fecha |
+
+## Usar o mapa só com o teclado
+
+`F6` leva o foco de uma área da tela para a outra, até o mapa (um clique no mapa também serve). As setas mostram o cursor na última célula usada e andam a partir dela; a câmera acompanha. O leitor de tela lê o que há em cada célula: terreno, altura, tokens, objetos, paredes, portas e névoa.
+
+| Ação | Como |
+|---|---|
+| Andar | Setas. Com Parede (`W`) o cursor anda pelos cantos das células; com Porta (`D`), a seta escolhe o lado da célula e, apertada de novo, passa para a célula seguinte |
+| Usar a ferramenta | `Enter`. Com Pincel livre, Borracha, Névoa e Relevo, segure `Enter` e ande para pintar |
+| Formas, paredes, estradas e régua | `Enter` no começo, setas até o fim e `Enter` de novo. `Shift`+setas no meio do gesto faz o mesmo que Shift com o mouse. `Esc` cancela |
+| Selecionar um item | Com Selecionar (`V`), `Enter` em cima dele. Numa célula sem item, `Enter` abre ou fecha a porta da borda |
+| Selecionar uma área | `Shift`+setas, com qualquer ferramenta |
+| Mover o que está selecionado | `Enter` em cima dele levanta, setas movem, `Enter` solta, `Esc` devolve |
+| Apagar parede ou porta | `Alt`+`Enter`, de preferência com Porta, que marca o lado certo |
+| Voltar ao painel | `Tab` ou `F6` |
 
 ## Toque (tablet e celular)
 

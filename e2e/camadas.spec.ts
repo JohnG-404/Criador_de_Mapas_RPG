@@ -66,7 +66,6 @@ test('cria, renomeia, reordena e apaga uma camada de objetos', async ({ page }) 
 test('pinta numa camada de terreno, e os jogadores veem a opacidade dela', async ({ page }) => {
   // Duas janelas lendo pixels: numa máquina sem placa de vídeo cada leitura demora.
   test.setTimeout(90_000);
-  await page.setViewportSize({ width: 1000, height: 640 });
   await page.goto('/');
   await expect(canvas(page)).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
   await sideTab(page, 'Camadas');

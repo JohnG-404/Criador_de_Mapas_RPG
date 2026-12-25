@@ -56,12 +56,16 @@ const ALWAYS: Shortcut[] = [
   [['Ctrl+Alt+I'], 'Aba Iniciativa'],
   [['Ctrl+[', 'Ctrl+]'], 'Recolher ou abrir as opções e o painel lateral'],
   [['F6', 'Shift+F6'], 'Pular entre as áreas da tela'],
-  [['Setas'], 'Mover o mapa (ou o que está sendo colado)'],
+  [['Setas'], 'Com o foco no mapa, andar pelas células (ou com o que está sendo colado). Fora dele, ou com Mover mapa, mover o mapa'],
+  [['Enter'], 'No mapa, usar a ferramenta na célula. Segure para pintar andando; em formas, paredes, estradas e régua, Enter de novo termina'],
+  [['Shift+Setas'], 'No mapa, selecionar uma área'],
+  [['Ctrl+Setas'], 'No mapa, mover o mapa'],
+  [['Alt+Enter'], 'No mapa, o mesmo que Alt+clique (com Porta, apaga a parede ou porta do lado marcado)'],
   [['Espaço'], 'Segure e arraste para mover o mapa'],
   [['Ctrl+C', 'Ctrl+V'], 'Copiar a seleção e colar, também em outro mapa'],
   [['Ctrl+D'], 'Duplicar a seleção'],
   [['Delete'], 'Apagar a seleção'],
-  [['Esc'], 'Limpar régua ou seleção, cancelar a colagem, fechar diálogos'],
+  [['Esc'], 'Cancelar o gesto, a colagem, limpar régua ou seleção, fechar diálogos'],
 ];
 
 function Shortcuts({ list }: { list: Shortcut[] }) {

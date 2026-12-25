@@ -122,11 +122,14 @@ export class SheetStore {
     return t;
   }
 
-  /** Terreno das camadas criadas que cobre a célula (EMPTY = o Terreno básico está à vista). */
-  coverAt(col: number, row: number): number {
+  /**
+   * Terreno das camadas criadas que cobre a célula (EMPTY = o Terreno básico está à vista).
+   * Com `shown`, só conta as camadas que ele aceita.
+   */
+  coverAt(col: number, row: number, shown?: (id: string) => boolean): number {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const s = this.list[i];
-      if (s.kind !== 'terrain' || s.id === 'terrain' || s.opacity < SOLID) continue;
+      if (s.kind !== 'terrain' || s.id === 'terrain' || s.opacity < SOLID || (shown && !shown(s.id))) continue;
       const v = this.terrains.get(s.id)?.get(col, row);
       if (v) return v;
     }

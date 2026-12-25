@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { describeCell } from '../../editor/describeCell';
 import { Editor } from '../../editor/Editor';
 import { forPlayers } from '../../online/protocol';
 import { buildSceneData } from '../../render3d/sceneData';
@@ -180,6 +181,19 @@ describe('camadas no editor', () => {
     e.startPaste();
     e.dropPaste();
     expect(e.doc.objects.all().map((o) => o.sheet)).toEqual([other]);
+  });
+
+  it('a descrição da célula segue as camadas visíveis', () => {
+    const e = new Editor();
+    const o = e.addSheet('objects')!, t = e.addSheet('terrain')!;
+    withObject(e, 3, 3);
+    e.setTerrain(3);
+    click(e, 3, 3);
+    const say = () => describeCell(e, { col: 3, row: 3 });
+    expect(say()).toBe('Célula 4, 4: Água, objeto Árvore');
+    e.setLayer(t, { visible: false });
+    e.setLayer(o, { visible: false });
+    expect(say()).toBe('Célula 4, 4: Grama');
   });
 
   it('gerar um mapa esvazia as camadas criadas, num passo só', () => {
