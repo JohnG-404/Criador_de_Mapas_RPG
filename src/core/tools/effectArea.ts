@@ -1,4 +1,5 @@
-import { snapToVertex } from '../doc/walls';
+import { cellSamples } from '../doc/vision';
+import { crossesSegment, snapToVertex, type WallSegment } from '../doc/walls';
 import type { Token } from '../doc/objects';
 import type { Cell, GridSystem, Point, Rect } from '../grid/GridSystem';
 
@@ -23,6 +24,10 @@ export interface EffectArea {
   cells: Cell[];
   /** As mesmas células, para consulta rápida (`row * cols + col`). */
   hit: ReadonlySet<number>;
+  /** `cells` não cobre a forma toda: paredes (ou, para os jogadores, a névoa) tiraram um pedaço. */
+  cut?: boolean;
+  /** Paredes que cortam a área (ver areaOnMap.ts). */
+  walls?: readonly WallSegment[];
 }
 
 const EPS = 1e-6;
@@ -43,7 +48,7 @@ export function snapAreaOrigin(grid: GridSystem, shape: AreaShape, p: Point): Po
 
 const cache = new WeakMap<GridSystem, Map<string, EffectArea | null>>();
 
-/** Área que vai de `a` (origem) até `b` (ponta). Null enquanto não há tamanho. */
+/** Área que vai de `a` (origem) até `b` (ponta), sem contar as paredes (ver areaOnMap.ts). Null enquanto não há tamanho. */
 export function effectArea(grid: GridSystem, shape: AreaShape, a: Point, b: Point): EffectArea | null {
   let byKey = cache.get(grid);
   if (!byKey) cache.set(grid, (byKey = new Map()));
@@ -113,8 +118,10 @@ function build(grid: GridSystem, shape: AreaShape, a: Point, b: Point): EffectAr
   return { shape, size, outline, bounds, cells, hit: new Set(cells.map((c) => c.row * grid.cols + c.col)) };
 }
 
-/** Tokens atingidos: basta uma célula embaixo do token estar na área (tokens grandes ocupam várias). */
+/** Tokens atingidos: basta uma célula embaixo do token estar na área (tokens grandes ocupam várias), do mesmo lado da parede que ele. */
 export function tokensInArea<T extends Pick<Token, 'x' | 'y' | 'size'>>(grid: GridSystem, area: EffectArea, tokens: readonly T[]): T[] {
+  const sameSide = (t: Point, cell: Cell) => !area.walls?.length
+    || cellSamples(grid, cell).some((p) => area.walls!.every((w) => !crossesSegment(t, p, w.a, w.b)));
   return tokens.filter((t) => {
     const own = grid.worldToCell(t);
     if (own && area.hit.has(own.row * grid.cols + own.col)) return true;
@@ -123,7 +130,7 @@ export function tokensInArea<T extends Pick<Token, 'x' | 'y' | 'size'>>(grid: Gr
     if (!range) return false;
     for (let row = range.minRow; row <= range.maxRow; row++) {
       for (let col = range.minCol; col <= range.maxCol; col++) {
-        if (area.hit.has(row * grid.cols + col) && distanceToEdges(t, grid.cellPolygon({ col, row })) < r) return true;
+        if (area.hit.has(row * grid.cols + col) && distanceToEdges(t, grid.cellPolygon({ col, row })) < r && sameSide(t, { col, row })) return true;
       }
     }
     return false;

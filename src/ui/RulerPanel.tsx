@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { AREA_SHAPES, areaLabel, effectArea, tokensInArea, type AreaShape } from '../core/tools/effectArea';
+import { areaOnMap } from '../core/tools/areaOnMap';
+import { AREA_SHAPES, areaLabel, tokensInArea, type AreaShape } from '../core/tools/effectArea';
 import type { Editor, EditorState } from '../editor/Editor';
 import { TOOL_ICONS, ToolIcon } from './toolIcons';
 
@@ -35,7 +36,7 @@ export function RulerPanel({ editor, state }: { editor: Editor; state: EditorSta
             {shape === 'circle' ? 'Arraste do centro até a borda. Comece num canto do grid ou no meio de uma célula.'
               : shape === 'square' ? 'Arraste de um canto ao outro do quadrado.'
                 : 'Arraste de quem lança até onde a área chega. A célula de origem não é atingida.'}
-            {' '}<kbd>Esc</kbd> apaga a área. Paredes não cortam a área.
+            {' '}<kbd>Esc</kbd> apaga a área. Paredes e portas fechadas seguram a área; se ela começar em cima de uma parede, vale o lado para onde você arrastar.
           </p>
         </>
       )}
@@ -47,7 +48,7 @@ export function RulerPanel({ editor, state }: { editor: Editor; state: EditorSta
 function AreaHits({ editor }: { editor: Editor }) {
   const { ruler } = useSyncExternalStore((fn) => editor.onOverlay(fn), () => editor.overlay);
   const { grid, tokens, options } = editor.doc;
-  const area = ruler?.shape ? effectArea(grid, ruler.shape, ruler.a, ruler.b) : null;
+  const area = ruler?.shape ? areaOnMap(editor.doc, ruler.shape, ruler.a, ruler.b) : null;
   if (!area) return null;
   const hit = tokensInArea(grid, area, tokens.all());
   return (
