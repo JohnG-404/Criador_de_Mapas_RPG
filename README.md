@@ -24,6 +24,7 @@ Sem instalar e sem criar conta. Para testar rápido, use **Arquivo → Abrir map
 - **Jogar** com tokens e fichas prontas (D&D 5e e horror investigativo), dados 3D e ordem de iniciativa.
 - **Mostrar aos jogadores** numa segunda janela ou por uma sala online, sem as notas do mestre e os inimigos escondidos. Na sala, só entra quem o mestre aceita, com convite por QR code, e cada jogador move o próprio personagem.
 - **Ligar vários mapas** numa campanha, com escadas e portais.
+- **Usar sem internet**: depois da primeira visita, a versão web abre mesmo sem conexão. Em **Arquivo → Usar sem internet** dá para guardar também o 3D e os sons e instalar o app pelo navegador.
 - **Salvar e exportar**: arquivo `.rpgmap`, nuvem opcional, PNG, PDF em escala real e `.dd2vtt` para mesas virtuais.
 
 A lista completa de comandos e atalhos está em [docs/controles.md](docs/controles.md).
@@ -66,6 +67,10 @@ O planejamento completo está em [docs/planejamento.md](docs/planejamento.md).
 ## Prévia online (GitHub Pages)
 
 A cada push na `main`, o workflow `Deploy da prévia` publica o editor em https://johng-404.github.io/Criador_de_Mapas_RPG/.
+
+## Versão web sem internet
+
+O build gera `dist/sw.js` a partir de `src/offline/sw.js`, com a lista de arquivos da versão (`tools/offline.ts`). A página vem da internet quando há conexão e da cópia guardada quando não há. Só funciona no resultado de `npm run build` (com `npm run preview` ou publicado); em `npm run dev` fica desligado.
 
 ## App de desktop (Windows, Linux e macOS)
 
@@ -124,7 +129,7 @@ A arte vem do SpriteCook, do [Poly Haven](https://polyhaven.com) e do [OpenGameA
 
 As [skills para agentes de código](.claude/skills/CREDITOS.md) vêm do PixiJS, do CloudAI-X e do Supabase (MIT).
 
-As fontes Cinzel e Atkinson Hyperlegible usam a SIL Open Font License 1.1.
+As fontes Alegreya, Cinzel e Atkinson Hyperlegible usam a SIL Open Font License 1.1.
 
 ## Licença
 

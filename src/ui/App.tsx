@@ -26,6 +26,8 @@ import { ExampleMapDialog } from './ExampleMapDialog';
 import { VersionsDialog } from './VersionsDialog';
 import { UpdateBanner } from './UpdateBanner';
 import { useAppUpdate } from './useAppUpdate';
+import { OfflineDialog } from './OfflineDialog';
+import { megabytes, offlineStore, type OfflineState } from '../offline/offline';
 import { ToolOptions } from './ToolOptions';
 import { useShortcuts } from './useShortcuts';
 import { clipSummary, PasteBar } from './PastePanel';
@@ -113,6 +115,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const [onlineOpen, setOnlineOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
   const [a11yOpen, setA11yOpen] = useState(false);
+  const [offlineOpen, setOfflineOpen] = useState(false);
+  const closeOffline = useCallback(() => setOfflineOpen(false), []);
+  const offline = useSyncExternalStore(offlineStore.subscribe, offlineStore.get);
   const closeA11y = useCallback(() => setA11yOpen(false), []);
   const closeCloud = useCallback(() => setCloudOpen(false), []);
   const auth = useSyncExternalStore(authStore.subscribe, authStore.get);
@@ -156,7 +161,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   useEffect(() => () => roomRef.current?.stop(), []);
   const close3d = useCallback(() => setShow3d(false), []);
   const [lastGen, setLastGen] = useState<{ kind: GeneratorKind; seed: string } | null>(null);
-  const dialogOpen = newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
+  const dialogOpen = newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
   const [notice, setNotice] = useState<{ text: string; error?: boolean; busy?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -169,6 +174,13 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     const t = window.setTimeout(() => setNotice(null), notice.error ? 6000 : 2500);
     return () => window.clearTimeout(t);
   }, [notice]);
+
+  const wasOnline = useRef(true);
+  useEffect(() => {
+    if (offline.online === wasOnline.current) return;
+    wasOnline.current = offline.online;
+    notify(offline.online ? 'A internet voltou.' : 'Sem internet. Dá para continuar: o mapa segue sendo salvo neste aparelho.');
+  }, [offline.online, notify]);
 
   /** Grava o que estiver pendente. Rejeita se o último salvamento falhou. */
   const savingRef = useRef<{ flush: () => Promise<void>; failed: boolean } | null>(null);
@@ -433,6 +445,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     { id: 'versions', label: 'Versões anteriores', icon: 'scroll', title: 'Cópias que o app guarda sozinho neste navegador, para voltar atrás', onSelect: () => setVersionsOpen(true) },
     { id: 'cloud', label: 'Nuvem', icon: 'cloud', title: 'Salvar e abrir mapas na nuvem, para continuar em outro computador', onSelect: openCloud },
     { id: 'export', label: 'Exportar', icon: 'export', separatorBefore: true, title: 'Imagem PNG, arquivo para mesa virtual ou PDF para imprimir', onSelect: () => setExportOpen(true) },
+    ...(offline.phase !== 'unsupported' ? [{ id: 'offline', label: 'Usar sem internet', icon: 'download' as const, hint: offlineHint(offline), title: 'Guardar o app neste navegador para abrir sem internet, e instalar', onSelect: () => setOfflineOpen(true) }] : []),
     ...(isDesktop() ? [{ id: 'update', label: 'Procurar atualizações', icon: 'portal' as const, hint: version ? `v${version}` : undefined, separatorBefore: true, title: 'Ver se há uma versão nova do app e instalar', onSelect: () => void update.look(true) }] : []),
   ];
   const liveItems: MenuItem[] = [
@@ -658,6 +671,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
             <span className="dot" aria-hidden="true" />{savedLabel}
           </span>
         )}
+        {!offline.online && (
+          <span data-testid="net-state" title="Sala online, nuvem e conta voltam a funcionar quando a internet voltar">Sem internet</span>
+        )}
         <span className="spacer" />
         <span data-testid="content-counts" className="hide-compact">
           {plural(doc.walls.size, 'parede', 'paredes')} · {plural(doc.objects.size, 'objeto', 'objetos')} · {plural(doc.tokens.size, 'token', 'tokens')}
@@ -740,6 +756,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           onDone={(msg, error) => { setExportOpen(false); notify(msg, error); }}
         />
       )}
+      {offlineOpen && <OfflineDialog state={offline} onClose={closeOffline} />}
       {cloudOpen && (
         <CloudDialog
           campaign={() => editor.campaign()}
@@ -806,6 +823,12 @@ function ago(at: number) {
   if (s < 60) return `${Math.max(1, Math.round(s / 5) * 5 || s)} s`;
   const m = Math.round(s / 60);
   return m < 60 ? `${m} min` : `${Math.round(m / 60)} h`;
+}
+
+function offlineHint(o: OfflineState) {
+  if (o.phase === 'full') return 'Pronto';
+  if (o.phase === 'downloading') return `${Math.round(o.done * 100)}%`;
+  return o.phase === 'basic' ? `Faltam ${megabytes(o.missingBytes)}` : 'Guardando…';
 }
 
 function plural(n: number, one: string, many: string) {

@@ -5,6 +5,9 @@
 // No Atlas Board o resultado é sorteado no navegador de quem rola (core/dice/dice.ts).
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import '@fontsource/alegreya/latin-400.css';
+import '@fontsource/alegreya/latin-700.css';
+import '@fontsource/cinzel/latin-800.css';
 import './dados3d.css';
 
 const SUPORTADOS = new Set([4, 6, 8, 10, 12, 20, 100]);
