@@ -35,6 +35,16 @@ export interface MapViewEvents {
   onReady?: () => void;
   /** Texto para o leitor de tela (cursor do teclado). */
   onAnnounce?: (text: string) => void;
+  /** Toque longo no editor: abre o menu do que está ali (posição na janela). null fecha. */
+  onHoldMenu?: (menu: HoldMenu | null) => void;
+}
+
+export interface HoldMenu {
+  x: number;
+  y: number;
+  /** Ponto do mapa sob o dedo. */
+  at: Point;
+  target: 'item' | 'area' | null;
 }
 
 /** Quem move o personagem do jogador na tela dele (ver PlayerSeat). */
@@ -59,6 +69,10 @@ export interface MapMarker {
 
 /** Até quantos px o dedo pode escorregar e ainda ser um toque. */
 const TAP_SLOP_PX = 8;
+/** Tempo parado (ms) para o toque virar toque longo. */
+const HOLD_MS = 450;
+/** Segundo dedo até este tempo (ms) depois de a ferramenta começar: era uma pinça, e o começo do traço é desfeito. */
+const PINCH_GRACE_MS = 400;
 /** Raio mínimo (px na tela) para pegar o próprio token com o dedo. */
 const TOUCH_RADIUS_PX = 24;
 /** Tamanho mínimo da célula na tela (px) ao ir até o próprio personagem. */
@@ -76,7 +90,11 @@ const MAX_EXPORT_SIDE = 8192;
 
 type Drag =
   | { kind: 'pan'; pointerId: number; last: Point }
-  | { kind: 'tool'; pointerId: number }
+  | { kind: 'tool'; pointerId: number; since: number }
+  /** Dedo no editor que ainda não andou: pode virar toque, traço, pinça ou toque longo. */
+  | { kind: 'press'; pointerId: number; start: Point }
+  /** Toque longo: soltar deixa o menu aberto, arrastar faz uma seleção em área. */
+  | { kind: 'hold'; pointerId: number; start: Point }
   | { kind: 'token'; pointerId: number }
   /** Apontar: vira 'pan' se o dedo andar. */
   | { kind: 'tap'; pointerId: number; start: Point }
@@ -156,7 +174,10 @@ export class MapView {
   private gridCache: (CellRange & { zoom: number; showGrid: boolean }) | null = null;
   private mapCacheZoom = 0;
   private drag: Drag | null = null;
-  /** Último ponto da tela tocado ao arrastar o token, apontar ou medir (início da pinça). */
+  /** O gesto atual é de dedo (caneta e mouse não viram pinça). */
+  private dragTouch = false;
+  private holdTimer = 0;
+  /** Último ponto da tela tocado fora do arrasto do mapa (início da pinça). */
   private tokenTouch: Point = { x: 0, y: 0 };
   private spaceDown = false;
   private destroyed = false;
@@ -204,6 +225,10 @@ export class MapView {
     const canvas = this.app.canvas;
     canvas.style.display = 'block';
     canvas.style.touchAction = 'none';
+    // iPad e iPhone: segurar o dedo não abre a lupa nem marca texto.
+    canvas.style.userSelect = 'none';
+    canvas.style.setProperty('-webkit-user-select', 'none');
+    canvas.style.setProperty('-webkit-touch-callout', 'none');
     canvas.tabIndex = 0;
     canvas.setAttribute('aria-label', 'Área do mapa');
     canvas.dataset.testid = 'map-canvas';
@@ -252,6 +277,7 @@ export class MapView {
 
   destroy() {
     this.destroyed = true;
+    window.clearTimeout(this.holdTimer);
     this.cleanup.forEach((fn) => fn());
     this.cleanup = [];
     this.terrain?.destroy();
@@ -765,6 +791,11 @@ export class MapView {
     const area = this.editor.getState().tool === 'select' ? this.editor.getState().area : null;
     this.areaLabel.visible = false;
     if (marquee) this.drawArea(g, marquee, z, true);
+    // Toque longo: o anel em volta do dedo mostra que arrastar agora seleciona.
+    if (this.drag?.kind === 'hold') {
+      const c = this.camera.screenToWorld(this.drag.start);
+      g.circle(c.x, c.y, 34 / z).fill({ color: theme.selection, alpha: 0.15 }).stroke({ width: 3 / z, color: theme.selection });
+    }
     else if (area) this.drawArea(g, area, z, false);
     this.drawGhost(g, ghost, z);
     if (shape) {
@@ -1311,6 +1342,43 @@ export class MapView {
     else canvas.style.cursor = 'crosshair';
   }
 
+  /** Com Selecionar (e sem nada para colar), o dedo no vazio arrasta o mapa e o toque longo abre o menu. */
+  private get selecting() {
+    const { tool, placing } = this.editor.getState();
+    return tool === 'select' && !placing;
+  }
+
+  private startHold() {
+    const d = this.drag;
+    if (d?.kind !== 'press' || !this.selecting) return;
+    this.drag = { kind: 'hold', pointerId: d.pointerId, start: d.start };
+    const at = this.camera.screenToWorld(d.start);
+    const target = this.editor.holdAt(at);
+    const r = this.app.canvas.getBoundingClientRect();
+    navigator.vibrate?.(15);
+    this.events.onHoldMenu?.({ x: r.left + d.start.x, y: r.top + d.start.y, at, target });
+    this.invalidate();
+  }
+
+  /** O dedo saiu do lugar: decide se arrasta o mapa, usa a ferramenta ou começa uma seleção em área. */
+  private startTouchDrag(d: { kind: 'press' | 'hold'; pointerId: number; start: Point }, p: Point, e: PointerEvent) {
+    window.clearTimeout(this.holdTimer);
+    const from = this.camera.screenToWorld(d.start);
+    if (d.kind === 'press' && this.selecting && !this.editor.grabs(from)) {
+      this.drag = { kind: 'pan', pointerId: d.pointerId, last: p };
+      this.camera.panBy(p.x - d.start.x, p.y - d.start.y);
+      this.afterCameraChange();
+      this.updateCursor();
+      return;
+    }
+    if (d.kind === 'hold') {
+      this.events.onHoldMenu?.(null);
+      this.editor.startBox(from);
+    } else this.editor.pointerDown(from, mods(e));
+    this.drag = { kind: 'tool', pointerId: d.pointerId, since: performance.now() };
+    this.editor.pointerMove(this.camera.screenToWorld(p), mods(e));
+  }
+
   private bindInput() {
     const canvas = this.app.canvas;
     const on = <K extends keyof HTMLElementEventMap>(
@@ -1336,21 +1404,34 @@ export class MapView {
       const p = this.localPoint(e);
       if (this.mode === 'gm' && !this.drag) this.keyCursor.follow(this.camera.screenToWorld(p));
       canvas.focus();
-      // Tela do jogador: o segundo dedo começa a pinça (e larga o token no lugar de antes).
+      // O segundo dedo começa a pinça (na tela do jogador, larga o token no lugar de antes).
       const d = this.drag;
-      if (d && this.mode === 'player' && e.pointerType === 'touch' && d.kind !== 'pinch') {
+      if (d && this.dragTouch && e.pointerType === 'touch' && d.kind !== 'pinch') {
+        window.clearTimeout(this.holdTimer);
+        if (d.kind === 'hold') this.events.onHoldMenu?.(null);
+        if (d.kind === 'tool') {
+          // Um traço já longo fica como está (dá para desfazer).
+          if (performance.now() - d.since < PINCH_GRACE_MS) this.editor.cancelGesture(); else this.editor.pointerUp();
+        }
         if (d.kind === 'token') this.mover?.cancelDrag();
         if (d.kind === 'measure') this.marker?.cancel();
         this.drag = { kind: 'pinch', pointerId: d.pointerId, a: d.kind === 'pan' ? d.last : this.tokenTouch, b: p, other: e.pointerId };
         canvas.setPointerCapture(e.pointerId);
+        this.updateCursor();
         return;
       }
       if (d) return;
+      this.dragTouch = e.pointerType === 'touch';
       // Botão esquerdo usa a ferramenta; meio/direito, Espaço ou a ferramenta Mover arrastam o mapa.
       const useTool = e.button === 0 && this.toolEdits && !this.spaceDown;
       canvas.setPointerCapture(e.pointerId);
-      if (useTool) {
-        this.drag = { kind: 'tool', pointerId: e.pointerId };
+      if (useTool && this.dragTouch) {
+        this.drag = { kind: 'press', pointerId: e.pointerId, start: p };
+        this.tokenTouch = p;
+        window.clearTimeout(this.holdTimer);
+        if (this.selecting) this.holdTimer = window.setTimeout(() => this.startHold(), HOLD_MS);
+      } else if (useTool) {
+        this.drag = { kind: 'tool', pointerId: e.pointerId, since: performance.now() };
         this.editor.pointerDown(this.camera.screenToWorld(p), mods(e));
       } else if (e.button === 0 && !this.spaceDown && this.marker?.mode === 'apontar') {
         this.drag = { kind: 'tap', pointerId: e.pointerId, start: p };
@@ -1399,7 +1480,12 @@ export class MapView {
             this.updateCursor();
           }
         }
+        else if (d.kind === 'press' || d.kind === 'hold') {
+          this.tokenTouch = p;
+          if (Math.hypot(p.x - d.start.x, p.y - d.start.y) > TAP_SLOP_PX) this.startTouchDrag(d, p, e);
+        }
         else {
+          this.tokenTouch = p;
           this.editor.pointerMove(this.camera.screenToWorld(p), mods(e));
         }
       }
@@ -1427,7 +1513,13 @@ export class MapView {
         return;
       }
       if (this.drag?.pointerId !== e.pointerId) return;
+      window.clearTimeout(this.holdTimer);
       if (this.drag.kind === 'tool') this.editor.pointerUp(mods(e));
+      if (this.drag.kind === 'press' && e.type !== 'pointercancel') {
+        this.editor.pointerDown(this.camera.screenToWorld(this.drag.start), mods(e));
+        this.editor.pointerUp(mods(e));
+      }
+      if (this.drag.kind === 'hold') this.invalidate();
       if (this.drag.kind === 'token') { if (e.type === 'pointercancel') this.mover?.cancelDrag(); else this.mover?.drop(); }
       if (this.drag.kind === 'measure') { if (e.type === 'pointercancel') this.marker?.cancel(); else this.marker?.drop(); }
       if (this.drag.kind === 'tap' && e.type !== 'pointercancel') this.marker?.ping(this.camera.screenToWorld(this.drag.start));
