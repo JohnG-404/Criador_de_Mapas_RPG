@@ -1,5 +1,6 @@
 import { TERRAINS } from '../core/doc/terrain';
 import { AREA_KINDS, type AreaKind, type AreaSelection, type Editor, type EditorState } from '../editor/Editor';
+import { MoveToSheet } from './LayersPanel';
 import { AREA_COLORS } from '../render/MapView';
 
 export const KIND_NAMES: Record<AreaKind, [string, string]> = {
@@ -58,6 +59,7 @@ export function AreaSelectionPanel({ editor, state }: { editor: Editor; state: E
         </div>
       )}
       <p className="help">Desmarque um tipo para tirá-lo da seleção sem perder o resto.</p>
+      {filter.objects && area.objects.length > 0 && <MoveToSheet editor={editor} current={null} />}
       <div className="area-actions">
         {filter.terrain && area.cells.length > 0 && (
           <button onClick={() => editor.fillArea()} title="Pinta as células selecionadas com o terreno escolhido na paleta">

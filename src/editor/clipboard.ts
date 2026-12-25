@@ -31,6 +31,8 @@ export interface Clip {
 
 export interface ClipSource {
   rect: Rect | null;
+  /** Camada de terreno de onde saem as células. */
+  terrain: MapDocument['terrain'];
   cells: Cell[];
   elevation: Cell[];
   walls: string[];
@@ -45,7 +47,7 @@ export function makeClip(doc: MapDocument, src: ClipSource): Clip | null {
     const item = doc[layer].get(id) as AreaItem | undefined;
     return item ? [{ layer, item: structuredClone(item) }] : [];
   });
-  const cells = read(src.cells, doc.terrain, EMPTY);
+  const cells = read(src.cells, src.terrain, EMPTY);
   const elevation = read(src.elevation, doc.elevation, ELEV_ZERO);
   const walls = src.walls.map((id) => doc.walls.get(id)).filter((w): w is WallSegment => !!w).map((w) => structuredClone(w));
   if (!cells.length && !elevation.length && !walls.length && !items.length) return null;
