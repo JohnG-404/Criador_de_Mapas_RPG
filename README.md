@@ -16,7 +16,7 @@ Sem instalar e sem criar conta. Na primeira abertura, escolha entre um mapa em b
 
 ## O que dá para fazer
 
-- **Desenhar** em grid quadrado ou hexagonal: terrenos, estradas e rios à mão livre, relevo, paredes, portas, objetos, nomes de lugares e imagens suas. Também dá para gerar masmorras, cavernas, regiões, vilas, tavernas e casas mobiliadas.
+- **Desenhar** em grid quadrado ou hexagonal: terrenos, estradas e rios à mão livre, relevo, paredes, portas, objetos, nomes de lugares e imagens suas. Um pincel espalha árvores e pedras, e uma área inteira gira ou espelha de uma vez. Também dá para gerar masmorras, cavernas, regiões, vilas, tavernas e casas mobiliadas.
 - **Importar mapas prontos** do Dungeondraft e de outros programas (`.dd2vtt`, `.uvtt`), já com paredes, portas e luzes.
 - **Organizar em camadas** de objetos e de terreno, com nome, ordem e opacidade, como a mobília do 2º andar.
 - **Ver em 3D** o mesmo mapa, sem refazer nada.
