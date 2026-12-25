@@ -144,9 +144,9 @@ export class KeyCursor {
       this.say(`A camada da ferramenta ${this.toolName} está oculta ou travada`);
       return;
     }
-    const { tool, paintShape, selection } = editor.getState();
+    const { tool, paintShape, selection, scatter } = editor.getState();
     editor.pointerDown(this.target(), mods);
-    const free = (tool === 'brush' || tool === 'eraser') && paintShape === 'free';
+    const free = ((tool === 'brush' || tool === 'eraser') && paintShape === 'free') || (tool === 'object' && scatter.on);
     if (free || tool === 'fog' || tool === 'elevation') this.gesture = 'hold';
     else if (tool === 'select' || tool === 'label') {
       // O primeiro Enter só seleciona; o segundo, no que já estava selecionado, levanta para mover.

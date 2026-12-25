@@ -32,6 +32,7 @@ import { ToolOptions } from './ToolOptions';
 import { useShortcuts } from './useShortcuts';
 import { ItemMenu } from './ItemMenu';
 import { clipSummary, PasteBar } from './PastePanel';
+import { transformActions } from './TransformButtons';
 import { AccessibilityDialog } from './a11y/AccessibilityDialog';
 import { UiIcon } from './icons';
 import { DiceTable } from '../table/DiceTable';
@@ -430,6 +431,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   }, [editor]);
 
   useShortcuts(editor, !dialogOpen);
+  useEffect(() => editor.onWarn((text) => notify(text, true)), [editor, notify]);
   useEffect(() => { if (state.clipboard) notify(`Copiado: ${clipSummary(state.clipboard)}`); }, [state.clipboard, notify]);
   // No tablet e no celular, a gaveta sai da frente do mapa para escolher onde soltar.
   useEffect(() => { if (state.placing) setOverlay(null); }, [state.placing]);
@@ -490,6 +492,10 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       { id: 'copy', label: 'Copiar seleção', group: 'Editar', hint: 'Ctrl+C', run: () => { editor.copySelection(); } },
       { id: 'duplicate', label: 'Duplicar seleção', group: 'Editar', hint: 'Ctrl+D', keywords: 'copiar clonar', run: () => { editor.duplicateSelection(); } },
     ] : []),
+    ...(editor.canTransform ? transformActions(editor.turnStep).map((a): Command => ({
+      id: `transform-${a.op}`, label: a.label, group: 'Editar', hint: a.key, keywords: 'espelhar inverter virar rotação simetria', run: () => { editor.transform(a.op); },
+    })) : []),
+    { id: 'scatter', label: 'Espalhar objetos', group: 'Ferramenta', keywords: 'floresta árvores pedras destroços pincel carimbo', run: () => { editor.setTool('object'); editor.setScatter({ on: true }); } },
     ...(state.clipboard ? [{ id: 'paste', label: 'Colar', group: 'Editar', hint: 'Ctrl+V', run: () => { editor.startPaste(); } }] : []),
     ...([['rect', 'Retângulo'], ['ellipse', 'Círculo'], ['line', 'Linha'], ['free', 'Livre']] as const).map(([s, label]): Command => ({
       id: `paint-${s}`, label: `Pincel: ${label}`, group: 'Forma', keywords: 'terreno pintar desenhar', run: () => { editor.setTool('brush'); editor.setPaintShape(s); },
