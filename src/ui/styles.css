@@ -544,3 +544,7 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 [data-contrast='alto'] .paste-bar { background: #000; border: 2px solid #fff; }
 .panel .segmented.three { margin-bottom: 8px; }
 .panel .segmented.three button + button { border-left: 1px solid var(--panel-border); }
+
+/* O palco corta o que passa dele: o contorno de foco do mapa fica por dentro. */
+.stage canvas:focus-visible { outline-offset: -3px; }
+[data-focus='forte'] .stage canvas:focus-visible { outline-offset: -4px !important; }

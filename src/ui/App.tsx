@@ -333,7 +333,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     const target = next === 'map'
       ? el.querySelector<HTMLElement>('canvas')
       : el.querySelector<HTMLElement>('[role="radio"][tabindex="0"], [role="tab"][tabindex="0"]')
-        ?? el.querySelector<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), select, textarea, [tabindex="0"]');
+        // O primeiro botão pode ser só do celular e estar escondido: esse não recebe foco.
+        ?? [...el.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), select, textarea, [tabindex="0"]')].find((b) => b.getClientRects().length > 0);
     (target ?? el).focus();
   }, []);
 
@@ -398,7 +399,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   }, []);
 
   useEffect(() => {
-    const view = new MapView(editor, { onHoverCell: setHover, onZoomChange: setZoom });
+    const view = new MapView(editor, { onHoverCell: setHover, onZoomChange: setZoom, onAnnounce: setAnnouncement });
     viewRef.current = view;
     // Acesso pelo console do navegador (e pelos testes de ponta a ponta).
     (window as unknown as { atlas?: unknown }).atlas = { editor, view };
@@ -647,7 +648,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           {opts.cellMeters.toLocaleString('pt-BR')} m
         </span>
         <span data-testid="hover-cell">
-          {hover ? `Célula ${hover.col + 1}, ${hover.row + 1} · ${hoverTerrain}${hoverLevel ? ` · altura ${hoverLevel > 0 ? '+' : ''}${hoverLevel}` : ''}` : 'Passe o mouse sobre o mapa'}
+          {hover ? `Célula ${hover.col + 1}, ${hover.row + 1} · ${hoverTerrain}${hoverLevel ? ` · altura ${hoverLevel > 0 ? '+' : ''}${hoverLevel}` : ''}` : 'Passe o mouse ou use as setas no mapa'}
         </span>
         {saveState.failed ? (
           <button className="save-state failed" onClick={() => void save()} title="Salve o arquivo para não perder o mapa" data-testid="save-state">

@@ -945,6 +945,12 @@ export class Editor {
 
   get isStroking() { return this.stroke !== null || this.shapeDrag !== null || this.pathDrag !== null || this.wallDrag !== null || this.moveDrag !== null || this.boxDrag !== null || this.groupDrag !== null; }
 
+  /** Há um gesto em andamento, contando a régua. */
+  get gestureActive() { return this.isStroking || this.rulerDrag !== null; }
+
+  /** Um item ou a seleção em área está sendo arrastado. */
+  get carrying() { return this.moveDrag !== null || this.groupDrag !== null; }
+
   /** Distância em células (diagonal conta 1 no grid quadrado, como na maioria dos sistemas) e em metros. */
   measure(a: Point, b: Point, shape?: AreaShape): Ruler {
     const grid = this.doc.grid;
@@ -1510,6 +1516,19 @@ export class Editor {
     this.endGestures();
     if (this.state.tool !== 'select') this.setTool('select');
     this.set({ selection: null, area: this.areaInRect(this.doc.grid.worldBounds()) });
+  }
+
+  /** Seleciona o retângulo de células entre duas pontas (Shift + setas). */
+  selectCells(a: Cell, b: Cell) {
+    this.cancelPaste();
+    this.endGestures();
+    if (this.state.tool !== 'select') this.setTool('select');
+    // Um pouco para dentro: no hexágono, o centro das linhas vizinhas cai bem em cima da borda da caixa.
+    const { grid } = this.doc;
+    const inset = grid.cellSize * 0.02;
+    const r = cellsRect(grid, a, b);
+    this.set({ selection: null, area: nonEmptyArea(this.areaInRect({ x: r.x + inset, y: r.y + inset, width: r.width - inset * 2, height: r.height - inset * 2 })) });
+    this.refreshOverlay();
   }
 
   private pruneArea(area: AreaSelection): AreaSelection {
