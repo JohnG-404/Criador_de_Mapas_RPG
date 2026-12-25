@@ -482,4 +482,5 @@
 .update-banner button:hover { border-color: var(--btn-hover); }
 [data-contrast='alto'] .update-banner { color: #fff; background: #000; border: 2px solid #fff; }
 [data-contrast='alto'] .update-banner button, [data-contrast='alto'] .update-banner button.primary { color: #fff; background: #000; border: 2px solid #fff; }
+.offline-progress { width: 100%; height: 10px; accent-color: var(--accent); }
 .cloud-list.versions-list { max-height: min(420px, 50vh); }
