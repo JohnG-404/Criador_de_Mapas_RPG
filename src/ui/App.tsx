@@ -9,7 +9,7 @@ import { startAutosave, type Autosave, type LoadedAutosave } from '../editor/aut
 import { isUvttName, UVTT_EXTENSIONS } from '../core/import/uvtt';
 import { readMapFile, saveMapFile } from '../editor/persistence';
 import { PLAYER_QUERY, startPlayerBroadcast } from '../editor/playerSync';
-import { MapView } from '../render/MapView';
+import { MapView, type HoldMenu } from '../render/MapView';
 import type { GeneratorKind } from '../core/procgen';
 import { ExportDialog } from './ExportDialog';
 import { OnlineDialog } from './OnlineDialog';
@@ -28,6 +28,7 @@ import { UpdateBanner } from './UpdateBanner';
 import { useAppUpdate } from './useAppUpdate';
 import { ToolOptions } from './ToolOptions';
 import { useShortcuts } from './useShortcuts';
+import { ItemMenu } from './ItemMenu';
 import { clipSummary, PasteBar } from './PastePanel';
 import { AccessibilityDialog } from './a11y/AccessibilityDialog';
 import { UiIcon } from './icons';
@@ -98,6 +99,12 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const closeSheet = useCallback(() => setSheetOpen(false), []);
   const [hover, setHover] = useState<Cell | null>(null);
   const [zoom, setZoom] = useState(1);
+  /** Toque longo no mapa (tablet e celular). */
+  const [holdMenu, setHoldMenu] = useState<HoldMenu | null>(null);
+  const closeHoldMenu = useCallback((focus: boolean) => {
+    setHoldMenu(null);
+    if (focus) hostRef.current?.querySelector('canvas')?.focus();
+  }, []);
   const [newMapOpen, setNewMapOpen] = useState(false);
   const [exampleOpen, setExampleOpen] = useState(false);
   const closeExample = useCallback(() => setExampleOpen(false), []);
@@ -398,7 +405,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   }, []);
 
   useEffect(() => {
-    const view = new MapView(editor, { onHoverCell: setHover, onZoomChange: setZoom });
+    const view = new MapView(editor, { onHoverCell: setHover, onZoomChange: setZoom, onHoldMenu: setHoldMenu });
     viewRef.current = view;
     // Acesso pelo console do navegador (e pelos testes de ponta a ponta).
     (window as unknown as { atlas?: unknown }).atlas = { editor, view };
@@ -617,6 +624,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           </button>
           <SoundToggle ambience={ambience} />
         </div>
+        {holdMenu && <ItemMenu editor={editor} state={state} menu={holdMenu} onClose={closeHoldMenu} />}
         {state.placing && <PasteBar editor={editor} clip={state.placing} />}
         {show3d && viewRef.current && (
           <Suspense fallback={null}>

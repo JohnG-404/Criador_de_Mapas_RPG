@@ -1309,7 +1309,8 @@ export class Editor {
     return l.visible && !l.locked;
   }
 
-  private selectAt(p: Point, add = false) {
+  /** O item da camada mais alta sob o ponto (camadas ocultas ou travadas não contam). */
+  itemAt(p: Point): Selection {
     const cell = this.doc.grid.cellSize;
     let hit: Selection = null;
     if (this.layerUsable('tokens')) {
@@ -1332,6 +1333,12 @@ export class Editor {
     // Estradas e rios ocupam muito mapa: só arrastam depois de selecionados, para uma caixa poder começar em cima deles.
     const path = this.selectedPath();
     if (!hit && path && this.layerUsable('paths') && hitPath(path, cell, p)) hit = { layer: 'paths', id: path.id };
+    return hit;
+  }
+
+  private selectAt(p: Point, add = false) {
+    const cell = this.doc.grid.cellSize;
+    const hit = this.itemAt(p);
     // Pegou um item que está na seleção em área: arrasta o grupo todo.
     const area = this.state.area;
     if (hit && area && this.activeIds(area, hit.layer).includes(hit.id)) return this.startGroupDrag(p, hit, area);
@@ -1354,6 +1361,34 @@ export class Editor {
       return;
     }
     this.startMoveDrag(p, hit);
+  }
+
+  /** Arrastar a partir daqui com Selecionar move alguma coisa? (No toque, se não move, arrasta o mapa.) */
+  grabs(p: Point): boolean {
+    const { area } = this.state;
+    return this.itemAt(p) !== null || (area !== null && insideRect(area.rect, p));
+  }
+
+  /** Toque longo: seleciona o que está no ponto, sem começar a arrastar. A seleção em área só fica se o ponto for dela. */
+  holdAt(p: Point): 'item' | 'area' | null {
+    let hit = this.itemAt(p);
+    const { area } = this.state;
+    if (area && (hit ? this.activeIds(area, hit.layer).includes(hit.id) : insideRect(area.rect, p))) return 'area';
+    if (!hit && this.layerUsable('paths')) {
+      const path = topPathAt(this.doc.paths.all(), this.doc.grid.cellSize, p);
+      if (path) hit = { layer: 'paths', id: path.id };
+    }
+    if (!hit) return null;
+    this.set({ selection: hit, area: null });
+    return 'item';
+  }
+
+  /** Começa uma caixa de seleção, mesmo em cima de um item; pointerMove e pointerUp continuam. */
+  startBox(p: Point) {
+    this.endGestures();
+    this.boxDrag = { a: p, b: p, add: false };
+    this.set({ selection: null, area: null });
+    this.refreshOverlay();
   }
 
   private labelHit(p: Point): Selection {
@@ -2253,6 +2288,32 @@ export class Editor {
   private endGestures() {
     if (this.paste) { this.paste.pressed = false; return; }
     if (this.stroke || this.shapeDrag || this.pathDrag || this.wallDrag || this.moveDrag || this.rulerDrag || this.boxDrag || this.groupDrag) this.pointerUp();
+  }
+
+  /** Desiste do gesto em andamento e deixa o mapa como estava antes dele (ex.: o segundo dedo começou uma pinça). */
+  cancelGesture() {
+    if (this.paste) { this.paste.pressed = false; return; }
+    this.stroke?.cmd.revert();
+    if (this.pathDrag) {
+      this.doc.paths.put(this.pathDrag.id, null);
+      this.doc.paths.emit();
+    }
+    if (this.moveDrag?.moved) {
+      const layer = this.layerOf(this.moveDrag.layer);
+      layer.put(this.moveDrag.id, this.moveDrag.before);
+      layer.emit();
+    }
+    if (this.groupDrag?.moved) {
+      const { before, walls, rect, cells, elevation } = this.groupDrag;
+      for (const { layer, item } of before) this.layerOf(layer).put(item.id, item);
+      new Set(before.map((b) => b.layer)).forEach((l) => this.layerOf(l).emit());
+      for (const w of walls) this.doc.walls.put(w.id, w);
+      if (walls.length) this.doc.walls.emit();
+      if (this.state.area) this.set({ area: { ...this.state.area, rect, cells, elevation } });
+    }
+    if (this.rulerDrag) this.ruler = null;
+    this.stroke = this.pathDrag = this.moveDrag = this.groupDrag = this.rulerDrag = this.shapeDrag = this.wallDrag = this.boxDrag = null;
+    this.refreshOverlay();
   }
 
   private paintSegment(a: Point, b: Point) {
