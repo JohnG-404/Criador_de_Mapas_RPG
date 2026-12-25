@@ -29,11 +29,11 @@ const cellColor = (page: Page, col: number, row: number) => page.evaluate(([c, r
 }, [col, row]);
 const distance = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]));
 
-test('cria camadas, muda ordem e opacidade, e os jogadores veem a opacidade', async ({ page }) => {
+test('cria, renomeia, reordena e apaga uma camada de objetos', async ({ page }) => {
   await page.goto('/');
   await expect(canvas(page)).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
   await sideTab(page, 'Camadas');
-  const objects = page.getByTestId('sheets-objects'), terrain = page.getByTestId('sheets-terrain');
+  const objects = page.getByTestId('sheets-objects');
 
   // Cria e já dá o nome.
   await objects.getByRole('button', { name: 'Nova camada de objetos' }).click();
@@ -51,6 +51,26 @@ test('cria camadas, muda ordem e opacidade, e os jogadores veem a opacidade', as
   await page.getByRole('menuitem', { name: 'Mover para baixo' }).click();
   expect(await sheets(page)).toEqual(['Terreno', 'Mobília do 2º andar', 'Objetos']);
 
+  // Apagar com conteúdo pede confirmação; desfazer traz de volta.
+  await objects.getByRole('button', { name: 'Ações da camada Mobília do 2º andar' }).click();
+  await page.getByRole('menuitem', { name: 'Apagar' }).click();
+  await expect(objects.getByText('com 1 objeto?')).toBeVisible();
+  await objects.getByRole('button', { name: 'Confirmar: apagar' }).click();
+  expect(await sheets(page)).toEqual(['Terreno', 'Objetos']);
+  await canvas(page).focus();
+  await page.keyboard.press('Control+z');
+  expect(await sheets(page)).toContain('Mobília do 2º andar');
+  await expect(objects.getByText('Mobília do 2º andar', { exact: true })).toBeVisible();
+});
+
+test('pinta numa camada de terreno, e os jogadores veem a opacidade dela', async ({ page }) => {
+  // Duas janelas lendo pixels: numa máquina sem placa de vídeo cada leitura demora.
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1000, height: 640 });
+  await page.goto('/');
+  await expect(canvas(page)).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
+  await sideTab(page, 'Camadas');
+  const terrain = page.getByTestId('sheets-terrain');
   // Terreno numa camada por cima do básico.
   const grass = await cellColor(page, 30, 10);
   await terrain.getByRole('button', { name: 'Nova camada de terreno' }).click();
@@ -69,9 +89,7 @@ test('cria camadas, muda ordem e opacidade, e os jogadores veem a opacidade', as
 
   // Metade da opacidade: metade do caminho entre a água e a grama, também para os jogadores.
   const slider = terrain.getByRole('slider');
-  await slider.focus();
-  for (let i = 0; i < 10; i++) await slider.press('ArrowLeft');
-  await expect(slider).toHaveValue('50');
+  await slider.fill('50');
   const half = grass.map((v, i) => (v + water[i]) / 2);
   expect(distance(await cellColor(page, 30, 10), half)).toBeLessThan(6);
   await expect.poll(async () => distance(await cellColor(player, 30, 10), half)).toBeLessThan(8);
@@ -80,15 +98,4 @@ test('cria camadas, muda ordem e opacidade, e os jogadores veem a opacidade', as
   await terrain.getByRole('button', { name: 'Ocultar Nova camada' }).click();
   expect(distance(await cellColor(page, 30, 10), grass)).toBeLessThan(3);
   expect(distance(await cellColor(player, 30, 10), half)).toBeLessThan(8);
-
-  // Apagar com conteúdo pede confirmação; desfazer traz de volta.
-  await objects.getByRole('button', { name: 'Ações da camada Mobília do 2º andar' }).click();
-  await page.getByRole('menuitem', { name: 'Apagar' }).click();
-  await expect(objects.getByText('com 1 objeto?')).toBeVisible();
-  await objects.getByRole('button', { name: 'Confirmar: apagar' }).click();
-  expect(await sheets(page)).toEqual(['Terreno', 'Nova camada', 'Objetos']);
-  await canvas(page).focus();
-  await page.keyboard.press('Control+z');
-  expect(await sheets(page)).toContain('Mobília do 2º andar');
-  await expect(objects.getByText('Mobília do 2º andar', { exact: true })).toBeVisible();
 });
