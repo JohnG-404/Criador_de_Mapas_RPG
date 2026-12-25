@@ -21,6 +21,7 @@ import { TerrainRenderer } from './TerrainRenderer';
 import { theme } from './theme';
 import { KeyCursor } from '../editor/KeyCursor';
 import { drawEffectArea } from './drawEffectArea';
+import { MAX_EXPORT_SIDE } from '../core/export/area';
 import { shownToPlayers } from '../core/doc/playerSight';
 import { describeArea } from '../core/tools/areaHits';
 import type { AreaShape } from '../core/tools/effectArea';
@@ -85,8 +86,20 @@ const MAJOR_EVERY = 10;
 const ZOOM_STEP = 1.2;
 /** Quanto cada seta move o mapa (px na tela). */
 const PAN_STEP = 64;
-/** Maior lado (px) de uma imagem exportada; texturas maiores falham em muitas GPUs. */
-const MAX_EXPORT_SIDE = 8192;
+
+/** Névoa, luz e brilhos como os jogadores veem, para as imagens feitas para eles. */
+export interface PlayerLook { fog: FogRenderer; light: LightRenderer; glows: GlowRenderer }
+
+interface RegionOptions {
+  grid: boolean;
+  tokens: boolean;
+  content?: boolean;
+  relief?: boolean;
+  light?: boolean;
+  effects?: boolean;
+  /** Desenha o que os jogadores veem (ver playerLook). */
+  players?: PlayerLook;
+}
 
 type Drag =
   | { kind: 'pan'; pointerId: number; last: Point }
@@ -344,15 +357,17 @@ export class MapView {
   /** Ferramentas só no modo mestre; o jogador só move e aproxima o mapa. */
   private get toolEdits() { return this.mode === 'gm' && this.editor.toolEdits; }
 
-  /**
-   * Exporta o mapa inteiro como PNG (sem névoa, prévias e seleção).
-   * A escala é reduzida em mapas grandes para caber no limite de textura da GPU.
-   */
-  async exportPng(opts: { grid: boolean; scale?: number; tokens?: boolean; light?: boolean; effects?: boolean }): Promise<Blob> {
-    const b = this.doc.grid.worldBounds();
-    const scale = Math.min(opts.scale ?? 2, MAX_EXPORT_SIDE / b.width, MAX_EXPORT_SIDE / b.height);
-    const canvas = this.renderRegion(b, scale, { grid: opts.grid, tokens: opts.tokens ?? true, light: opts.light, effects: opts.effects });
-    return canvasToBlob(canvas, 'image/png');
+  /** Prepara a visão dos jogadores para renderRegion. Quem pede destrói com dropPlayerLook. */
+  playerLook(): PlayerLook {
+    const fog = new FogRenderer(this.doc, 'player');
+    fog.buildAll();
+    return { fog, light: new LightRenderer(this.doc, 'player'), glows: new GlowRenderer(this.doc, true) };
+  }
+
+  dropPlayerLook(look: PlayerLook) {
+    look.fog.destroy();
+    look.light.destroy();
+    look.glows.destroy();
   }
 
   /** Imagem só do chão (terreno e grid), no máximo `maxSide` px no lado maior: textura da vista 3D. */
@@ -399,9 +414,13 @@ export class MapView {
 
   /**
    * Desenha um trecho do mundo numa imagem, sem névoa, notas, prévias e
-   * seleção (a luz e a escuridão só entram com `light`; clima e brilhos, com `effects`). Usado para PNG, PDF e exportação para mesas virtuais.
+   * seleção (a luz e a escuridão só entram com `light`; clima e brilhos, com `effects`). Usado para imagem, PDF e exportação para mesas virtuais.
+   * Com `players`, sai o que a janela dos jogadores mostra: névoa opaca, luz deles
+   * e todas as camadas, porque o olho das camadas vale só para a tela do mestre.
    */
-  renderRegion(frame: { x: number; y: number; width: number; height: number }, scale: number, opts: { grid: boolean; tokens: boolean; content?: boolean; relief?: boolean; light?: boolean; effects?: boolean }): HTMLCanvasElement {
+  renderRegion(frame: { x: number; y: number; width: number; height: number }, scale: number, opts: RegionOptions): HTMLCanvasElement {
+    const players = opts.players;
+    if (players) this.showAsPlayers(players);
     this.terrain?.update();
     this.sheetTerrains.forEach((t) => t.update());
     const tokens = this.content?.tokens;
@@ -415,7 +434,10 @@ export class MapView {
     };
     this.elevation?.update();
     this.light?.update();
-    this.lightHolder.visible = !!opts.light;
+    players?.light.update();
+    players?.glows.update();
+    // Para os jogadores a escuridão sempre entra: é ela que esconde o que não está iluminado.
+    this.lightHolder.visible = !!opts.light || !!players;
     this.weather?.update();
     this.glows?.update();
     this.weather?.setZoom(1);
@@ -430,8 +452,9 @@ export class MapView {
     this.world.scale.set(1);
     this.elevation?.setZoom(1);
     this.world.position.set(0, 0);
-    this.ghostHolder.visible = this.fogHolder.visible = this.hoverLayer.visible = this.overlayLayer.visible = this.marksLayer.visible = false;
+    this.ghostHolder.visible = this.hoverLayer.visible = this.overlayLayer.visible = this.marksLayer.visible = false;
     this.notesHolder.visible = this.rulerBg.visible = this.rulerLabel.visible = false;
+    this.fogHolder.visible = !!players;
     if (tokens) tokens.visible = opts.tokens && saved.tokens;
     // Desenha o grid inteiro (o normal só cobre a área visível).
     this.gridLayer.visible = opts.grid;
@@ -463,9 +486,45 @@ export class MapView {
       if (tokens) tokens.visible = saved.tokens;
       this.contentHolder.visible = saved.content;
       this.elevationHolder.visible = saved.relief;
+      if (players) this.showAsGm(players);
       this.gridCache = null;
       this.invalidate();
     }
+  }
+
+  private showAsPlayers(look: PlayerLook) {
+    this.showAllLayers();
+    this.content?.setPlayerView(true);
+    this.fogHolder.removeChildren();
+    this.fogHolder.addChild(look.fog.container);
+    this.lightHolder.removeChildren();
+    this.lightHolder.addChild(look.light.container);
+    this.glowHolder.removeChildren();
+    this.glowHolder.addChild(look.glows.container);
+  }
+
+  private showAsGm(look: PlayerLook) {
+    this.fogHolder.removeChild(look.fog.container);
+    if (this.fog) this.fogHolder.addChild(this.fog.container);
+    this.lightHolder.removeChild(look.light.container);
+    if (this.light) this.lightHolder.addChild(this.light.container);
+    this.glowHolder.removeChild(look.glows.container);
+    if (this.glows) this.glowHolder.addChild(this.glows.container);
+    this.content?.setPlayerView(this.mode === 'player');
+    this.layers = null;
+    this.applyLayers();
+  }
+
+  /** Liga tudo o que o olho das camadas esconde (applyLayers devolve ao que era). */
+  private showAllLayers() {
+    if (this.background) this.background.visible = true;
+    if (this.terrain) this.terrain.container.visible = true;
+    for (const t of this.sheetTerrains.values()) t.container.visible = true;
+    this.terrain?.setPathsVisible(true);
+    this.elevationHolder.visible = true;
+    if (!this.content) return;
+    this.content.walls.visible = this.content.tokens.visible = this.content.labels.visible = true;
+    this.content.setHiddenSheets(new Set());
   }
 
   private drawFullGrid(lineScale: number) {

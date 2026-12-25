@@ -26,7 +26,7 @@ Sem instalar e sem criar conta. Na primeira abertura, escolha entre um mapa em b
 - **Mostrar aos jogadores** numa segunda janela ou por uma sala online, sem as notas do mestre e os inimigos escondidos. Na sala, só entra quem o mestre aceita, com convite por QR code, e cada jogador move o próprio personagem.
 - **Ligar vários mapas** numa campanha, com escadas e portais.
 - **Usar sem internet**: depois da primeira visita, a versão web abre mesmo sem conexão. Em **Arquivo → Usar sem internet** dá para guardar também o 3D e os sons e instalar o app pelo navegador.
-- **Salvar e exportar**: arquivo `.rpgmap`, nuvem opcional, PNG, PDF em escala real e `.dd2vtt` para mesas virtuais.
+- **Salvar e exportar**: arquivo `.rpgmap`, nuvem opcional, imagem (PNG, WebP ou JPEG), PDF em escala real e `.dd2vtt` para mesas virtuais. Dá para exportar só uma área e uma versão para os jogadores, com a névoa e sem as notas.
 
 A lista completa de comandos e atalhos está em [docs/controles.md](docs/controles.md).
 
