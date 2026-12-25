@@ -21,7 +21,8 @@ import { TerrainRenderer } from './TerrainRenderer';
 import { theme } from './theme';
 import { drawEffectArea } from './drawEffectArea';
 import { shownToPlayers } from '../core/doc/playerSight';
-import { areaLabel, effectArea, tokensInArea, type AreaShape } from '../core/tools/effectArea';
+import { describeArea } from '../core/tools/areaHits';
+import type { AreaShape } from '../core/tools/effectArea';
 import { GM_MARK } from '../online/marks';
 
 /** Mestre edita e vê a névoa translúcida; jogador só olha, com a névoa opaca. */
@@ -1172,17 +1173,16 @@ export class MapView {
 
   /** Desenha a área com os tokens atingidos e devolve a etiqueta, que fica fora da área (null sem tamanho ainda). */
   private drawAreaOfEffect(g: Graphics, shape: AreaShape, a: Point, b: Point, color: number | string): { text: string; at: Point } | null {
-    const { grid, options } = this.doc;
-    const area = effectArea(grid, shape, a, b);
-    if (!area) return null;
-    let tokens = this.editor.getState().layers.tokens.visible ? tokensInArea(grid, area, this.doc.tokens.all()) : [];
-    if (this.mode === 'player' && tokens.length) {
+    const visible = this.editor.getState().layers.tokens.visible;
+    const hits = describeArea(this.doc, shape, a, b, (t) => {
+      if (!visible || this.mode !== 'player') return visible;
       // O destaque não pode entregar um inimigo escondido. O mapa do jogador é recriado a cada edição.
       if (this.sight?.doc !== this.doc) this.sight = { doc: this.doc, shown: shownToPlayers(this.doc) };
-      tokens = tokens.filter(this.sight.shown);
-    }
-    drawEffectArea(g, grid, area, tokens, color, this.camera.zoom);
-    const text = `${areaLabel(area, options.cellMeters)}${tokens.length ? ` · ${plural(tokens.length, 'token', 'tokens')}` : ''}`;
+      return this.sight.shown(t);
+    });
+    if (!hits) return null;
+    const { area, tokens, text } = hits;
+    drawEffectArea(g, this.doc.grid, area, tokens, color, this.camera.zoom);
     // Em cima da área; se não couber na tela, embaixo; se nem assim, na borda da tela.
     const { x, y, width, height } = area.bounds;
     const v = this.camera.visibleWorldRect();
