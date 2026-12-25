@@ -41,6 +41,8 @@ uniform float uTexScale;
 uniform float uCell;
 uniform float uTime;
 uniform float uFlow;
+// Do PixiJS: opacidade acumulada dos containers.
+uniform vec4 uColor;
 ${L.map((l) => `uniform vec4 uWater${l};`).join('\n')}
 
 float hash(vec2 p) {
@@ -97,7 +99,7 @@ ${L.map((l) => `  w${l} /= wsum;`).join('\n')}
   }
   // Borda com o vazio: some aos poucos, também irregular.
   float alpha = smoothstep(0.3, 0.7, msum + n * 0.3);
-  finalColor = vec4(col * alpha, alpha);
+  finalColor = vec4(col * alpha, alpha) * uColor.a;
 }
 `;
 }

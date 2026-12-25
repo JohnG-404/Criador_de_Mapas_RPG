@@ -240,6 +240,8 @@ export class View3D {
       d.ambient.onChange(() => this.schedule(['minis'])),
       d.weather.onChange(() => this.applyEffects()),
       d.terrain.onChange(() => this.schedule(ALL_LAYERS)),
+      d.sheets.onChange(() => this.schedule(ALL_LAYERS)),
+      d.sheets.onTerrainChange(() => this.schedule(ALL_LAYERS)),
       d.paths.onChange(() => this.schedule(ALL_LAYERS)),
       d.elevation.onChange(() => { this.schedule(ALL_LAYERS); this.overlays.groundChanged(); this.dirty = true; }),
     ];

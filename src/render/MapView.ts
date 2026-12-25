@@ -8,7 +8,7 @@ import type { Clip } from '../editor/clipboard';
 import { labelCorners, type MapLabel } from '../core/doc/labels';
 import { pathShape, type MapPath } from '../core/doc/paths';
 import { sameCell, type Cell, type CellRange, type Point } from '../core/grid/GridSystem';
-import type { AreaSelection, Editor, LayerId, LayerState, MapMark, ToolId } from '../editor/Editor';
+import type { AreaSelection, Editor, LayerStates, MapMark, ToolId } from '../editor/Editor';
 import { playerColor } from '../table/rolls';
 import { ContentRenderer } from './ContentRenderer';
 import { FogRenderer } from './FogRenderer';
@@ -165,7 +165,10 @@ export class MapView {
   private markLabels: Text[] = [];
   /** Tela do jogador: tokens que ele pode ver no mapa atual. */
   private sight: { doc: MapDocument; shown: (t: Token) => boolean } | null = null;
-  private layers: Record<LayerId, LayerState> | null = null;
+  private layers: LayerStates | null = null;
+  /** Terreno das camadas criadas pelo mestre, por cima do básico. */
+  private sheetTerrains = new Map<string, TerrainRenderer>();
+  private offSheets: (() => void) | null = null;
   private lastPointer: Point | null = null;
   private lastClient: Point = { x: 0, y: 0 };
   private altDown = false;
@@ -280,6 +283,8 @@ export class MapView {
     window.clearTimeout(this.holdTimer);
     this.cleanup.forEach((fn) => fn());
     this.cleanup = [];
+    this.offSheets?.();
+    this.clearSheetTerrains();
     this.terrain?.destroy();
     this.content?.destroy();
     this.fog?.destroy();
@@ -398,6 +403,7 @@ export class MapView {
    */
   renderRegion(frame: { x: number; y: number; width: number; height: number }, scale: number, opts: { grid: boolean; tokens: boolean; content?: boolean; relief?: boolean; light?: boolean; effects?: boolean }): HTMLCanvasElement {
     this.terrain?.update();
+    this.sheetTerrains.forEach((t) => t.update());
     const tokens = this.content?.tokens;
     const saved = {
       scale: this.world.scale.x, x: this.world.position.x, y: this.world.position.y,
@@ -501,6 +507,9 @@ export class MapView {
   private async loadDocument() {
     this.background?.destroy();
     this.background = null;
+    this.offSheets?.();
+    this.offSheets = null;
+    this.clearSheetTerrains();
     this.terrain?.destroy();
     this.content?.destroy();
     this.content = null;
@@ -529,6 +538,11 @@ export class MapView {
     this.background = background;
     if (background) this.terrainHolder.addChild(background);
     this.terrainHolder.addChild(renderer.container);
+    this.syncSheetTerrains();
+    this.offSheets = this.doc.sheets.onChange(() => {
+      this.syncSheetTerrains();
+      this.invalidate();
+    });
     const elevation = new ElevationRenderer(this.doc);
     elevation.buildAll();
     elevation.onChange = () => this.invalidate();
@@ -592,6 +606,36 @@ export class MapView {
 
   private invalidate() { this.dirty = true; }
 
+  /** Cria, tira, ordena e ajusta a opacidade do terreno de cada camada. */
+  private syncSheetTerrains() {
+    const sheets = this.doc.sheets.ofKind('terrain');
+    for (const [id, t] of this.sheetTerrains) {
+      if (sheets.some((s) => s.id === id)) continue;
+      t.destroy();
+      this.sheetTerrains.delete(id);
+    }
+    for (const s of sheets) {
+      if (s.id === 'terrain') { this.terrain!.container.alpha = s.opacity; continue; }
+      let t = this.sheetTerrains.get(s.id);
+      if (!t) {
+        t = new TerrainRenderer(this.doc, this.doc.sheets.terrain(s.id));
+        t.useTexturesOf(this.terrain!);
+        t.buildAll();
+        t.onChange = () => this.invalidate();
+        t.container.visible = this.mode === 'player' || this.editor.layerState(s.id).visible;
+        this.sheetTerrains.set(s.id, t);
+      }
+      t.container.alpha = s.opacity;
+      // Volta para o fim da fila: a ordem dos filhos segue a da lista.
+      this.terrainHolder.addChild(t.container);
+    }
+  }
+
+  private clearSheetTerrains() {
+    this.sheetTerrains.forEach((t) => t.destroy());
+    this.sheetTerrains.clear();
+  }
+
   private applyLayers() {
     const layers = this.editor.getState().layers;
     if (layers === this.layers) return;
@@ -604,12 +648,15 @@ export class MapView {
     this.fogHolder.visible = layers.fog.visible;
     this.lightHolder.visible = layers.light.visible;
     this.weatherHolder.visible = this.glowHolder.visible = layers.effects.visible;
-    this.terrainHolder.visible = layers.terrain.visible;
+    // A imagem de fundo e as estradas acompanham o Terreno básico.
+    if (this.background) this.background.visible = layers.terrain.visible;
+    if (this.terrain) this.terrain.container.visible = layers.terrain.visible;
+    for (const [id, t] of this.sheetTerrains) t.container.visible = this.editor.layerState(id).visible;
     this.terrain?.setPathsVisible(layers.paths.visible);
     this.elevationHolder.visible = layers.elevation.visible;
     if (this.content) {
       this.content.walls.visible = this.content.imageWalls.visible = layers.walls.visible;
-      this.content.objects.visible = this.content.lightPoints.visible = layers.objects.visible;
+      this.content.setHiddenSheets(new Set(Object.keys(layers).filter((id) => !this.editor.layerState(id).visible)));
       this.content.tokens.visible = layers.tokens.visible;
       this.content.notes.visible = layers.notes.visible;
       this.content.labels.visible = this.content.emptyLabels.visible = layers.labels.visible;
@@ -635,6 +682,7 @@ export class MapView {
       else this.afterCameraChange();
     }
     if (this.terrain?.update()) this.dirty = true;
+    for (const t of this.sheetTerrains.values()) if (t.update()) this.dirty = true;
     if (this.fog?.update()) this.dirty = true;
     if (this.light?.update()) this.dirty = true;
     if (this.elevation?.update()) this.dirty = true;
@@ -669,16 +717,20 @@ export class MapView {
     this.app.render();
   }
 
+  private hasWaterIn(r: { x: number; y: number; width: number; height: number }) {
+    return [this.terrain, ...this.sheetTerrains.values()].some((t) => t?.container.visible && t.container.alpha > 0 && t.hasWaterIn(r));
+  }
+
   /** Acerta o relógio dos efeitos; devolve true se há algo se mexendo na tela. */
   private updateEffects(now: number): boolean {
     const u = effectsClock.uniforms;
     const still = reducedMotion();
     const shown = this.mode === 'player' || !!this.layers?.effects.visible;
-    const flow = shown && !still && !this.doc.weather.get().stillWater && this.terrainHolder.visible;
+    const flow = shown && !still && !this.doc.weather.get().stillWater;
     if (u.uFlow !== (flow ? 1 : 0)) { u.uFlow = flow ? 1 : 0; this.dirty = true; }
     u.uTime = effectsTime(now, still);
     const animate = !still && shown && !this.effectsPaused
-      && (!!this.weather?.active || !!this.glows?.active || (flow && !!this.terrain?.hasWaterIn(this.camera.visibleWorldRect())));
+      && (!!this.weather?.active || !!this.glows?.active || (flow && this.hasWaterIn(this.camera.visibleWorldRect())));
     const flag = animate ? 'animados' : 'parados';
     if (this.app.canvas.dataset.effects !== flag) this.app.canvas.dataset.effects = flag;
     return animate;
@@ -836,7 +888,7 @@ export class MapView {
     if (path && this.layers?.paths.visible && this.layers.terrain.visible) this.tracePath(g, path, theme.selection, z);
     const pad = 3 / z;
     const obj = this.editor.selectedObject();
-    if (obj && this.layers?.objects.visible) {
+    if (obj && this.editor.objectVisible(obj)) {
       const a = objectAsset(obj.asset);
       if (a) {
         const hw = (a.w * cell * obj.scale) / 2 + pad;
@@ -1066,11 +1118,11 @@ export class MapView {
     };
     const gap = 4 / z;
     const counts = { objects: 0, tokens: 0, notes: 0, labels: 0, links: 0 };
-    if (filter.objects && this.layers?.objects.visible) {
+    if (filter.objects) {
       for (const id of area.objects) {
         const o = this.doc.objects.get(id);
         const a = o && objectAsset(o.asset);
-        if (!o || !a) continue;
+        if (!o || !a || !this.editor.objectVisible(o)) continue;
         counts.objects++;
         const hw = (a.w * cell * o.scale) / 2 + gap, hh = (a.h * cell * o.scale) / 2 + gap;
         const r = (o.rot * Math.PI) / 180, cos = Math.cos(r), sin = Math.sin(r);
@@ -1117,7 +1169,7 @@ export class MapView {
     // Itens que já estavam onde a área foi solta: tracejado branco e selo "!".
     for (const c of area.covered ?? []) {
       const it = this.doc[c.layer].get(c.id);
-      if (!it || !this.layers?.[c.layer].visible) continue;
+      if (!it || !(c.layer === 'objects' ? this.editor.objectVisible(it as MapObject) : this.layers?.[c.layer].visible)) continue;
       const rr = c.layer === 'tokens' ? ((it as { size: number }).size * cell) / 2 * 0.9 + gap : cell * 0.5 + gap;
       dashedCircle(g, it.x, it.y, rr, 6 / z, 4 / z);
       g.stroke({ width: 2.5 / z, color: 0xffffff, alpha: 0.95 });

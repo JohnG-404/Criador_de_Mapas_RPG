@@ -1,6 +1,7 @@
 import { Assets, Container, FillPattern, Graphics, Matrix, Sprite, Text, Texture } from 'pixi.js';
 import type { MapDocument } from '../core/doc/MapDocument';
 import { objectAsset, type MapObject, type Token } from '../core/doc/objects';
+import { sheetOf } from '../core/doc/layers';
 import { darknessHides, LIGHT_POINT, objectLight } from '../core/doc/lighting';
 import { EMPTY_LABEL_TEXT, labelBox, labelsForPlayers, setLabelMeasurer, type MapLabel } from '../core/doc/labels';
 import { subscribeA11y } from '../ui/a11y/settings';
@@ -37,6 +38,9 @@ export class ContentRenderer {
   private objectTextures = new Map<string, Texture>();
   private tokenTextures = new Map<string, Texture>();
   private wallPatterns = new Map<string, FillPattern>();
+  /** Um container por camada de objetos, com a opacidade e a ordem dela. */
+  private sheetViews = new Map<string, Container>();
+  private hiddenSheets: ReadonlySet<string> = new Set();
   private objectSprites = new Map<string, { sprite: Sprite; shadow: Sprite | null; key: string }>();
   private tokenViews = new Map<string, { root: Container; key: string }>();
   private unsub: Array<() => void> = [];
@@ -82,7 +86,8 @@ export class ContentRenderer {
 
   start() {
     this.drawWalls();
-    this.syncObjects();
+    this.objects.sortableChildren = true;
+    this.syncSheets();
     this.syncTokens();
     this.syncNotes();
     this.syncLabels();
@@ -94,6 +99,7 @@ export class ContentRenderer {
     this.unsub.push(this.doc.links.onChange(() => { this.syncLinks(); this.onChange?.(); }));
     this.unsub.push(this.doc.walls.onChange(() => { this.drawWalls(); this.onChange?.(); }));
     this.unsub.push(this.doc.objects.onChange(() => { this.syncObjects(); this.onChange?.(); }));
+    this.unsub.push(this.doc.sheets.onChange(() => { this.syncSheets(); this.onChange?.(); }));
     this.unsub.push(this.doc.assets.onChange(() => this.loadCustomAssets()));
     this.loadCustomAssets();
     this.unsub.push(this.doc.tokens.onChange(() => { this.syncTokens(); this.onChange?.(); }));
@@ -294,7 +300,7 @@ export class ContentRenderer {
     if (this.playerView) return;
     const r = this.doc.grid.cellSize * 0.13;
     for (const o of this.doc.objects.all()) {
-      if (o.asset !== LIGHT_POINT) continue;
+      if (o.asset !== LIGHT_POINT || this.hiddenSheets.has(sheetOf(this.doc.sheets, o))) continue;
       const light = objectLight(o)!;
       const color = light.off ? 0x8a8f99 : light.color;
       for (let i = 0; i < 8; i++) {
@@ -368,6 +374,37 @@ export class ContentRenderer {
     }
   }
 
+  // ---- camadas de objetos
+  /** Opacidade e ordem das camadas; os objetos de uma que sumiu vão para outra. */
+  private syncSheets() {
+    const sheets = this.doc.sheets.ofKind('objects');
+    sheets.forEach((s, i) => {
+      let view = this.sheetViews.get(s.id);
+      if (!view) {
+        view = new Container();
+        view.sortableChildren = true;
+        view.visible = !this.hiddenSheets.has(s.id);
+        this.objects.addChild(view);
+        this.sheetViews.set(s.id, view);
+      }
+      view.alpha = s.opacity;
+      view.zIndex = i;
+    });
+    this.syncObjects();
+    for (const [id, view] of this.sheetViews) {
+      if (sheets.some((s) => s.id === id)) continue;
+      view.destroy();
+      this.sheetViews.delete(id);
+    }
+  }
+
+  /** Camadas de objetos que o mestre ocultou na tela dele. */
+  setHiddenSheets(hidden: ReadonlySet<string>) {
+    this.hiddenSheets = hidden;
+    for (const [id, view] of this.sheetViews) view.visible = !hidden.has(id);
+    this.drawLightPoints();
+  }
+
   // ---- objetos
   private syncObjects() {
     this.drawLightPoints();
@@ -381,12 +418,16 @@ export class ContentRenderer {
         const tex = this.objectTextures.get(o.asset);
         if (!tex) return;
         const shadow = FLAT_OBJECTS.has(o.asset) ? null : new Sprite(tex);
-        if (shadow) { shadow.tint = 0x000000; shadow.alpha = SHADOW.alpha; shadow.anchor.set(0.5); this.objects.addChild(shadow); }
+        if (shadow) { shadow.tint = 0x000000; shadow.alpha = SHADOW.alpha; shadow.anchor.set(0.5); }
         const sprite = new Sprite(tex);
         sprite.anchor.set(0.5);
-        this.objects.addChild(sprite);
         view = { sprite, shadow, key: '' };
         this.objectSprites.set(o.id, view);
+      }
+      const host = this.sheetViews.get(sheetOf(this.doc.sheets, o));
+      if (host && view.sprite.parent !== host) {
+        if (view.shadow) host.addChild(view.shadow);
+        host.addChild(view.sprite);
       }
       if (view.key !== key) this.placeObject(view, o);
       view.key = key;
@@ -401,7 +442,6 @@ export class ContentRenderer {
       view.shadow?.destroy();
       this.objectSprites.delete(id);
     }
-    this.objects.sortableChildren = true;
   }
 
   private placeObject(view: { sprite: Sprite; shadow: Sprite | null }, o: MapObject) {

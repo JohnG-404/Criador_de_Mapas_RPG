@@ -12,6 +12,7 @@ import type { MapPath } from './paths';
 import type { MapLabel } from './labels';
 import { WeatherStore } from './effects';
 import { SoundStore } from './sound';
+import { SheetStore } from './layers';
 
 export interface NewMapOptions {
   name: string;
@@ -32,6 +33,8 @@ export const FOG_HIDDEN = 1;
 export class MapDocument {
   readonly grid: GridSystem;
   readonly terrain: TerrainLayer;
+  /** Camadas de objetos e de terreno: as básicas e as criadas pelo mestre (ver layers.ts). */
+  readonly sheets: SheetStore;
   /** Estradas e rios à mão livre, por cima do terreno (ver paths.ts). */
   readonly paths = new ItemLayer<MapPath>();
   readonly walls = new ItemLayer<WallSegment>();
@@ -65,6 +68,7 @@ export class MapDocument {
     const { gridKind, cols, rows } = options;
     this.grid = gridKind === 'hex' ? new HexGrid(cols, rows, DEFAULT_CELL_PX) : new SquareGrid(cols, rows, DEFAULT_CELL_PX);
     this.terrain = new TerrainLayer(cols, rows, options.fill);
+    this.sheets = new SheetStore(this.terrain);
     this.fog = new TerrainLayer(cols, rows, FOG_CLEAR);
     this.elevation = new TerrainLayer(cols, rows, ELEV_ZERO);
     this.assets.onChange(() => registerCustomAssets(this.assets.all()));
@@ -73,6 +77,6 @@ export class MapDocument {
 
 /** Mapa recém-criado, sem nada desenhado. */
 export function isBlankMap(d: MapDocument): boolean {
-  if (d.paths.size || d.walls.size || d.objects.size || d.tokens.size || d.notes.size || d.labels.size || d.links.size || d.background || hasRelief(d.elevation)) return false;
+  if (d.paths.size || d.walls.size || d.objects.size || d.tokens.size || d.notes.size || d.labels.size || d.links.size || d.background || !d.sheets.plain || hasRelief(d.elevation)) return false;
   return d.terrain.toArray().every((v) => v === d.options.fill) && d.fog.toArray().every((v) => v === 0);
 }

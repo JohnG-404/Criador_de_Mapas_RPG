@@ -438,8 +438,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const doc = editor.doc;
   const opts = doc.options;
   const hoverLevel = hover ? doc.elevation.getCell(hover) - ELEV_ZERO : 0;
-  const hoverPath = hover ? topPathAt(doc.paths.all(), doc.grid.cellSize, doc.grid.cellToWorld(hover)) : undefined;
-  const hoverTerrain = hover ? TERRAINS.find((t) => t.id === (hoverPath?.terrain ?? doc.terrain.getCell(hover)))?.name ?? 'Vazio' : null;
+  const hoverCover = hover ? doc.sheets.coverAt(hover.col, hover.row) : 0;
+  const hoverPath = hover && !hoverCover ? topPathAt(doc.paths.all(), doc.grid.cellSize, doc.grid.cellToWorld(hover)) : undefined;
+  const hoverTerrain = hover ? TERRAINS.find((t) => t.id === (hoverCover || (hoverPath?.terrain ?? doc.terrain.getCell(hover))))?.name ?? 'Vazio' : null;
   const focusPoint = useCallback((p: { x: number; y: number }) => viewRef.current?.centerOn(p), []);
   const openCloud = useCallback(() => { void startAuth(); setCloudOpen(true); }, []);
 

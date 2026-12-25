@@ -9,6 +9,7 @@ import { cleanSound, type MapSound } from './sound';
 import { AMBIENTS, cleanLight, type Ambient } from './lighting';
 import { cleanPaths, type MapPath } from './paths';
 import { cleanLabels, type MapLabel } from './labels';
+import { cleanSheets, isBaseSheet, sheetOf, type Sheet } from './layers';
 import { clampLevel, ELEV_ZERO, hasRelief } from './elevation';
 
 /** Formato do arquivo .rpgmap (JSON). */
@@ -21,6 +22,8 @@ export interface MapFile {
   /** Camadas de células comprimidas (RLE + base64). */
   terrain: string;
   fog: string;
+  /** Camadas de objetos e de terreno, de baixo para cima (ausente = só as básicas, como nos arquivos antigos). */
+  sheets?: (Sheet & { cells?: string })[];
   /** Elevação (ausente em mapas planos e em arquivos antigos). */
   elevation?: string;
   /** Estradas e rios à mão livre (ausente = nenhum, como nos arquivos antigos). */
@@ -62,6 +65,7 @@ export function serializeDoc(doc: MapDocument): MapFile {
     options: { ...doc.options },
     terrain: encodeLayer(doc.terrain.toArray()),
     fog: encodeLayer(doc.fog.toArray()),
+    ...(doc.sheets.plain ? {} : { sheets: doc.sheets.all().map((s) => (s.kind === 'terrain' && !isBaseSheet(s.id) ? { ...s, cells: encodeLayer(doc.sheets.terrain(s.id).toArray()) } : s)) }),
     ...(hasRelief(doc.elevation) ? { elevation: encodeLayer(doc.elevation.toArray()) } : {}),
     ...(doc.paths.size ? { paths: doc.paths.all() } : {}),
     walls: doc.walls.all(),
@@ -112,6 +116,13 @@ export function parseMap(text: string | MapFile): MapDocument {
   const n = options.cols * options.rows;
   doc.terrain.loadArray(decodeLayer(f.terrain, n));
   doc.fog.loadArray(f.fog ? decodeLayer(f.fog, n) : new Uint8Array(n));
+  if (f.sheets) {
+    doc.sheets.set(cleanSheets(f.sheets));
+    for (const s of arr(f.sheets)) {
+      const own = doc.sheets.get(s?.id);
+      if (own?.kind === 'terrain' && !isBaseSheet(own.id) && typeof s.cells === 'string') doc.sheets.terrain(own.id).loadArray(decodeLayer(s.cells, n));
+    }
+  }
   if (f.elevation) {
     const e = decodeLayer(f.elevation, n);
     for (let i = 0; i < e.length; i++) e[i] = clampLevel(e[i] - ELEV_ZERO) + ELEV_ZERO;
@@ -142,7 +153,8 @@ export function parseMap(text: string | MapFile): MapDocument {
   doc.assets.emit();
   for (const ob of arr(f.objects)) {
     if (typeof ob?.id === 'string' && assets.has(ob.asset) && finite(ob.x) && finite(ob.y)) {
-      doc.objects.put(ob.id, { id: ob.id, asset: ob.asset, x: ob.x, y: ob.y, rot: finite(ob.rot) ? ob.rot : 0, scale: finite(ob.scale) && ob.scale > 0 ? ob.scale : 1, ...lightField(ob.light), ...glowField(ob.glow) });
+      const sheet = sheetOf(doc.sheets, ob);
+      doc.objects.put(ob.id, { id: ob.id, asset: ob.asset, x: ob.x, y: ob.y, rot: finite(ob.rot) ? ob.rot : 0, scale: finite(ob.scale) && ob.scale > 0 ? ob.scale : 1, ...lightField(ob.light), ...glowField(ob.glow), ...(isBaseSheet(sheet) ? {} : { sheet }) });
     }
   }
   for (const t of arr(f.tokens)) {

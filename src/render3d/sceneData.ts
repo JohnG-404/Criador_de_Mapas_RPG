@@ -7,6 +7,7 @@ import { tokenBodyKey } from './miniModels';
 import { findShelter } from '../core/doc/shelter';
 import { ELEV_ZERO, LEVEL_HEIGHT } from '../core/doc/elevation';
 import { isRiver, pathLookup } from '../core/doc/paths';
+import { sheetOf } from '../core/doc/layers';
 
 /**
  * Descrição da cena 3D calculada a partir do documento, sem three.js.
@@ -86,6 +87,16 @@ export interface SceneData {
   hasRelief: boolean;
 }
 
+/** Terreno à vista na célula: o da camada de cima que a cobre ou o básico. */
+const floorAt = (doc: MapDocument, col: number, row: number) => doc.sheets.coverAt(col, row) || doc.terrain.get(col, row);
+
+/** Uma camada de terreno criada pelo mestre cobre as estradas e os rios neste ponto? */
+function covered(doc: MapDocument, x: number, y: number) {
+  if (doc.sheets.plain) return false;
+  const c = doc.grid.worldToCell({ x, y });
+  return !!c && doc.sheets.coverAt(c.col, c.row) !== 0;
+}
+
 /**
  * Altura do chão (em células) num ponto do mundo (px): média da elevação
  * em volta, para as encostas saírem em rampa, menos o fundo da água. Os rios
@@ -103,12 +114,12 @@ export function makeSurface(doc: MapDocument, dry = false) {
       // Fora do mapa: usa a célula mais próxima da borda.
       const b = grid.worldBounds();
       const q = grid.worldToCell({ x: Math.max(b.x + 1, Math.min(b.x + b.width - 1, px)), y: Math.max(b.y + 1, Math.min(b.y + b.height - 1, py)) });
-      return q ? [doc.elevation.get(q.col, q.row) - ELEV_ZERO, doc.terrain.get(q.col, q.row) === WATER_TERRAIN ? 1 : 0] : [0, 0];
+      return q ? [doc.elevation.get(q.col, q.row) - ELEV_ZERO, floorAt(doc, q.col, q.row) === WATER_TERRAIN ? 1 : 0] : [0, 0];
     }
     const idx = c.row * cols + c.col;
     let v = cache.get(idx);
     if (v === undefined) {
-      v = (doc.elevation.get(c.col, c.row) - ELEV_ZERO) * 2 + (doc.terrain.get(c.col, c.row) === WATER_TERRAIN ? 1 : 0);
+      v = (doc.elevation.get(c.col, c.row) - ELEV_ZERO) * 2 + (floorAt(doc, c.col, c.row) === WATER_TERRAIN ? 1 : 0);
       cache.set(idx, v);
     }
     return [Math.floor(v / 2), v & 1];
@@ -119,7 +130,7 @@ export function makeSurface(doc: MapDocument, dry = false) {
   const wetOffsets = [[0, 0], [near, 0], [-near, 0], [0, near], [0, -near]];
   const pathAt = pathLookup(dry ? [] : doc.paths.all(), cell);
   const wetAt = (px: number, py: number) => {
-    const path = pathAt(px, py);
+    const path = covered(doc, px, py) ? 0 : pathAt(px, py);
     return path ? (path === WATER_TERRAIN ? 1 : 0) : levelAt(px, py)[1];
   };
   /** Altura em células no ponto (px, py) do mundo. */
@@ -206,7 +217,8 @@ export function buildSceneData(doc: MapDocument, wallHeight: WallHeight = 'media
   const props: Prop[] = [];
   for (const o of doc.objects.all()) {
     const a = objectAsset(o.asset);
-    if (!a || o.asset === LIGHT_POINT) continue;
+    // Camada com opacidade zero não aparece (as outras saem opacas: em 3D não há meio-termo).
+    if (!a || o.asset === LIGHT_POINT || !doc.sheets.get(sheetOf(doc.sheets, o))?.opacity) continue;
     const w = a.w * o.scale, d = a.h * o.scale;
     const p: Prop = {
       id: o.id, asset: o.asset, x: o.x / cell, z: o.y / cell, w, d,
@@ -237,7 +249,7 @@ export function buildSceneData(doc: MapDocument, wallHeight: WallHeight = 'media
       const level = doc.elevation.get(c, r) - ELEV_ZERO;
       if (level) hasRelief = true;
       minHeight = Math.min(minHeight, level * LEVEL_HEIGHT - WATER_DEPTH);
-      if (doc.terrain.get(c, r) !== WATER_TERRAIN) continue;
+      if (floorAt(doc, c, r) !== WATER_TERRAIN) continue;
       const poly = doc.grid.cellPolygon({ col: c, row: r }).map((p) => [p.x / cell, p.y / cell] as [number, number]);
       water.push({ poly, y: waterLevel(level) });
     }
@@ -269,7 +281,7 @@ function riverTiles(doc: MapDocument): SceneData['water'] {
       const x = b.x + (i + 0.5) * s, y = b.y + (j + 0.5) * s;
       const c = doc.grid.worldToCell({ x, y });
       // Onde o terreno já é água, a célula inteira tem a sua superfície.
-      if (!c || doc.terrain.get(c.col, c.row) === WATER_TERRAIN) continue;
+      if (!c || doc.sheets.coverAt(c.col, c.row) || doc.terrain.get(c.col, c.row) === WATER_TERRAIN) continue;
       if (![[1, 1], [0, 0], [2, 0], [0, 2], [2, 2]].some(([di, dj]) => wet(i * 2 + di, j * 2 + dj))) continue;
       const x0 = (x - s / 2) / cell, z0 = (y - s / 2) / cell;
       out.push({ poly: [[x0, z0], [x0 + 0.5, z0], [x0 + 0.5, z0 + 0.5], [x0, z0 + 0.5]], y: dry(x, y) - WATER_DEPTH * 0.3 });
@@ -311,9 +323,9 @@ export function effectsSurface(doc: MapDocument, heights: Float32Array, segX: nu
     for (let i = 0; i <= segX; i++) {
       const x = b.x + (i / segX) * b.width, y = b.y + (j / segZ) * b.height;
       const k = j * (segX + 1) + i;
-      if (pathAt(x, y) === WATER_TERRAIN) out[k] = Math.max(out[k], dry(x, y) - WATER_DEPTH * 0.3);
+      if (!covered(doc, x, y) && pathAt(x, y) === WATER_TERRAIN) out[k] = Math.max(out[k], dry(x, y) - WATER_DEPTH * 0.3);
       const c = doc.grid.worldToCell({ x, y });
-      if (!c || doc.terrain.get(c.col, c.row) !== WATER_TERRAIN) continue;
+      if (!c || floorAt(doc, c.col, c.row) !== WATER_TERRAIN) continue;
       out[k] = Math.max(out[k], waterLevel(doc.elevation.get(c.col, c.row) - ELEV_ZERO));
     }
   }

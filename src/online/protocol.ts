@@ -102,6 +102,8 @@ export function forPlayers(doc: MapDocument): MapFile {
   const used = new Set([...map.objects.map((o) => o.asset), ...tokens.flatMap((t) => (t.art ? [t.art] : [])), ...(map.background ? [map.background] : [])]);
   const assets = map.assets?.filter((a) => used.has(a.key));
   const out: MapFile = { ...map, notes: [], links: [], tokens, ...(map.assets ? { assets } : {}) };
+  // O nome de uma camada ("Emboscada") é só do mestre.
+  if (map.sheets) out.sheets = map.sheets.map((s) => ({ ...s, name: '' }));
   if (map.labels) out.labels = labelsForPlayers(doc);
   if (map.initiative) {
     const visible = new Set(tokens.map((t) => t.id));

@@ -16,6 +16,8 @@ export interface MapObject extends Item {
   light?: LightSpec;
   /** Brilho de magia. Ausente = o padrão do catálogo (só o círculo mágico tem), ver effects.ts. */
   glow?: GlowSpec;
+  /** Camada criada pelo mestre em que o objeto está (ver layers.ts). Ausente = a básica, "Objetos". */
+  sheet?: string;
 }
 
 /** Ficha de personagem ou criatura. */

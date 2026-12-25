@@ -17,7 +17,9 @@ export function describeCell(editor: Editor, cell: Cell): string {
   const at = grid.cellToWorld(cell);
   const here = (p: { x: number; y: number }) => { const c = grid.worldToCell(p); return c?.col === cell.col && c.row === cell.row; };
   const parts: string[] = [];
-  if (layers.terrain.visible) {
+  const cover = doc.sheets.coverAt(cell.col, cell.row, (id) => editor.layerState(id).visible);
+  if (cover) parts.push(terrainById(cover)?.name ?? 'Vazio');
+  else if (layers.terrain.visible) {
     parts.push(terrainById(doc.terrain.getCell(cell))?.name ?? 'Vazio');
     const path = layers.paths.visible ? topPathAt(doc.paths.all(), size, at) : undefined;
     if (path) parts.push(path.terrain === WATER_ID ? 'rio' : 'estrada');
@@ -25,7 +27,7 @@ export function describeCell(editor: Editor, cell: Cell): string {
   const level = doc.elevation.getCell(cell) - ELEV_ZERO;
   if (layers.elevation.visible && level) parts.push(`altura ${level > 0 ? 'mais' : 'menos'} ${Math.abs(level)}`);
   if (layers.tokens.visible) for (const t of doc.tokens.all()) if (hitToken(t, size, at)) parts.push(`token ${t.name}`);
-  if (layers.objects.visible) for (const o of doc.objects.all()) if (here(o) || hitObject(o, size, at)) parts.push(`objeto ${objectAsset(o.asset)?.name ?? ''}`.trim());
+  for (const o of doc.objects.all()) if (editor.objectVisible(o) && (here(o) || hitObject(o, size, at))) parts.push(`objeto ${objectAsset(o.asset)?.name ?? ''}`.trim());
   if (layers.labels.visible) for (const l of doc.labels.all()) if (here(l)) parts.push(l.text ? `rótulo ${l.text}` : 'rótulo vazio');
   if (layers.links.visible) for (const l of doc.links.all()) if (here(l)) parts.push(l.label ? `passagem para ${l.label}` : 'passagem');
   if (layers.notes.visible) for (const n of doc.notes.all()) if (here(n)) parts.push(n.text ? `nota: ${n.text.slice(0, 80)}` : 'nota vazia');
