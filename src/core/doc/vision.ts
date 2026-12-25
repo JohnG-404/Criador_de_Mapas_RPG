@@ -1,6 +1,12 @@
 import type { Cell, GridSystem, Point } from '../grid/GridSystem';
 import { blocksSight, crossesSegment, type WallSegment } from './walls';
 
+/** Pontos que representam a célula: o centro e perto de cada canto. */
+export function cellSamples(grid: GridSystem, cell: Cell): Point[] {
+  const c = grid.cellToWorld(cell);
+  return [c, ...grid.cellPolygon(cell).map((v) => ({ x: c.x + (v.x - c.x) * 0.7, y: c.y + (v.y - c.y) * 0.7 }))];
+}
+
 /**
  * Células que um personagem vê de `origin`, até `radius` células, com as
  * paredes e portas fechadas bloqueando. Uma célula conta como vista se o
@@ -16,9 +22,7 @@ export function visibleCells(grid: GridSystem, origin: Point, radius: number, wa
   const near = blockers.filter((w) => distPointBox(origin, w) <= reach);
   const out: Cell[] = [];
   for (const cell of grid.cellsInRadius(start, radius)) {
-    const c = grid.cellToWorld(cell);
-    const samples: Point[] = [c, ...grid.cellPolygon(cell).map((v) => ({ x: c.x + (v.x - c.x) * 0.7, y: c.y + (v.y - c.y) * 0.7 }))];
-    if (samples.some((s) => near.every((w) => !crossesSegment(origin, s, w.a, w.b)))) out.push(cell);
+    if (cellSamples(grid, cell).some((s) => near.every((w) => !crossesSegment(origin, s, w.a, w.b)))) out.push(cell);
   }
   return out;
 }

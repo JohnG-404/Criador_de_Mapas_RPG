@@ -8,20 +8,21 @@ const MAX_OUTLINED = 3000;
 
 /** Área de efeito: células atingidas, contorno da forma e um anel com selo em cada token atingido. */
 export function drawEffectArea(g: Graphics, grid: GridSystem, area: EffectArea, tokens: readonly Token[], color: number | string, z: number) {
-  const { cells, outline } = area;
+  const { cells, outline, cut } = area;
   const trace = () => {
     if ('points' in outline) g.poly(outline.points.flatMap((p) => [p.x, p.y]));
     else g.circle(outline.center.x, outline.center.y, outline.radius);
   };
-  if (cells.length && cells.length <= MAX_OUTLINED) {
+  if (cut || (cells.length && cells.length <= MAX_OUTLINED)) {
     const polys = () => { for (const c of cells) g.poly(grid.cellPolygon(c).flatMap((p) => [p.x, p.y])); };
-    polys(); g.fill({ color, alpha: 0.32 });
-    polys(); g.stroke({ width: 1 / z, color, alpha: 0.8 });
+    if (cells.length) { polys(); g.fill({ color, alpha: 0.32 }); }
+    if (cells.length && cells.length <= MAX_OUTLINED) { polys(); g.stroke({ width: 1 / z, color, alpha: 0.8 }); }
   } else {
     trace(); g.fill({ color, alpha: 0.32 });
   }
-  trace(); g.stroke({ width: 6 / z, color: 0xffffff, alpha: 0.85, join: 'round' });
-  trace(); g.stroke({ width: 3 / z, color, join: 'round' });
+  // Cortada, o contorno fica mais leve: ele mostra o alcance, e as células, o que é atingido.
+  trace(); g.stroke({ width: (cut ? 4 : 6) / z, color: 0xffffff, alpha: cut ? 0.5 : 0.85, join: 'round' });
+  trace(); g.stroke({ width: (cut ? 2 : 3) / z, color, alpha: cut ? 0.7 : 1, join: 'round' });
   for (const t of tokens) {
     const r = (t.size * grid.cellSize * 0.9) / 2 + 3 / z;
     g.circle(t.x, t.y, r).stroke({ width: 7 / z, color: 0xffffff, alpha: 0.95 });

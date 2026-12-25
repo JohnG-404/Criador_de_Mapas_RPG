@@ -65,6 +65,39 @@ test('áreas de efeito: o mestre desenha, vê os atingidos e os jogadores acompa
   for (const p of [gm, tv]) await expect.poll(() => marks(p)).toEqual([]);
 });
 
+test('áreas de efeito: paredes e portas fechadas protegem quem está atrás delas', async ({ context }, info) => {
+  test.setTimeout(60_000);
+  const gm = await context.newPage();
+  await gm.goto('/');
+  await ready(gm);
+  await gm.keyboard.press('t');
+  for (const [c, r] of [[20, 15], [27, 15]] as const) { const p = await cell(gm, c, r); await gm.mouse.click(p.x, p.y); }
+  // Uma sala à vista e uma parede dentro de uma faixa com névoa.
+  await gm.evaluate(() => {
+    const { doc } = (window as unknown as { atlas: { editor: { doc: {
+      walls: { put(id: string, w: object): void; emit(): void }; fog: { set(c: number, r: number, v: number): void; flush(): void };
+    } } } }).atlas.editor;
+    const wall = (id: string, x0: number, y0: number, x1: number, y1: number, kind = 'wall') => doc.walls.put(id, { id, kind, a: { x: x0 * 32, y: y0 * 32 }, b: { x: x1 * 32, y: y1 * 32 } });
+    wall('n', 13, 11, 25, 11); wall('s', 13, 20, 25, 20); wall('o', 13, 11, 13, 20);
+    wall('l1', 25, 11, 25, 15); wall('p', 25, 15, 25, 16, 'door'); wall('l2', 25, 16, 25, 20);
+    wall('segredo', 16, 11, 16, 20);
+    for (let r = 11; r < 20; r++) for (let c = 15; c <= 16; c++) doc.fog.set(c, r, 1);
+    doc.fog.flush();
+    doc.walls.emit();
+  });
+  const tv = await context.newPage();
+  await tv.goto('/?jogador');
+  await ready(tv);
+  await gm.keyboard.press('m');
+  await gm.getByRole('radio', { name: 'Círculo' }).click();
+  await drag(gm, [21, 14], [29, 14]);
+  await expect(gm.getByTestId('area-hits')).toContainText('Atingidos: A');
+  await expect(gm.getByTestId('area-hits')).not.toContainText('A, B');
+  await expect.poll(() => marks(tv)).toEqual(['Mestre circle']);
+  await gm.screenshot({ path: info.outputPath('mestre-paredes.png') });
+  await tv.screenshot({ path: info.outputPath('jogadores-paredes.png') });
+});
+
 test('sala online no celular: os formatos cabem na tela e o dedo desenha a área', async ({ browser }, info) => {
   test.setTimeout(60_000);
   const context = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
