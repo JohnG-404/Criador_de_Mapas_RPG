@@ -25,8 +25,9 @@ test('nuvem: salva o mapa, abre pelo link em outra aba e atualiza', async ({ con
   // Outra aba abre pelo link.
   const other = await context.newPage();
   await other.goto(link.replace(/^https?:\/\/[^/]+/, ''));
-  await expect(other.locator('canvas[data-testid="map-canvas"]')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
+  // O aviso some em poucos segundos: confere antes de esperar o desenho do mapa.
   await expect(other.getByText(/Aberto da nuvem/)).toBeVisible();
+  await expect(other.locator('canvas[data-testid="map-canvas"]')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
   expect(new URL(other.url()).search).toBe('');
   expect(await other.evaluate(() => (window as unknown as Win).atlas.editor.doc.tokens.size)).toBe(1);
 

@@ -75,10 +75,10 @@ test('depois da primeira visita, abre sem internet com o mapa salvo', async ({ p
   const errors: string[] = [];
   page.on('requestfailed', (r) => errors.push(r.url()));
   await page.reload();
+  await expect(page.getByTestId('notice')).toContainText('Sem internet');
   await ready(page);
   await expect(page.getByTestId('map-info')).toContainText('Estalagem da Estrada');
   await expect(page.getByTestId('net-state')).toHaveText('Sem internet');
-  await expect(page.getByTestId('notice')).toContainText('Sem internet');
   // Partes que só carregam quando usadas.
   await fileAction(page, 'Exportar');
   await expect(page.getByRole('dialog')).toBeVisible();
