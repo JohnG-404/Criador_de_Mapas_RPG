@@ -39,6 +39,15 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Camadas de objetos e de terreno | Aba Camadas, **Nova camada de objetos** ou **Nova camada de terreno** (até 20 por mapa). Clique no nome para trabalhar nela: pincel, borracha, balde e objetos novos vão para a camada **em uso**. Duplo clique renomeia, e o menu **⋯** muda a ordem e apaga. A **opacidade** vale também para os jogadores e nas exportações; o nome só você vê. Para levar um objeto a outra camada, selecione-o e troque a **Camada** nas opções. Na vista 3D os objetos ficam sempre opacos e somem só com opacidade 0. Versões do app sem camadas livres abrem o mapa, mas juntam os objetos numa camada só e perdem o terreno das outras se salvarem |
 | Ver em 3D | Botão **3D**: paredes com altura (baixa, média ou alta), portas, árvores, móveis, pedras e outros objetos com modelos 3D, água afundada e tokens como miniaturas (**Com corpo**, com o personagem em pé, ou **Peão**, com o retrato; tokens com imagem própria ficam sempre no peão). Arraste para girar, botão direito move, roda aproxima. Os rótulos ficam no chão e viram para quem olha; as áreas de efeito da Régua e as dos jogadores aparecem ao vivo (para mudar a sua, volte ao 2D). Só o mestre abre a vista 3D, e ela mostra tudo, inclusive o que está na Névoa de guerra. `Esc` ou **Voltar ao 2D** fecha |
 
+## Toque (tablet e celular)
+
+| Gesto | O que faz |
+|---|---|
+| Um dedo | Usa a ferramenta escolhida. Com **Selecionar**, arrasta um item; num espaço vazio, move o mapa |
+| Dois dedos | Movem o mapa e dão zoom, com qualquer ferramenta. O que o primeiro dedo tiver começado a desenhar é desfeito |
+| Segurar e arrastar | Com **Selecionar**, seleciona uma área, mesmo começando em cima de um item. Um anel aparece em volta do dedo quando já dá para arrastar |
+| Segurar num item | Com **Selecionar**, abre o menu do item: girar (objetos e rótulos), duplicar, copiar e apagar. Dentro de uma área selecionada, o menu vale para a área toda. Num espaço vazio, aparece **Colar aqui** se houver algo copiado |
+
 ## Personagens, névoa, luz e notas
 
 | Ação | Como |

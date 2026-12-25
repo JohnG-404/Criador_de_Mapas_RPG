@@ -321,7 +321,7 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
     return (
       <section>
         <h2>Seleção</h2>
-        <p className="help">Clique num objeto, token, rótulo, nota, passagem, estrada ou rio para selecionar e arraste para mover. Arraste num espaço vazio para selecionar uma área. Clique numa porta para abrir ou fechar.</p>
+        <p className="help">Clique num objeto, token, rótulo, nota, passagem, estrada ou rio para selecionar e arraste para mover. Arraste num espaço vazio para selecionar uma área. Clique numa porta para abrir ou fechar. No toque: um dedo no vazio move o mapa, segurar e arrastar seleciona uma área, e segurar num item abre o menu dele.</p>
       </section>
     );
   }

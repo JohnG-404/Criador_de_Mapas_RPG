@@ -32,7 +32,7 @@ export function PasteBar({ editor, clip }: { editor: Editor; clip: Clip }) {
   const layers = blocked.layers.map((id) => editor.layerName(id));
   return (
     <div className="paste-bar" role="status" data-testid="paste-bar">
-      <p><strong>Colando {clipSummary(clip)}.</strong> Clique no mapa para soltar. <kbd>Shift</kbd> + clique solta e continua.</p>
+      <p><strong>Colando {clipSummary(clip)}.</strong> Clique ou toque no mapa para soltar. <kbd>Shift</kbd> + clique solta e continua.</p>
       {blocked.grid && <p className="paste-warn">Terreno, relevo e paredes ficam de fora: este mapa tem outro tipo de grid.</p>}
       {layers.length > 0 && <p className="paste-warn">Ficam de fora as camadas ocultas ou travadas: {layers.join(', ')}.</p>}
       <div className="row-buttons">
