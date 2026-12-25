@@ -1174,7 +1174,7 @@ export class MapView {
   /** Desenha a área com os tokens atingidos e devolve a etiqueta, que fica fora da área (null sem tamanho ainda). */
   private drawAreaOfEffect(g: Graphics, shape: AreaShape, a: Point, b: Point, color: number | string): { text: string; at: Point } | null {
     const visible = this.editor.getState().layers.tokens.visible;
-    const hits = describeArea(this.doc, shape, a, b, (t) => {
+    const hits = describeArea(this.doc, shape, a, b, this.mode, (t) => {
       if (!visible || this.mode !== 'player') return visible;
       // O destaque não pode entregar um inimigo escondido. O mapa do jogador é recriado a cada edição.
       if (this.sight?.doc !== this.doc) this.sight = { doc: this.doc, shown: shownToPlayers(this.doc) };

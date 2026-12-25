@@ -4,7 +4,7 @@ import { sideTab } from './ui';
 type P = { x: number; y: number };
 type Layer = { put(id: string, o: unknown): void; emit(): void };
 type Editor = {
-  doc: { id: string; labels: Layer; tokens: Layer; grid: { cellToWorld(c: { col: number; row: number }): P } };
+  doc: { id: string; labels: Layer; tokens: Layer; walls: Layer; grid: { cellToWorld(c: { col: number; row: number }): P } };
   setTool(t: string): void; setRulerShape(s: string | null): void; setMarks(m: unknown[]): void;
   pointerDown(p: P): void; pointerMove(p: P): void; pointerUp(): void;
 };
@@ -46,6 +46,13 @@ test('vista 3D mostra os rótulos e as áreas de efeito do mestre e dos jogadore
   });
   await expect(canvas).toHaveAttribute('data-areas', 'Cone de 9 m (30 pés) · 1 token|Ana · Raio de 4,5 m (15 pés) · 1 token');
   await page.screenshot({ path: info.outputPath('3d.png') });
+
+  // Uma parede entre a origem e o token segura a área também aqui.
+  await edit(page, (e) => {
+    e.doc.walls.put('w', { id: 'w', kind: 'wall', a: { x: 19 * 32, y: 0 }, b: { x: 19 * 32, y: 40 * 32 } });
+    e.doc.walls.emit();
+  });
+  await expect(canvas).toHaveAttribute('data-areas', 'Cone de 9 m (30 pés)|Ana · Raio de 4,5 m (15 pés) · 1 token');
 
   await sideTab(page, 'Camadas');
   await page.getByRole('button', { name: 'Ocultar Rótulos' }).click();

@@ -29,7 +29,7 @@ export interface AreaMark {
 type Height = (x: number, z: number) => number;
 
 /** Folga acima do chão, em células: evita que o desenho pisque com ele. */
-const LIFT = 0.04;
+const LIFT = 0.05;
 /** Quanto do desenho aparece através das paredes, objetos e miniaturas. */
 const GHOST = 0.3;
 const FILL_ALPHA = 0.32;
@@ -96,6 +96,8 @@ export class Overlays3D {
     // Etiquetas e selos têm tamanho fixo na tela, como no 2D.
     const k = (2 * Math.tan((camera.fov * Math.PI) / 360)) / viewHeight;
     for (const s of this.pixelSprites) s.sprite.scale.set(s.w * k, s.h * k, 1);
+    // O three.js só atualiza a matriz da câmera ao desenhar, e o giro do texto é decidido antes.
+    camera.updateMatrixWorld();
     this.up.setFromMatrixColumn(camera.matrixWorld, 1).setY(0).normalize();
     for (const t of this.texts) {
       const flipped = labelFlipped(t.label.rot, this.up, t.flipped);
@@ -136,7 +138,7 @@ export class Overlays3D {
 
   /** Desenha a área e devolve o texto da etiqueta (null sem tamanho ainda). */
   private addArea(doc: MapDocument, m: AreaMark): string | null {
-    const hits = describeArea(doc, m.shape, m.a, m.b, () => this.showTokens);
+    const hits = describeArea(doc, m.shape, m.a, m.b, 'gm', () => this.showTokens);
     if (!hits) return null;
     const { area, tokens } = hits;
     const cell = doc.grid.cellSize;
@@ -147,14 +149,16 @@ export class Overlays3D {
     this.addTwice(this.areas, 4, (extra) => new Mesh(fill, new MeshBasicMaterial({ ...flat, ...extra })), FILL_ALPHA);
     if (edges) this.addTwice(this.areas, 4, (extra) => new LineSegments(edges, new LineBasicMaterial({ ...flat, ...extra })), 0.8);
 
-    const ring = (path: Point[], widths: [number, number]) => {
+    const ring = (path: Point[], widths: [number, number], alpha: [number, number] = [1, 1]) => {
       const g = new LineSegmentsGeometry();
       g.setPositions(drapeLoop(path.map((p) => ({ x: p.x / cell, y: p.y / cell })), height, !this.flat));
       for (const [i, c] of [new Color(0xffffff), color].entries()) {
-        this.addTwice(this.areas, 5, (extra) => new LineSegments2(g, new LineMaterial({ color: c, linewidth: widths[i], toneMapped: false, ...extra })), 1);
+        this.addTwice(this.areas, 5, (extra) => new LineSegments2(g, new LineMaterial({ color: c, linewidth: widths[i], toneMapped: false, ...extra })), alpha[i]);
       }
     };
-    ring('points' in area.outline ? area.outline.points : circle(area.outline.center, area.outline.radius), [6, 3]);
+    // Cortada por paredes, o contorno fica mais leve: ele mostra o alcance, e as células, o que é atingido.
+    const outline = 'points' in area.outline ? area.outline.points : circle(area.outline.center, area.outline.radius);
+    if (area.cut) ring(outline, [4, 2], [0.5, 0.7]); else ring(outline, [6, 3]);
     for (const t of tokens) {
       const r = t.size * cell * 0.5;
       ring(circle(t, r, 40), [7, 3.5]);
@@ -170,9 +174,11 @@ export class Overlays3D {
   }
 
   /** Uma vez o que está à vista e outra, mais fraco, o que algo encobre. */
-  private addTwice(to: Group, order: number, make: (extra: { transparent: true; opacity: number; depthWrite: false; depthFunc?: typeof GreaterDepth }) => Mesh | LineSegments, opacity: number) {
-    const seen = make({ transparent: true, opacity, depthWrite: false });
-    const hidden = make({ transparent: true, opacity: opacity * GHOST, depthWrite: false, depthFunc: GreaterDepth });
+  private addTwice(to: Group, order: number, make: (extra: { transparent: true; opacity: number; depthWrite: false; polygonOffset: true; polygonOffsetFactor: number; polygonOffsetUnits: number; depthFunc?: typeof GreaterDepth }) => Mesh | LineSegments, opacity: number) {
+    // O deslocamento evita que o chão, dividido em triângulos diferentes, fure o desenho nas encostas.
+    const common = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 } as const;
+    const seen = make({ ...common, opacity });
+    const hidden = make({ ...common, opacity: opacity * GHOST, depthFunc: GreaterDepth });
     seen.renderOrder = hidden.renderOrder = order;
     // As ordens de desenho já separam as peças; a ordem de criação desempata dentro de cada uma.
     to.add(hidden, seen);

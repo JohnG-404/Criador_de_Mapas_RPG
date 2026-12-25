@@ -11,19 +11,19 @@ describe('áreas de efeito no 3D', () => {
     const at = (col: number, row: number) => d.grid.cellToWorld({ col, row });
     const put = (id: string, col: number, row: number) => d.tokens.put(id, { id, name: id, ...at(col, row), size: 1, color: '#fff' });
     put('a', 6, 5); put('b', 7, 5); put('longe', 15, 12);
-    const area = describeArea(d, 'circle', at(5, 5), at(8, 5), () => true)!;
+    const area = describeArea(d, 'circle', at(5, 5), at(8, 5), 'gm', () => true)!;
     expect(area.tokens.map((t) => t.id)).toEqual(['a', 'b']);
     expect(area.text).toBe('Raio de 4,5 m (15 pés) · 2 tokens');
-    const one = describeArea(d, 'circle', at(5, 5), at(8, 5), (t) => t.id !== 'b')!;
+    const one = describeArea(d, 'circle', at(5, 5), at(8, 5), 'gm', (t) => t.id !== 'b')!;
     expect(one.tokens.map((t) => t.id)).toEqual(['a']);
     expect(one.text).toMatch(/ · 1 token$/);
-    expect(describeArea(d, 'circle', at(5, 5), at(5, 5), () => true)).toBeNull();
+    expect(describeArea(d, 'circle', at(5, 5), at(5, 5), 'gm', () => true)).toBeNull();
   });
 
   it.each(['square', 'hex'] as const)('cobre a superfície das células, virada para cima (%s)', (kind) => {
     const d = doc(kind);
     const at = (col: number, row: number) => d.grid.cellToWorld({ col, row });
-    const { area } = describeArea(d, 'circle', at(8, 8), at(11, 8), () => true)!;
+    const { area } = describeArea(d, 'circle', at(8, 8), at(11, 8), 'gm', () => true)!;
     const p = areaCells(d, area, (x) => x * 0.1, true).fill.attributes.position;
     let sum = 0;
     for (let i = 0; i < p.count; i += 3) {
