@@ -35,7 +35,8 @@ const SINGLE_KEY: Shortcut[] = [
   ...TOOLS.map((t): Shortcut => [[t.key.toUpperCase()], t.name]),
   [['1', '9'], 'Escolher terreno (1 a 9)'],
   [['[', ']'], 'Diminuir e aumentar o pincel ou a seleção'],
-  [['R', 'Shift+R'], 'Girar a seleção'],
+  [['R', 'Shift+R'], 'Girar a seleção ou o que está sendo colado'],
+  [['Shift+H', 'Shift+V'], 'Espelhar a seleção ou o que está sendo colado (na horizontal e na vertical)'],
   [['+', '−'], 'Aumentar e diminuir o zoom'],
   [['0'], 'Enquadrar o mapa'],
 ];

@@ -36,7 +36,7 @@ export class PropBuilder {
       if (p.asset === 'tocha' && p.height > 0) { push('torch', p); continue; }
       if (models.has(p.asset)) { push(`model|${p.asset}`, p); continue; }
       if (!tex.get(p.asset)) continue;
-      if (p.height <= 0) { push(`flat|${p.asset}`, p); continue; }
+      if (p.height <= 0) { push(`${p.flip ? 'flat-flip' : 'flat'}|${p.asset}`, p); continue; }
       if (p.trunk) push('trunk', p);
       const ratio = p.base > 0 ? (p.base / p.height).toFixed(2) : '0';
       push(`slices|${p.asset}|${sliceCount(p.height)}|${ratio}|${p.trunk ? 1 : 0}`, p);
@@ -47,7 +47,7 @@ export class PropBuilder {
       if (kind === 'torch') out.push(...this.torches(list));
       else if (kind === 'model') out.push(...this.modelled(models.get(asset)!, list));
       else if (kind === 'trunk') out.push(this.trunks(list));
-      else if (kind === 'flat') out.push(this.flats(asset, list, tex.get(asset)!));
+      else if (kind === 'flat' || kind === 'flat-flip') out.push(this.flats(asset, list, tex.get(asset)!, kind === 'flat-flip'));
       else out.push(...this.sliced(asset, Number(n), Number(ratio), trunk === '1', list, tex.get(asset)!));
     }
     return out;
@@ -117,8 +117,13 @@ export class PropBuilder {
     }, true, false);
   }
 
-  private flats(asset: string, list: Prop[], tex: Texture): InstancedMesh {
-    const geo = this.geometry('flat', () => new PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+  private flats(asset: string, list: Prop[], tex: Texture, flip: boolean): InstancedMesh {
+    const geo = this.geometry(flip ? 'flat-flip' : 'flat', () => {
+      const g = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+      const uv = g.attributes.uv;
+      if (flip) for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+      return g;
+    });
     const mat = this.material(`flat|${asset}`, () => new MeshStandardMaterial({
       map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2,
     }));

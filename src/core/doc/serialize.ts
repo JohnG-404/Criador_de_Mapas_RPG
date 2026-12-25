@@ -154,7 +154,7 @@ export function parseMap(text: string | MapFile): MapDocument {
   for (const ob of arr(f.objects)) {
     if (typeof ob?.id === 'string' && assets.has(ob.asset) && finite(ob.x) && finite(ob.y)) {
       const sheet = sheetOf(doc.sheets, ob);
-      doc.objects.put(ob.id, { id: ob.id, asset: ob.asset, x: ob.x, y: ob.y, rot: finite(ob.rot) ? ob.rot : 0, scale: finite(ob.scale) && ob.scale > 0 ? ob.scale : 1, ...lightField(ob.light), ...glowField(ob.glow), ...(isBaseSheet(sheet) ? {} : { sheet }) });
+      doc.objects.put(ob.id, { id: ob.id, asset: ob.asset, x: ob.x, y: ob.y, rot: finite(ob.rot) ? ob.rot : 0, scale: finite(ob.scale) && ob.scale > 0 ? ob.scale : 1, ...(ob.flip === true ? { flip: true } : {}), ...lightField(ob.light), ...glowField(ob.glow), ...(isBaseSheet(sheet) ? {} : { sheet }) });
     }
   }
   for (const t of arr(f.tokens)) {

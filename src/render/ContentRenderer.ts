@@ -461,6 +461,7 @@ export class ContentRenderer {
       if (!s) continue;
       s.width = a.w * cell * o.scale;
       s.height = a.h * cell * o.scale;
+      s.scale.x = Math.abs(s.scale.x) * (o.flip ? -1 : 1);
       s.rotation = (o.rot * Math.PI) / 180;
       s.position.set(o.x, o.y);
     }

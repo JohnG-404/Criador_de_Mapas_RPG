@@ -1,5 +1,6 @@
 import { AREA_KINDS, type Editor, type EditorState } from '../editor/Editor';
 import { clipCounts, type Clip } from '../editor/clipboard';
+import { TransformButtons } from './TransformButtons';
 import { KIND_NAMES } from './AreaSelectionPanel';
 
 /** "12 células, 3 objetos e 1 token". */
@@ -35,6 +36,7 @@ export function PasteBar({ editor, clip }: { editor: Editor; clip: Clip }) {
       <p><strong>Colando {clipSummary(clip)}.</strong> Clique ou toque no mapa para soltar. <kbd>Shift</kbd> + clique solta e continua.</p>
       {blocked.grid && <p className="paste-warn">Terreno, relevo e paredes ficam de fora: este mapa tem outro tipo de grid.</p>}
       {layers.length > 0 && <p className="paste-warn">Ficam de fora as camadas ocultas ou travadas: {layers.join(', ')}.</p>}
+      <TransformButtons editor={editor} />
       <div className="row-buttons">
         <button onClick={() => editor.dropPaste()}>Soltar aqui (Enter)</button>
         <button onClick={() => editor.cancelPaste()}>Cancelar (Esc)</button>

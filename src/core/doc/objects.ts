@@ -12,6 +12,8 @@ export interface MapObject extends Item {
   /** Graus, sentido horário. */
   rot: number;
   scale: number;
+  /** Desenho espelhado (esquerda com direita, antes de girar). */
+  flip?: boolean;
   /** Luz própria. Ausente = a padrão do catálogo (só tocha, fogueira e lareira têm), ver lighting.ts. */
   light?: LightSpec;
   /** Brilho de magia. Ausente = o padrão do catálogo (só o círculo mágico tem), ver effects.ts. */

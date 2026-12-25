@@ -45,6 +45,8 @@ export interface Prop {
   w: number;
   d: number;
   rotY: number;
+  /** Desenho espelhado (só nos objetos rentes ao chão, como as imagens próprias). */
+  flip?: boolean;
   /** Altura do volume (0 = rente ao chão). */
   height: number;
   /** Altura onde o volume começa (copa da árvore fica no alto). */
@@ -223,6 +225,7 @@ export function buildSceneData(doc: MapDocument, wallHeight: WallHeight = 'media
     const p: Prop = {
       id: o.id, asset: o.asset, x: o.x / cell, z: o.y / cell, w, d,
       rotY: (-o.rot * Math.PI) / 180, height: 0, base: 0, ground: surface(o.x, o.y),
+      ...(o.flip ? { flip: true } : {}),
     };
     if (o.asset === 'arvore') {
       p.base = 1.25 * o.scale;
