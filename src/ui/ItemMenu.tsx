@@ -29,6 +29,12 @@ export function ItemMenu({ editor, state, menu, onClose }: {
     if (menu.target === 'item' && (layer === 'objects' || layer === 'labels')) {
       items.push({ id: 'rotate', label: 'Girar 45°', icon: 'redo', keepOpen: true, onSelect: () => editor.rotateSelection(45) });
     }
+    if (menu.target === 'area') {
+      items.push({ id: 'turn', label: `Girar ${editor.turnStep}°`, icon: 'redo', keepOpen: true, onSelect: () => { editor.transform('cw'); } });
+    }
+    if (menu.target === 'area' || layer === 'objects') {
+      items.push({ id: 'flip', label: 'Espelhar', icon: 'flip', keepOpen: true, onSelect: () => { editor.transform('flip-x'); } });
+    }
     items.push(
       { id: 'duplicate', label: 'Duplicar', icon: 'layers', onSelect: () => placeHere(() => editor.duplicateSelection(), true) },
       { id: 'copy', label: 'Copiar', icon: 'scroll', onSelect: () => { editor.copySelection(); } },

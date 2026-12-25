@@ -42,6 +42,12 @@ export function useShortcuts(editor: Editor, enabled: boolean) {
         else if ((e.key === 'Delete' || e.key === 'Backspace') && editor.hasSelection) { editor.deleteSelection(); e.preventDefault(); }
         return;
       }
+      // Com algo selecionado ou sendo colado, Shift+H e Shift+V espelham em vez de trocar de ferramenta.
+      if (editor.canTransform) {
+        const { placing, area } = editor.getState();
+        const op = e.shiftKey && key === 'h' ? 'flip-x' : e.shiftKey && key === 'v' ? 'flip-y' : key === 'r' && (placing || area) ? (e.shiftKey ? 'ccw' : 'cw') : null;
+        if (op) { editor.transform(op); e.preventDefault(); return; }
+      }
       const tool = TOOLS.find((x) => x.key === key);
       if (tool) { editor.setTool(tool.id); e.preventDefault(); return; }
       const n = Number(e.key);

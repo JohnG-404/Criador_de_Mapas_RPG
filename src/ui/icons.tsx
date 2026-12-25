@@ -9,6 +9,7 @@ export const ICONS = {
   download: 'M12 3v12M7.5 10.5 12 15l4.5-4.5M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2',
   undo: 'M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-3',
   redo: 'M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h3',
+  flip: 'M12 3v18M9 7v10H3zM15 7v10h6z',
   frame: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   players: 'M3 5h18v11H3zM8 20h8M12 16v4',
   eye: 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z',

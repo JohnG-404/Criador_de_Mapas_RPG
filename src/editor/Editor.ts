@@ -22,7 +22,11 @@ import { PaintCommand } from '../core/history/PaintCommand';
 import { floodFill } from '../core/tools/floodFill';
 import { strokeCells } from '../core/tools/strokeCells';
 import { cellsRect, constrainCell, nearestCell, roundRoomSegments, shapeCells, squarePoint, type PaintShape, type WallShape } from '../core/tools/shapes';
+import { DEFAULT_SCATTER, scatterIn, type ScatterSettings } from '../core/tools/scatter';
+import { createRng, type Rng } from '../core/procgen/rng';
 import { makeClip, type Clip, type ClipCell } from './clipboard';
+import { boundsOf, isFlip, transformInPlace, transformRect, turnStep, type Transform, type TransformOp } from '../core/tools/transform';
+import { transformClip, transformItem, transformWall, turnObject } from './transformItems';
 import { snapAreaOrigin, type AreaShape } from '../core/tools/effectArea';
 import { cleanSheet, tokenTemplate, type TokenSheet } from '../core/doc/tokenTemplates';
 import { InitiativeCommand, nextTurn, prevTurn, pruneEntries, removeEntry, upsertEntries, EMPTY_INITIATIVE, type Initiative } from '../core/doc/initiative';
@@ -105,6 +109,8 @@ export interface AreaSelection {
   paths: string[];
   /** Itens que já estavam onde a área foi solta e ficaram por baixo (não foram movidos). */
   covered?: { layer: SelectableLayer; id: string }[];
+  /** Grid hexagonal: célula em volta da qual a área já girou, para uma volta inteira terminar onde começou. */
+  pivot?: Point;
 }
 
 /** O que a visualização desenha por cima do mapa durante um gesto. */
@@ -183,6 +189,8 @@ export interface EditorState {
   wallShape: WallShape;
   showGrid: boolean;
   objectAsset: string;
+  /** Pincel de objetos da ferramenta Objeto. */
+  scatter: ScatterSettings;
   /** O que a ferramenta Estrada e rio desenha. */
   pathMode: PathMode;
   /** Piso das próximas estradas. */
@@ -254,6 +262,10 @@ export class Editor {
   private listeners = new Set<() => void>();
   private replaceListeners = new Set<(old: Campaign) => void>();
   private stroke: { cmd: PaintCommand; last: Point; value: number; elev?: { mode: ElevMode; amounts: Map<number, number>; target: number } } | null = null;
+  /** Espalhando (ou, com Alt, tirando) objetos: células por onde o pincel já passou neste traço. */
+  private scatterDrag: { cmd: ItemsCommand<MapObject>; changes: Map<string, MapObject | null>; seen: Set<number>; last: Point; erase: boolean } | null = null;
+  /** Sorteio do pincel de objetos (os testes trocam por um com semente fixa). */
+  scatterRng: Rng = createRng(Math.floor(Math.random() * 2 ** 32));
   private wallDrag: { start: Point; end: Point; shape: WallShape } | null = null;
   /** Forma em andamento (Pincel ou Borracha), de célula a célula. */
   private shapeDrag: { shape: Exclude<PaintShape, 'free'>; a: Cell; b: Cell; value: number } | null = null;
@@ -282,6 +294,7 @@ export class Editor {
   private hoverAlt = false;
   overlay: Overlay = { wallPreview: null, doorPreview: null, eraseTarget: null, pathPreview: null, erasePath: null, ruler: null, marquee: null, shape: null, size: null, ghost: null };
   private overlayListeners = new Set<() => void>();
+  private warnListeners = new Set<(text: string) => void>();
   /** Movimentos de jogadores a desenhar por cima do mapa. */
   guides: MoveGuide[] = [];
   /** Pontos e réguas dos jogadores, desenhados por cima do mapa. */
@@ -302,6 +315,7 @@ export class Editor {
       wallShape: 'line',
       showGrid: true,
       objectAsset: OBJECT_ASSETS[0].key,
+      scatter: DEFAULT_SCATTER,
       pathMode: 'road',
       roadTerrain: ROAD_TERRAINS[0],
       pathWidths: { road: [1.5, 1.5], river: [1, 3] },
@@ -349,6 +363,13 @@ export class Editor {
     });
   }
 
+  /** Avisos curtos para mostrar a quem edita (algo pedido que não deu para fazer). */
+  onWarn(fn: (text: string) => void) {
+    this.warnListeners.add(fn);
+    return () => { this.warnListeners.delete(fn); };
+  }
+  private warn(text: string) { this.warnListeners.forEach((fn) => fn(text)); }
+
   // ---- estado observável (usado pelo React via useSyncExternalStore)
   getState = () => this.state;
   subscribe = (fn: () => void) => {
@@ -368,13 +389,26 @@ export class Editor {
     this.refreshOverlay();
   }
   setObjectAsset(objectAsset: string) { this.set({ objectAsset, tool: 'object' }); }
+  setScatter(patch: Partial<ScatterSettings>) {
+    this.endGestures();
+    this.set({ scatter: { ...this.state.scatter, ...patch } });
+    this.refreshOverlay();
+  }
+  /** Põe ou tira um objeto da mistura que o pincel espalha. */
+  toggleScatterAsset(key: string) {
+    const { assets } = this.state.scatter;
+    this.setScatter({ assets: assets.includes(key) ? assets.filter((k) => k !== key) : [...assets, key] });
+  }
+  /** Objetos da mistura que existem neste mapa (uma imagem própria pode ser de outro). */
+  get scatterAssets() { return this.state.scatter.assets.filter((k) => OBJECT_ASSETS.some((a) => a.key === k) || this.doc.assets.get(k)); }
 
   /** Adiciona uma imagem do usuário à paleta de objetos deste mapa e a escolhe. */
   importAsset(asset: { name: string; data: string; w: number; h: number }) {
     const key = newId(CUSTOM_ASSET_PREFIX);
     this.doc.assets.put(key, { id: key, key, ...asset });
     this.doc.assets.emit();
-    this.setObjectAsset(key);
+    if (this.state.tool === 'object' && this.state.scatter.on) this.toggleScatterAsset(key);
+    else this.setObjectAsset(key);
     return key;
   }
   setPaintShape(paintShape: PaintShape) { this.endGestures(); this.set({ paintShape }); }
@@ -929,14 +963,17 @@ export class Editor {
     const t = this.state.tool;
     // Retângulo e círculo começam numa célula só; o tamanho vira a grossura da borda.
     if ((t === 'brush' || t === 'eraser') && (this.state.paintShape === 'rect' || this.state.paintShape === 'ellipse')) return 0;
-    return t === 'brush' || t === 'eraser' || t === 'fog' || t === 'elevation' ? this.state.brushSize - 1 : 0;
+    return t === 'brush' || t === 'eraser' || t === 'fog' || t === 'elevation' || this.scattering ? this.state.brushSize - 1 : 0;
   }
+
+  /** A ferramenta atual é o pincel que espalha objetos? */
+  get scattering() { return this.state.tool === 'object' && this.state.scatter.on; }
 
   /** Células que a ferramenta afetaria se o usuário clicasse aqui (para a prévia). */
   previewCells(cell: Cell): Cell[] {
     if (this.shapeDrag) return [];
     const t = this.state.tool;
-    if ((t !== 'brush' && t !== 'eraser' && t !== 'bucket' && t !== 'fog' && t !== 'elevation') || !this.toolLayerEditable) return [];
+    if ((t !== 'brush' && t !== 'eraser' && t !== 'bucket' && t !== 'fog' && t !== 'elevation' && !this.scattering) || !this.toolLayerEditable) return [];
     return this.doc.grid.cellsInRadius(cell, this.brushRadius);
   }
 
@@ -970,6 +1007,7 @@ export class Editor {
       this.refreshOverlay();
       return;
     }
+    if (this.scattering) return this.startScatter(p, this.state.scatter.erase !== !!mods.alt);
     if (tool === 'object') return this.placeObject(p, !!mods.shift);
     if (tool === 'token') return this.placeToken(p);
     if (tool === 'light') return this.lightAt(p);
@@ -1023,6 +1061,10 @@ export class Editor {
   pointerMove(p: Point, mods: PointerMods = {}) {
     if (this.paste) return this.movePaste(p);
     if (this.pathDrag) return this.dragPath(p, mods);
+    if (this.scatterDrag) {
+      this.scatterTo(p);
+      return;
+    }
     if (this.shapeDrag) return this.dragShape(p, !!mods.shift);
     if (this.wallDrag) {
       const { grid } = this.doc;
@@ -1056,6 +1098,7 @@ export class Editor {
       if (this.paste.pressed) { this.paste.pressed = false; this.dropPaste(!!mods.shift); }
       return;
     }
+    if (this.scatterDrag) return this.finishScatter();
     if (this.shapeDrag) return this.finishShape();
     if (this.pathDrag) return this.finishPath();
     if (this.wallDrag) return this.finishWall();
@@ -1082,7 +1125,7 @@ export class Editor {
     this.refreshOverlay();
   }
 
-  get isStroking() { return this.stroke !== null || this.shapeDrag !== null || this.pathDrag !== null || this.wallDrag !== null || this.moveDrag !== null || this.boxDrag !== null || this.groupDrag !== null; }
+  get isStroking() { return this.stroke !== null || this.scatterDrag !== null || this.shapeDrag !== null || this.pathDrag !== null || this.wallDrag !== null || this.moveDrag !== null || this.boxDrag !== null || this.groupDrag !== null; }
 
   /** Há um gesto em andamento, contando a régua. */
   get gestureActive() { return this.isStroking || this.rulerDrag !== null; }
@@ -1765,7 +1808,7 @@ export class Editor {
     if (d.walls.length) this.doc.walls.emit();
     d.moved = dx !== 0 || dy !== 0;
     const area = this.state.area;
-    if (area) this.set({ area: { ...area, rect: { ...d.rect, x: d.rect.x + dx, y: d.rect.y + dy }, cells: this.shiftCells(d.cells, dx, dy), elevation: this.shiftCells(d.elevation, dx, dy), covered: [] } });
+    if (area) this.set({ area: { ...area, rect: { ...d.rect, x: d.rect.x + dx, y: d.rect.y + dy }, cells: this.shiftCells(d.cells, dx, dy), elevation: this.shiftCells(d.elevation, dx, dy), covered: [], pivot: undefined } });
   }
 
   private finishGroup() {
@@ -1799,22 +1842,142 @@ export class Editor {
       extra.push(this.areaMoveCommand({ rect: d.rect, cells: d.cells, elevation: d.elevation }, { rect, cells, elevation }));
     }
     this.commitGroup('Mover seleção', [...groups].map(([l, changes]) => ({ layer: this.layerOf(l), changes })), extra, wallChanges);
-    // Avisa o que já estava no lugar de destino e ficou por baixo.
-    const area = this.state.area;
-    if (area) {
-      const under = this.areaInRect(area.rect);
-      // Estradas e rios passam por baixo de tudo: não contam como cobertos.
-      const covered = ITEM_LAYERS.filter((l) => l !== 'paths')
-        .flatMap((l) => under[l].filter((id) => !area[l].includes(id)).map((id) => ({ layer: l, id })));
-      this.set({ area: { ...area, covered } });
+    this.markCovered();
+  }
+
+  // ---- espelhar e girar
+  /** Dá para espelhar ou girar o que está selecionado (ou sendo colado)? */
+  get canTransform() { return this.state.placing !== null || this.state.area !== null || this.selectedObject() !== undefined; }
+
+  /** Graus de um passo de giro da área neste mapa. */
+  get turnStep() { return turnStep(this.state.placing?.grid ?? this.doc.grid.kind); }
+
+  /**
+   * Espelha ou gira o que está sendo colado, a seleção em área (com o filtro
+   * dela, no próprio lugar) ou o objeto selecionado. Devolve false se não deu.
+   */
+  transform(op: TransformOp): boolean {
+    if (this.paste && this.state.placing) {
+      const { ref } = this.state.placing;
+      const at = { x: ref.x + this.paste.delta.x, y: ref.y + this.paste.delta.y };
+      this.set({ placing: transformClip(this.state.placing, op, this.doc.grid.cellSize) });
+      this.movePaste(at);
+      return true;
     }
+    this.endGestures();
+    if (this.state.area) return this.transformArea(this.state.area, op);
+    const o = this.selectedObject();
+    if (!o) return false;
+    this.commit(this.doc.objects, isFlip(op) ? 'Espelhar objeto' : 'Girar objeto', [[o.id, { ...o, ...turnObject(o, { op, angle: op === 'cw' ? 90 : -90 }) }]]);
+    return true;
+  }
+
+  private transformArea(area: AreaSelection, op: TransformOp): boolean {
+    const { doc } = this;
+    const { grid } = doc;
+    const items = ITEM_LAYERS.flatMap((layer) => this.activeIds(area, layer).map((id) => ({ layer, item: this.layerOf(layer).get(id)! }))).filter((i) => i.item);
+    const walls = this.activeWalls(area).map((id) => doc.walls.get(id)).filter((w): w is WallSegment => !!w);
+    const cells = this.activeCells(area);
+    const relief = this.activeElevation(area);
+    if (!items.length && !walls.length && !cells.length && !relief.length) return false;
+    const centers = (list: Cell[]) => list.map((c) => grid.cellToWorld(c));
+    const loose = items.filter((i) => i.layer !== 'paths').map((i) => i.item);
+    const points = area.cells.length ? centers(area.cells) : [...centers(area.elevation), ...loose, ...walls.map((w) => ({ x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 }))];
+    const t = transformInPlace(grid, op, area.rect, points, area.pivot);
+    if (!t) {
+      this.warn('A seleção não cabe no mapa depois de girar. Escolha uma área menor ou mais longe da borda.');
+      return false;
+    }
+    const label = isFlip(op) ? 'Espelhar seleção' : 'Girar seleção';
+    const moved = (list: Cell[]) => list.map((c) => grid.worldToCell(t.map(grid.cellToWorld(c)))).filter((c): c is Cell => c !== null);
+
+    const extra: Command[] = [];
+    if (cells.length) {
+      const { terrain } = this;
+      const base = terrain === doc.terrain;
+      extra.push(this.transformCells(terrain, cells, t, EMPTY, base ? this.surroundingValue(terrain, cells, EMPTY) : EMPTY, base, label));
+    }
+    if (relief.length) {
+      // As células planas da caixa trocam de lugar com as altas, senão o morro ficaria nos dois lados.
+      const all = area.cells.length ? area.cells : this.areaInRect(area.rect).cells;
+      const flat = all.filter((c) => doc.elevation.getCell(c) === ELEV_ZERO);
+      const list = [...relief, ...flat];
+      extra.push(this.transformCells(doc.elevation, list, t, ELEV_ZERO, this.surroundingValue(doc.elevation, list, ELEV_ZERO), false, label));
+    }
+
+    const map = grid.worldBounds();
+    const inMap = (p: Point) => ({ x: Math.min(map.width - 0.01, Math.max(0, p.x)), y: Math.min(map.height - 0.01, Math.max(0, p.y)) });
+    const groups = new Map<SelectableLayer, [string, AreaItem][]>();
+    for (const { layer, item } of items) {
+      const next = transformItem(layer, item, t);
+      if (layer === 'tokens' && grid.kind === 'hex') Object.assign(next, this.snapCellCenter(next));
+      if (layer !== 'paths') Object.assign(next, inMap(next));
+      if (!groups.has(layer)) groups.set(layer, []);
+      groups.get(layer)!.push([item.id, next]);
+    }
+    const vertex = (p: Point) => this.shiftVertex(t.map(p), 0, 0);
+    const wallChanges = walls.map((w): [string, WallSegment] => [w.id, transformWall(w, vertex, op)]);
+
+    const to: AreaSelection = {
+      ...area, rect: transformRect(t, area.rect), cells: moved(area.cells), elevation: moved(area.elevation), covered: [],
+      pivot: area.pivot && t.map(area.pivot),
+    };
+    if (grid.kind === 'hex' && !isFlip(op)) {
+      // Uma caixa girada 60° não é mais uma caixa: vale a que envolve o conteúdo.
+      to.rect = boundsOf(points.map(t.map), grid.cellSize * 0.4);
+      const c = area.rect;
+      to.pivot ??= t.map(grid.cellToWorld(nearestCell(grid, { x: c.x + c.width / 2, y: c.y + c.height / 2 })!));
+    }
+    extra.push(this.areaMoveCommand(area, to));
+    this.set({ area: to });
+    this.commitGroup(label, [...groups].map(([l, changes]) => ({ layer: this.layerOf(l), changes })), extra, wallChanges);
+    this.markCovered();
+    return true;
+  }
+
+  /**
+   * Leva os valores das células para onde a transformação manda. O lugar que
+   * ficou vago recebe `fill`. Células com `none` só apagam o destino dentro da
+   * própria área, a não ser com `overwrite`.
+   */
+  private transformCells(layer: TerrainLayer, cells: Cell[], t: Transform, none: number, fill: number, overwrite: boolean, label: string): Command {
+    const { grid } = this.doc;
+    const cmd = new PaintCommand(layer, label);
+    const values = cells.map((c) => layer.getCell(c));
+    const key = (c: Cell) => c.row * grid.cols + c.col;
+    const inside = new Set(cells.map(key));
+    cells.forEach((c, i) => { if (overwrite || values[i] !== none) cmd.paint(c.col, c.row, fill); });
+    cells.forEach((c, i) => {
+      const to = grid.worldToCell(t.map(grid.cellToWorld(c)));
+      if (to && (overwrite || values[i] !== none || inside.has(key(to)))) cmd.paint(to.col, to.row, values[i]);
+    });
+    cmd.flush();
+    return cmd;
+  }
+
+  /** Avisa o que já estava no lugar onde a área foi parar e ficou por baixo. */
+  private markCovered() {
+    const area = this.state.area;
+    if (!area) return;
+    const under = this.areaInRect(area.rect);
+    const { grid } = this.doc;
+    // Uma área que não é um retângulo (soma de caixas, ou girada no hexágono) só cobre as células dela.
+    const own = new Set(area.cells.map((c) => c.row * grid.cols + c.col));
+    const over = (l: SelectableLayer, id: string) => {
+      const c = own.size ? grid.worldToCell(this.layerOf(l).get(id)!) : null;
+      return !c || own.has(c.row * grid.cols + c.col);
+    };
+    // Estradas e rios passam por baixo de tudo: não contam como cobertos.
+    const covered = ITEM_LAYERS.filter((l) => l !== 'paths')
+      .flatMap((l) => under[l].filter((id) => !area[l].includes(id) && over(l, id)).map((id) => ({ layer: l, id })));
+    this.set({ area: { ...area, covered } });
   }
 
   /** Desfazer/refazer uma movimentação também leva a caixa, se ela ainda for a mesma. */
-  private areaMoveCommand(from: Pick<AreaSelection, 'rect' | 'cells' | 'elevation'>, to: Pick<AreaSelection, 'rect' | 'cells' | 'elevation'>): Command {
+  private areaMoveCommand(from: Pick<AreaSelection, 'rect' | 'cells' | 'elevation' | 'pivot'>, to: Pick<AreaSelection, 'rect' | 'cells' | 'elevation' | 'pivot'>): Command {
     const go = (a: typeof from, b: typeof from) => {
       const area = this.state.area;
-      if (area && sameRect(area.rect, a.rect)) this.set({ area: { ...area, ...b, covered: [] } });
+      if (area && sameRect(area.rect, a.rect)) this.set({ area: { ...area, rect: b.rect, cells: b.cells, elevation: b.elevation, pivot: b.pivot, covered: [] } });
     };
     return { label: 'Mover caixa', apply: () => go(from, to), revert: () => go(to, from), isEmpty: () => true };
   }
@@ -2343,6 +2506,49 @@ export class Editor {
     this.commit(this.doc.objects, 'Objeto', [[id, { id, asset: this.state.objectAsset, ...pos, rot: 0, scale: 1, ...this.sheetField() }]]);
   }
 
+  private startScatter(p: Point, erase: boolean) {
+    if (!this.scatterAssets.length) return this.warn('Escolha pelo menos um objeto para espalhar.');
+    const label = erase ? 'Tirar objetos espalhados' : 'Espalhar objetos';
+    this.scatterDrag = { cmd: new ItemsCommand(this.doc.objects, label), changes: new Map(), seen: new Set(), last: p, erase };
+    this.scatterTo(p, true);
+  }
+
+  private scatterTo(p: Point, first = false) {
+    const d = this.scatterDrag!;
+    const { grid, objects } = this.doc;
+    // Cada célula é sorteada uma vez por traço: passar de novo adensa.
+    const key = (c: Cell) => c.row * grid.cols + c.col;
+    const cells = strokeCells(grid, d.last, p, this.brushRadius).filter((c) => !d.seen.has(key(c)));
+    d.last = p;
+    if (!cells.length) return;
+    for (const c of cells) d.seen.add(key(c));
+    const put = (id: string, o: MapObject | null) => { d.cmd.set(id, o); d.changes.set(id, o); };
+    const before = d.changes.size;
+    if (d.erase) {
+      const mix = new Set(this.scatterAssets);
+      for (const o of objects.all()) {
+        const c = mix.has(o.asset) && this.sheetIdOf(o) === this.state.activeSheets.objects ? grid.worldToCell(o) : null;
+        if (c && d.seen.has(key(c))) put(o.id, null);
+      }
+    } else {
+      for (const o of scatterIn(this.doc, cells, { ...this.state.scatter, assets: this.scatterAssets }, this.scatterRng, first)) {
+        const id = newId('o');
+        put(id, { id, ...o, ...this.sheetField() });
+      }
+    }
+    if (d.changes.size !== before) objects.emit();
+  }
+
+  private finishScatter() {
+    const { cmd, changes } = this.scatterDrag!;
+    this.scatterDrag = null;
+    if (!changes.size) return;
+    if (this.doc.ambient.get() !== 'escuro') return this.history.push(cmd);
+    // No escuro, uma fonte de luz espalhada (ou tirada) muda o que os personagens veem.
+    cmd.revert();
+    this.commit(this.doc.objects, cmd.label, [...changes]);
+  }
+
   private placeNote(p: Point) {
     const id = newId('n');
     this.commit(this.doc.notes, 'Nota', [[id, { id, x: p.x, y: p.y, text: '' }]]);
@@ -2464,13 +2670,15 @@ export class Editor {
 
   private endGestures() {
     if (this.paste) { this.paste.pressed = false; return; }
-    if (this.stroke || this.shapeDrag || this.pathDrag || this.wallDrag || this.moveDrag || this.rulerDrag || this.boxDrag || this.groupDrag) this.pointerUp();
+    if (this.stroke || this.scatterDrag || this.shapeDrag || this.pathDrag || this.wallDrag || this.moveDrag || this.rulerDrag || this.boxDrag || this.groupDrag) this.pointerUp();
   }
 
   /** Desiste do gesto em andamento e deixa o mapa como estava antes dele (ex.: o segundo dedo começou uma pinça). */
   cancelGesture() {
     if (this.paste) { this.paste.pressed = false; return; }
     this.stroke?.cmd.revert();
+    this.scatterDrag?.cmd.revert();
+    this.scatterDrag = null;
     if (this.pathDrag) {
       this.doc.paths.put(this.pathDrag.id, null);
       this.doc.paths.emit();

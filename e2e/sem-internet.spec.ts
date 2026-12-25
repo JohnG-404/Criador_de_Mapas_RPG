@@ -58,6 +58,7 @@ const status = (page: Page) => page.getByTestId('offline-status');
 async function visit(page: Page) {
   await page.goto(site.url);
   await ready(page);
+  await page.getByRole('button', { name: 'Explorar sem escolher' }).click();
   await openDialog(page);
   await expect(status(page)).toContainText('já abre sem internet', { timeout: 15_000 });
 }

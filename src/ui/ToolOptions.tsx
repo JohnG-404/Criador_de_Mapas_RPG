@@ -16,6 +16,7 @@ import { LightControls, LightPanel } from './LightPanel';
 import { LinkPanel } from './CampaignPanel';
 import { AreaSelectionPanel } from './AreaSelectionPanel';
 import { ClipboardButtons } from './PastePanel';
+import { ObjectModePicker, ScatterPanel } from './ScatterPanel';
 import { TOOL_ICONS, ToolIcon as Icon } from './toolIcons';
 import { ActiveSheetPicker, MoveToSheet } from './LayersPanel';
 import { CatalogSearch } from './shell/CatalogSearch';
@@ -36,7 +37,8 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
 }) {
   const { tool } = state;
   const terrainTool = tool === 'brush' || tool === 'eraser' || tool === 'bucket';
-  const usesBrush = tool === 'brush' || tool === 'eraser' || tool === 'fog' || tool === 'elevation';
+  const scattering = tool === 'object' && state.scatter.on;
+  const usesBrush = tool === 'brush' || tool === 'eraser' || tool === 'fog' || tool === 'elevation' || scattering;
   const shaped = (tool === 'brush' || tool === 'eraser') && state.paintShape !== 'free';
   const closed = shaped && state.paintShape !== 'line';
   // Uma forma cheia não usa o tamanho do pincel; só a borda usa, como grossura.
@@ -60,6 +62,9 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
       <div className="pane-body panel">
       {terrainTool && <ActiveSheetPicker editor={editor} state={state} kind="terrain" />}
       {tool === 'object' && <ActiveSheetPicker editor={editor} state={state} kind="objects" />}
+
+      {tool === 'object' && <section><ObjectModePicker editor={editor} state={state} /></section>}
+      {scattering && <ScatterPanel editor={editor} state={state} />}
 
       {(tool === 'brush' || tool === 'eraser') && (
         <section data-testid="paint-shape">
@@ -253,25 +258,18 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
 
       {tool === 'object' && (
         <section>
-          <h2>Objeto</h2>
+          <h2>{scattering ? 'O que espalhar' : 'Objeto'}</h2>
           <CatalogSearch label="Buscar objeto" value={objectQuery} onChange={setObjectQuery} />
-          <div className="objects" role="radiogroup" aria-label="Objeto">
+          <div className="objects" role={scattering ? 'group' : 'radiogroup'} aria-label={scattering ? 'Objetos da mistura' : 'Objeto'}>
             {OBJECT_ASSETS.filter((a) => matches(a.name, objectQuery)).map((a) => (
-              <button
-                key={a.key}
-                role="radio"
-                aria-checked={state.objectAsset === a.key}
-                className={state.objectAsset === a.key ? 'active' : ''}
-                onClick={() => editor.setObjectAsset(a.key)}
-                title={a.name}
-              >
+              <button key={a.key} title={a.name} {...pickObject(editor, state, a.key)}>
                 <img src={OBJECT_THUMB_URLS[a.key]} alt="" />
                 <span>{a.name}</span>
               </button>
             ))}
           </div>
           <CustomAssets editor={editor} state={state} />
-          <p className="help">Encaixa a cada meia célula. Segure Shift para posição livre.</p>
+          <p className="help">{scattering ? 'Clique nos objetos para pôr ou tirar da mistura.' : 'Encaixa a cada meia célula. Segure Shift para posição livre.'}</p>
         </section>
       )}
 
@@ -290,6 +288,17 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
       </div>
     </div>
   );
+}
+
+/** Um objeto da paleta: escolhe um só ou, espalhando, entra e sai da mistura. */
+function pickObject(editor: Editor, state: EditorState, key: string) {
+  const { on, assets } = state.scatter;
+  const active = on ? assets.includes(key) : state.objectAsset === key;
+  return {
+    ...(on ? { 'aria-pressed': active } : { role: 'radio', 'aria-checked': active }),
+    className: active ? 'active' : '',
+    onClick: () => (on ? editor.toggleScatterAsset(key) : editor.setObjectAsset(key)),
+  };
 }
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
@@ -335,6 +344,7 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
           <button onClick={() => editor.rotateSelection(15)} title="Girar à direita (R)">⟳ Girar</button>
           <button onClick={() => editor.resizeSelection(-1)} title="Diminuir ([)" aria-label="Diminuir">−</button>
           <button onClick={() => editor.resizeSelection(1)} title="Aumentar (])" aria-label="Aumentar">+</button>
+          <button onClick={() => editor.transform('flip-x')} title="Espelhar na horizontal (Shift+H)">Espelhar</button>
         </div>
         <p className="help">{Math.round(obj.rot)}° · escala {obj.scale.toLocaleString('pt-BR')}</p>
         <MoveToSheet editor={editor} current={editor.sheetIdOf(obj)} />
@@ -578,16 +588,9 @@ function CustomAssets({ editor, state }: { editor: Editor; state: EditorState })
     <>
       <h2>Minhas imagens</h2>
       {list.length > 0 && (
-        <div className="objects" role="radiogroup" aria-label="Minhas imagens">
+        <div className="objects" role={state.scatter.on ? 'group' : 'radiogroup'} aria-label="Minhas imagens">
           {list.map((a) => (
-            <button
-              key={a.key}
-              role="radio"
-              aria-checked={state.objectAsset === a.key}
-              className={state.objectAsset === a.key ? 'active' : ''}
-              onClick={() => editor.setObjectAsset(a.key)}
-              title={a.name}
-            >
+            <button key={a.key} title={a.name} {...pickObject(editor, state, a.key)}>
               <img src={a.data} alt="" />
               <span>{a.name}</span>
             </button>
