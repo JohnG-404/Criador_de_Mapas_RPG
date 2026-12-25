@@ -453,7 +453,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     { id: 'save', label: 'Salvar', icon: 'quill', hint: 'Ctrl+S', title: 'Salvar arquivo .rpgmap', onSelect: () => void save() },
     { id: 'versions', label: 'Versões anteriores', icon: 'scroll', title: 'Cópias que o app guarda sozinho neste navegador, para voltar atrás', onSelect: () => setVersionsOpen(true) },
     { id: 'cloud', label: 'Nuvem', icon: 'cloud', title: 'Salvar e abrir mapas na nuvem, para continuar em outro computador', onSelect: openCloud },
-    { id: 'export', label: 'Exportar', icon: 'export', separatorBefore: true, title: 'Imagem PNG, arquivo para mesa virtual ou PDF para imprimir', onSelect: () => setExportOpen(true) },
+    { id: 'export', label: 'Exportar', icon: 'export', separatorBefore: true, title: 'Imagem, arquivo para mesa virtual ou PDF para imprimir', onSelect: () => setExportOpen(true) },
     ...(offline.phase !== 'unsupported' ? [{ id: 'offline', label: 'Usar sem internet', icon: 'download' as const, hint: offlineHint(offline), title: 'Guardar o app neste navegador para abrir sem internet, e instalar', onSelect: () => setOfflineOpen(true) }] : []),
     ...(isDesktop() ? [{ id: 'update', label: 'Procurar atualizações', icon: 'portal' as const, hint: version ? `v${version}` : undefined, separatorBefore: true, title: 'Ver se há uma versão nova do app e instalar', onSelect: () => void update.look(true) }] : []),
   ];
@@ -762,6 +762,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           view={viewRef.current}
           doc={doc}
           showGrid={state.showGrid}
+          selection={state.area?.rect ?? null}
           onCancel={() => setExportOpen(false)}
           onDone={(msg, error) => { setExportOpen(false); notify(msg, error); }}
         />

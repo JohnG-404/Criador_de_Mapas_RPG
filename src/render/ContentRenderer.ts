@@ -2,8 +2,9 @@ import { Assets, Container, FillPattern, Graphics, Matrix, Sprite, Text, Texture
 import type { MapDocument } from '../core/doc/MapDocument';
 import { objectAsset, type MapObject, type Token } from '../core/doc/objects';
 import { sheetOf } from '../core/doc/layers';
-import { darknessHides, LIGHT_POINT, objectLight } from '../core/doc/lighting';
+import { LIGHT_POINT, objectLight } from '../core/doc/lighting';
 import { EMPTY_LABEL_TEXT, labelBox, labelsForPlayers, setLabelMeasurer, type MapLabel } from '../core/doc/labels';
+import { shownToPlayers } from '../core/doc/playerSight';
 import { subscribeA11y } from '../ui/a11y/settings';
 import { LABEL_FILL, LABEL_STROKE, LABEL_WEIGHT, labelFont } from './labelStyle';
 import { IMAGE_WALL_STYLE, wallStyleOf, type WallSegment } from '../core/doc/walls';
@@ -117,6 +118,14 @@ export class ContentRenderer {
     this.links.destroy({ children: true });
     this.imageWalls.destroy();
     this.lightPoints.destroy();
+  }
+
+  /** Troca entre o que o mestre vê e o que os jogadores veem (imagem exportada para eles). */
+  setPlayerView(on: boolean) {
+    if (on === this.playerView) return;
+    this.playerView = on;
+    this.syncTokens();
+    this.syncLabels();
   }
 
   /** Decodifica as imagens importadas pelo usuário e cria as texturas. */
@@ -488,12 +497,13 @@ export class ContentRenderer {
   // ---- tokens
   private syncTokens() {
     const seen = new Set<string>();
-    // Os jogadores não veem quem está no escuro (a janela deles recebe o mapa de novo a cada edição).
-    const hidden = this.playerView ? darknessHides(this.doc) : () => false;
+    // Os jogadores não veem quem está na névoa ou no escuro (a janela deles recebe o mapa de novo a cada edição).
+    const shown = this.playerView ? shownToPlayers(this.doc) : () => true;
     for (const t of this.doc.tokens.all()) {
-      if (hidden(t)) continue;
+      if (!shown(t)) continue;
       seen.add(t.id);
-      const key = JSON.stringify(t);
+      // A barra de PV depende de quem está vendo.
+      const key = `${this.playerView}${JSON.stringify(t)}`;
       const existing = this.tokenViews.get(t.id);
       if (existing?.key === key) continue;
       existing?.root.destroy({ children: true });
@@ -515,7 +525,8 @@ export class ContentRenderer {
     if (g.parent !== this.tokens) this.tokens.addChildAt(g, 0);
     const ini = this.doc.initiative.get();
     const t = ini.entries.length > 1 || ini.round > 1 ? this.doc.tokens.get(ini.entries[ini.turn]?.id ?? '') : undefined;
-    if (!t) return;
+    // O anel de um inimigo escondido contaria onde ele está.
+    if (!t || !this.tokenViews.has(t.id)) return;
     const r = (t.size * this.doc.grid.cellSize) / 2 * 0.9;
     g.circle(t.x, t.y, r + 5).stroke({ color: 0x000000, width: 5, alpha: 0.5 });
     g.circle(t.x, t.y, r + 5).stroke({ color: 0xf2c14e, width: 3 });
