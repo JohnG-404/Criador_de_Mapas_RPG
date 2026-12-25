@@ -14,6 +14,7 @@ import { reducedMotion, subscribeA11y } from '../ui/a11y/settings';
 import { EFFECTS_FRAME_MS, effectsTime } from '../render/effectsShader';
 import { Effects3D } from './effects3d';
 import { SceneLightmap } from './lightmap';
+import { Overlays3D, type AreaMark } from './overlays3d';
 import { ModelLibrary, type ModelPart } from './models3d';
 import { MINI_URLS, type MiniStyle } from './miniModels';
 import { PropBuilder } from './props3d';
@@ -28,6 +29,10 @@ export interface View3DOptions {
   minis: MiniStyle;
   /** Mostra chuva, névoa e brilhos (camada Efeitos animados). */
   effects: boolean;
+  /** Camadas do 2D que valem aqui: rótulos, e o destaque dos tokens atingidos por uma área. */
+  showLabels: boolean;
+  showTokens: boolean;
+  areas: readonly AreaMark[];
   onReady?: () => void;
 }
 
@@ -67,6 +72,7 @@ export class View3D {
   private sky = new HemisphereLight(0xe8f0fc, 0x6b5a46, 1.7);
   private light = new SceneLightmap();
   private effects = new Effects3D(this.light);
+  private overlays: Overlays3D;
   private sun = new DirectionalLight(0xfff1dc, 2.6);
   private loader = new TextureLoader();
   private textures = new Map<string, Promise<Texture>>();
@@ -115,6 +121,10 @@ export class View3D {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target, ...ALL_LAYERS.map((k) => this.layers[k]), this.effects.group);
+    this.overlays = new Overlays3D(this.renderer.capabilities.getMaxAnisotropy());
+    this.overlays.setVisible(opts.showLabels, opts.showTokens);
+    this.overlays.setAreas(opts.areas);
+    this.scene.add(this.overlays.group);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -128,7 +138,7 @@ export class View3D {
     this.fit();
     this.watch();
     this.schedule(ALL_LAYERS, 0);
-    this.unsubA11y = subscribeA11y(() => { this.dirty = true; });
+    this.unsubA11y = subscribeA11y(() => { this.overlays.labelsChanged(); this.dirty = true; });
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
       this.controls.update();
@@ -157,9 +167,22 @@ export class View3D {
     this.applyEffects();
   }
 
+  /** Camadas do 2D ligadas ou desligadas. */
+  setVisible(labels: boolean, tokens: boolean) {
+    this.overlays.setVisible(labels, tokens);
+    this.dirty = true;
+  }
+
+  /** Áreas de efeito que estão no mapa agora. */
+  setAreas(areas: readonly AreaMark[]) {
+    this.overlays.setAreas(areas);
+    this.dirty = true;
+  }
+
   setDoc(doc: MapDocument) {
     if (doc === this.doc) return;
     this.doc = doc;
+    this.overlays.groundChanged();
     this.framed = false;
     this.watch();
     this.schedule(ALL_LAYERS, 0);
@@ -193,6 +216,7 @@ export class View3D {
     this.models.dispose();
     this.bodies.dispose();
     this.effects.dispose();
+    this.overlays.dispose();
     this.light.dispose();
     this.shared.dispose();
     this.labels.forEach((t) => t.dispose());
@@ -207,16 +231,17 @@ export class View3D {
     const d = this.doc;
     // Terreno e relevo mudam a altura de tudo que está em cima do chão.
     this.unsub = [
-      d.walls.onChange(() => this.schedule(['walls'])),
+      d.walls.onChange(() => { this.schedule(['walls']); this.overlays.areasChanged(); this.dirty = true; }),
       d.objects.onChange(() => this.schedule(['props'])),
       d.assets.onChange(() => this.schedule(['props'])),
-      d.tokens.onChange(() => this.schedule(['minis'])),
+      d.tokens.onChange(() => { this.schedule(['minis']); this.overlays.areasChanged(); this.dirty = true; }),
+      d.labels.onChange(() => { this.overlays.labelsChanged(); this.dirty = true; }),
       // O mapa de luz é refeito em toda reconstrução; as miniaturas são a camada mais barata.
       d.ambient.onChange(() => this.schedule(['minis'])),
       d.weather.onChange(() => this.applyEffects()),
       d.terrain.onChange(() => this.schedule(ALL_LAYERS)),
       d.paths.onChange(() => this.schedule(ALL_LAYERS)),
-      d.elevation.onChange(() => this.schedule(ALL_LAYERS)),
+      d.elevation.onChange(() => { this.schedule(ALL_LAYERS); this.overlays.groundChanged(); this.dirty = true; }),
     ];
   }
 
@@ -270,6 +295,7 @@ export class View3D {
     this.dirty = false;
     this.nextEffectsFrame = now + Math.max(EFFECTS_FRAME_MS - 4, this.lag * 3);
     this.effects.update(effectsTime(now, still), this.camera, this.controls.target, this.host.clientHeight);
+    this.overlays.update(this.doc, this.camera, this.host.clientHeight, dataset);
     this.renderer.render(this.scene, this.camera);
   }
 

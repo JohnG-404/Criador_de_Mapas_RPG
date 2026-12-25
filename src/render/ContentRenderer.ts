@@ -3,7 +3,8 @@ import type { MapDocument } from '../core/doc/MapDocument';
 import { objectAsset, type MapObject, type Token } from '../core/doc/objects';
 import { darknessHides, LIGHT_POINT, objectLight } from '../core/doc/lighting';
 import { EMPTY_LABEL_TEXT, labelBox, labelsForPlayers, setLabelMeasurer, type MapLabel } from '../core/doc/labels';
-import { getA11y, subscribeA11y } from '../ui/a11y/settings';
+import { subscribeA11y } from '../ui/a11y/settings';
+import { LABEL_FILL, LABEL_STROKE, LABEL_WEIGHT, labelFont } from './labelStyle';
 import { IMAGE_WALL_STYLE, wallStyleOf, type WallSegment } from '../core/doc/walls';
 import { FLAT_OBJECTS, OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from './objectTextures';
 import { TOKEN_ART_URLS, tokenArtKey } from './tokenArt';
@@ -541,15 +542,8 @@ export class ContentRenderer {
   }
 }
 
-const LABEL_WEIGHT = '700';
 /** Maior lado (px) da textura de um rótulo: acima disso muitas GPUs falham. */
 const MAX_LABEL_TEXTURE = 4096;
-
-/** Fonte do tema, ou a mais legível se a pessoa escolheu outra em Acessibilidade. */
-function labelFont() {
-  const { font } = getA11y();
-  return font === 'legivel' ? '"Atkinson Hyperlegible", sans-serif' : font === 'simples' ? 'system-ui, sans-serif' : 'Cinzel, Georgia, serif';
-}
 
 /** O PixiJS desenha o texto uma vez só: a fonte precisa estar pronta antes. */
 async function loadLabelFonts() {
@@ -570,7 +564,7 @@ function buildLabel(l: MapLabel, cell: number, fontFamily: string) {
   const text = new Text({
     text: l.text || EMPTY_LABEL_TEXT,
     resolution: Math.min(4, MAX_LABEL_TEXTURE / (w + fontSize)),
-    style: { fontFamily, fontWeight: LABEL_WEIGHT, fontSize, padding: fontSize * 0.2, fill: 0xfff6dc, stroke: { color: 0x1b130a, width: fontSize * 0.18, join: 'round' } },
+    style: { fontFamily, fontWeight: LABEL_WEIGHT, fontSize, padding: fontSize * 0.2, fill: LABEL_FILL, stroke: { color: LABEL_STROKE.color, width: fontSize * LABEL_STROKE.width, join: 'round' } },
   });
   text.anchor.set(0.5);
   text.position.set(l.x, l.y);
