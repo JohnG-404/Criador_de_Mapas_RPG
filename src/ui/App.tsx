@@ -23,6 +23,9 @@ import { MarkBoard, shareGmAreas } from '../online/marks';
 import { GenerateDialog } from './GenerateDialog';
 import { NewMapDialog } from './NewMapDialog';
 import { ExampleMapDialog } from './ExampleMapDialog';
+import { StartDialog, type StartChoice } from './StartDialog';
+import { ToolTip } from './ToolTip';
+import { loadFirstUse, saveFirstUse, type FirstUse } from './firstUse';
 import { VersionsDialog } from './VersionsDialog';
 import { UpdateBanner } from './UpdateBanner';
 import { useAppUpdate } from './useAppUpdate';
@@ -110,6 +113,25 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const [newMapOpen, setNewMapOpen] = useState(false);
   const [exampleOpen, setExampleOpen] = useState(false);
   const closeExample = useCallback(() => setExampleOpen(false), []);
+  const [firstUse, setFirstUse] = useState<FirstUse>(() => loadFirstUse(!!saved.campaign));
+  const updateFirstUse = useCallback((change: (f: FirstUse) => Partial<FirstUse>) => {
+    setFirstUse((f) => { const next = { ...f, ...change(f) }; saveFirstUse(next); return next; });
+  }, []);
+  /**
+   * Tela de início: sozinha na primeira abertura (não há mapa a perder) ou pelo menu.
+   * Quem chega por um link de mapa, ou com um salvamento que não abriu, vai direto ao editor.
+   */
+  const [start, setStart] = useState<'first' | 'menu' | null>(() => (
+    !firstUse.welcomed && !saved.campaign && !saved.problem && !cloudRefFromUrl() ? 'first' : null
+  ));
+  const [startChoice, setStartChoice] = useState<StartChoice | null>(null);
+  const closeStart = useCallback(() => {
+    setStart(null);
+    setStartChoice(null);
+    updateFirstUse(() => ({ welcomed: true }));
+  }, [updateFirstUse]);
+  // Qualquer mapa aberto (novo, exemplo, arquivo, nuvem ou duplo clique no desktop) encerra a tela.
+  useEffect(() => editor.onBeforeReplace(closeStart), [editor, closeStart]);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const closeVersions = useCallback(() => setVersionsOpen(false), []);
   /** Aviso de falha ao salvar fechado pela pessoa (volta se falhar de novo depois de dar certo). */
@@ -168,7 +190,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   useEffect(() => () => roomRef.current?.stop(), []);
   const close3d = useCallback(() => setShow3d(false), []);
   const [lastGen, setLastGen] = useState<{ kind: GeneratorKind; seed: string } | null>(null);
-  const dialogOpen = newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
+  /** Um dos caminhos da tela de início está aberto por cima dela; ao cancelar, ela volta. */
+  const coveringStart = newMapOpen || exampleOpen || genOpen || cloudOpen || !!accountOpen;
+  const dialogOpen = start !== null || newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
   const [notice, setNotice] = useState<{ text: string; error?: boolean; busy?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -321,6 +345,16 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     }
   };
 
+  const pickStart = (choice: StartChoice) => {
+    setStartChoice(choice);
+    if (choice === 'blank') setNewMapOpen(true);
+    else if (choice === 'generate') setGenOpen(true);
+    else if (choice === 'cloud') openCloud();
+    else if (choice === 'file') open();
+    else if (start === 'first') void openExample();
+    else setExampleOpen(true);
+  };
+
   const openPlayerWindow = () => {
     if (isDesktop()) {
       openDesktopPlayerWindow(`${location.origin}${location.pathname}?${PLAYER_QUERY}`)
@@ -448,6 +482,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     { id: 'new', label: 'Novo mapa', icon: 'scroll', title: 'Começa uma campanha nova (substitui a atual)', onSelect: () => setNewMapOpen(true) },
     { id: 'gen', label: 'Gerar', icon: 'dice', title: 'Gerar masmorra, caverna ou região a partir de uma semente', onSelect: () => setGenOpen(true) },
     { id: 'example', label: 'Abrir mapa de exemplo', icon: 'maps', title: 'Uma estalagem com adega, personagens e névoa para testar o app (substitui o mapa atual)', onSelect: () => setExampleOpen(true) },
+    { id: 'start', label: 'Primeiros passos', icon: 'portal', title: 'Os caminhos para começar um mapa e as dicas das ferramentas', onSelect: () => setStart('menu') },
     { id: 'open', label: 'Abrir', icon: 'chest', hint: 'Ctrl+O', separatorBefore: true, title: 'Abrir arquivo .rpgmap', onSelect: open },
     { id: 'import', label: 'Importar mapa pronto', icon: 'maps', title: 'Mapa do Dungeondraft e de outros programas (.dd2vtt, .uvtt ou .df2vtt), com paredes, portas e luzes. Entra como um mapa novo na campanha', onSelect: () => importRef.current?.click() },
     { id: 'save', label: 'Salvar', icon: 'quill', hint: 'Ctrl+S', title: 'Salvar arquivo .rpgmap', onSelect: () => void save() },
@@ -590,7 +625,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = '';
-            if (file) void openFile(file);
+            if (!file) return;
+            closeStart();
+            void openFile(file);
           }}
         />
         <input
@@ -639,6 +676,13 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           </button>
           <SoundToggle ambience={ambience} />
         </div>
+        <ToolTip
+          tool={state.tool}
+          firstUse={firstUse}
+          hidden={dialogOpen || sheetOpen || show3d || !!state.placing || (!desk && overlay !== null)}
+          onSeen={(t) => updateFirstUse((f) => ({ seen: [...f.seen, t] }))}
+          onOff={() => { updateFirstUse(() => ({ tips: false })); notify('Dicas desligadas. Para ligar de novo: Arquivo → Primeiros passos.'); }}
+        />
         {holdMenu && <ItemMenu editor={editor} state={state} menu={holdMenu} onClose={closeHoldMenu} />}
         {state.placing && <PasteBar editor={editor} clip={state.placing} />}
         {show3d && viewRef.current && (
@@ -800,19 +844,31 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         <GenerateDialog
           hex={doc.grid.kind === 'hex'}
           initial={lastGen}
+          replaces={start !== 'first'}
           onCancel={() => setGenOpen(false)}
           onGenerate={(kind, seedText, seed) => {
             editor.generate(kind, seed);
             setLastGen({ kind, seed: seedText });
             setGenOpen(false);
+            if (start) closeStart();
             notify(`Mapa gerado (semente ${seedText})`);
           }}
+        />
+      )}
+      {start && !coveringStart && (
+        <StartDialog
+          first={start === 'first'}
+          focus={startChoice}
+          tips={firstUse.tips}
+          onTips={(on) => updateFirstUse(() => (on ? { tips: true, seen: [] } : { tips: false }))}
+          onPick={pickStart}
+          onClose={closeStart}
         />
       )}
       {exampleOpen && <ExampleMapDialog mapCount={editor.maps.length} onCancel={closeExample} onOpen={() => void openExample()} />}
       {newMapOpen && (
         <NewMapDialog
-          warning={editor.maps.length > 1
+          warning={start === 'first' ? null : editor.maps.length > 1
             ? `A campanha atual (${editor.maps.length} mapas) será substituída (ela fica guardada em Arquivo → Versões anteriores). Para juntar um mapa a ela, use Adicionar mapa na campanha.`
             : undefined}
           onCancel={() => setNewMapOpen(false)}

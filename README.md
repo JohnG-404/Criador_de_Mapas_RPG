@@ -4,7 +4,7 @@
 
 ### [Abrir o Atlas Board](https://johng-404.github.io/Criador_de_Mapas_RPG/)
 
-Sem instalar e sem criar conta. Para testar rápido, use **Arquivo → Abrir mapa de exemplo**.
+Sem instalar e sem criar conta. Na primeira abertura, escolha entre um mapa em branco, um mapa gerado ou o exemplo pronto (depois, em **Arquivo → Primeiros passos**).
 
 ![Um personagem entra na estalagem, a névoa se abre com a visão dele e o mesmo mapa aparece em 3D](docs/imagens/demo.gif)
 

@@ -484,3 +484,49 @@
 [data-contrast='alto'] .update-banner button, [data-contrast='alto'] .update-banner button.primary { color: #fff; background: #000; border: 2px solid #fff; }
 .offline-progress { width: 100%; height: 10px; accent-color: var(--accent); }
 .cloud-list.versions-list { max-height: min(420px, 50vh); }
+
+/* ---------- tela de início e dicas das ferramentas */
+.dialog.start-dialog { width: min(780px, calc((100vw - 24px) / var(--ui-scale))); }
+.start-dialog form { gap: 14px; }
+.start-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.start-card {
+  display: flex; flex-direction: column; padding: 0; overflow: hidden; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot)); border: 1px solid var(--btn-border); border-radius: 8px;
+  transition: border-color var(--speed), background var(--speed);
+}
+.start-card:hover { border-color: var(--accent); }
+.start-card img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; border-bottom: 1px solid var(--btn-border); }
+.start-card-text { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; }
+.start-card strong { font-family: var(--font-display); font-size: 15px; color: var(--accent-strong); }
+.start-card-text > span { font-size: 13px; line-height: 1.4; }
+.start-other { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.start-other button, .tool-tip button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer;
+  color: var(--btn-text); background: linear-gradient(180deg, var(--btn-top), var(--btn-bot)); border: 1px solid var(--btn-border); border-radius: var(--radius);
+}
+.start-other button:hover, .tool-tip button:hover { border-color: var(--btn-hover); }
+.start-dialog .actions { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+
+.tool-tip-area { position: absolute; left: 12px; bottom: 12px; z-index: 4; zoom: var(--ui-scale); width: min(340px, calc(100% - 24px)); pointer-events: none; }
+.tool-tip {
+  padding: 12px 14px; font-size: 13.5px; line-height: 1.45; pointer-events: auto;
+  color: var(--text); background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+}
+.tool-tip p { margin: 0 0 10px; }
+.tool-tip strong { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; color: var(--accent-strong); }
+.tool-tip-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.tool-tip button.primary { background: var(--accent); color: #1b1e26; border-color: var(--accent); font-weight: 600; }
+
+[data-layout='phone'] .start-cards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+[data-layout='phone'] .start-card { flex-direction: row; align-items: stretch; }
+[data-layout='phone'] .start-card img { width: 112px; height: auto; aspect-ratio: auto; flex: none; border-bottom: 0; border-right: 1px solid var(--btn-border); }
+[data-layout='phone'] :is(.start-other button, .tool-tip button) { min-height: 44px; }
+[data-layout='phone'] .start-other > span { flex: 1 0 100%; }
+[data-layout='phone'] .start-other button { flex: 1; white-space: nowrap; }
+[data-layout='phone'] .start-dialog .actions > button { flex: 1 0 100%; min-height: 44px; }
+/* Os botões de zoom ficam em coluna à direita. */
+[data-layout='phone'] .tool-tip-area { left: 8px; bottom: 10px; width: calc(100% - 76px); }
+
+[data-contrast='alto'] :is(.start-card, .start-other button, .tool-tip, .tool-tip button) { color: #fff; background: #000; border: 2px solid #fff; box-shadow: none; }
+[data-contrast='alto'] .start-other { color: #fff; }
+[data-contrast='alto'] :is(.start-card:hover, .start-other button:hover, .tool-tip button.primary) { border-color: #ffd400; }

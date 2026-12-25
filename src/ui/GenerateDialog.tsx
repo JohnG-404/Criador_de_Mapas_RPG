@@ -7,10 +7,12 @@ interface Props {
   initial: { kind: GeneratorKind; seed: string } | null;
   onGenerate: (kind: GeneratorKind, seedText: string, seed: number) => void;
   onCancel: () => void;
+  /** Há um mapa que vai ser trocado (falso na tela de início). */
+  replaces?: boolean;
 }
 
 /** Escolha do gerador e da semente. O resultado substitui o mapa atual (com desfazer). */
-export function GenerateDialog({ hex, initial, onGenerate, onCancel }: Props) {
+export function GenerateDialog({ hex, initial, onGenerate, onCancel, replaces = true }: Props) {
   const available = GENERATORS.filter((g) => !(hex && g.squareOnly));
   const [kind, setKind] = useState<GeneratorKind>(
     initial && available.some((g) => g.kind === initial.kind) ? initial.kind : available[0].kind,
@@ -37,7 +39,7 @@ export function GenerateDialog({ hex, initial, onGenerate, onCancel }: Props) {
         }}
       >
         <h2 id="gen-title">Gerar mapa</h2>
-        <p className="warn">Substitui o terreno, as estradas, os rios, as paredes e os objetos do mapa atual. Os tokens ficam. Dá para desfazer com Ctrl+Z.</p>
+        {replaces && <p className="warn">Substitui o terreno, as estradas, os rios, as paredes e os objetos do mapa atual. Os tokens ficam. Dá para desfazer com Ctrl+Z.</p>}
         <div className="gen-kinds" role="radiogroup" aria-label="Tipo de mapa">
           {GENERATORS.map((g) => {
             const disabled = hex && g.squareOnly;

@@ -106,6 +106,8 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 
 | Ação | Como |
 |---|---|
+| Primeiros passos | Na primeira abertura, o app pergunta como começar: mapa em branco, mapa gerado, exemplo pronto, arquivo ou nuvem. Para voltar a essa tela, menu **Arquivo → Primeiros passos** |
+| Dicas das ferramentas | Na primeira vez que você usa cada ferramenta, uma dica curta aparece no canto do mapa. **Desligar dicas** para de mostrar; **Mostrar dicas das ferramentas**, em **Primeiros passos**, mostra todas de novo. Quem já tinha um mapa salvo começa com elas desligadas |
 | Mapa de exemplo | Menu **Arquivo → Abrir mapa de exemplo**: uma estalagem com adega, personagens e névoa. Substitui o mapa atual, depois de confirmar |
 | Salvar / abrir | Menu **Arquivo → Salvar** e **Abrir** (Ctrl+S / Ctrl+O), arquivo `.rpgmap`. O mapa também é salvo sozinho no navegador |
 | Importar mapa pronto | Menu **Arquivo → Importar mapa pronto** (ou **Abrir**): mapas do Dungeondraft e de outros programas no formato Universal VTT (`.dd2vtt`, `.uvtt` ou `.df2vtt`), já com paredes, portas e luzes. Entra como um mapa novo na campanha; se só houver um mapa em branco, toma o lugar dele. As paredes já estão na imagem, então só o mestre vê uma linha azul sobre elas (na vista 3D elas sobem em pedra). O que você pintar com o Pincel cobre a imagem, e a Borracha a mostra de novo. Se a imagem já tem a iluminação pintada, o mapa entra como **Claro**. A imagem é reduzida para até 4096 px de lado |
