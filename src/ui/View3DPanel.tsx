@@ -3,17 +3,30 @@ import type { Editor } from '../editor/Editor';
 import type { MapView } from '../render/MapView';
 import type { View3D } from '../render3d/View3D';
 import { loadMiniStyle, saveMiniStyle, type MiniStyle } from '../render3d/miniModels';
+import type { AreaMark } from '../render3d/overlays3d';
+import { theme } from '../render/theme';
+import { playerColor } from '../table/rolls';
 import { WALL_HEIGHTS, type WallHeight } from '../render3d/sceneData';
 
 const HEIGHT_LABELS: Record<WallHeight, string> = { baixa: 'Baixa', media: 'Média', alta: 'Alta' };
 const MINI_LABELS: Record<MiniStyle, string> = { corpo: 'Com corpo', peao: 'Peão' };
 
+/** As áreas de efeito que o mestre vê neste mapa: a da régua dele e as dos jogadores. */
+function areasOnMap(editor: Editor): AreaMark[] {
+  const { ruler } = editor.overlay;
+  const own: AreaMark[] = ruler?.shape ? [{ shape: ruler.shape, a: ruler.a, b: ruler.b, color: `#${theme.hoverFill.toString(16)}`, ink: '#1b1e26' }] : [];
+  return own.concat(editor.marks.flatMap(({ shape, map, a, b, name }) =>
+    (shape && map === editor.doc.id ? [{ shape, a, b, name, color: playerColor(name, 'jogador'), ink: '#ffffff' }] : [])));
+}
+
 /** Vista 3D por cima da área do mapa. O three.js só é baixado quando ela abre. */
-export function View3DPanel({ editor, view, showGrid, showEffects, docVersion, onClose }: {
+export function View3DPanel({ editor, view, showGrid, showEffects, showLabels, showTokens, docVersion, onClose }: {
   editor: Editor;
   view: MapView;
   showGrid: boolean;
   showEffects: boolean;
+  showLabels: boolean;
+  showTokens: boolean;
   docVersion: number;
   onClose: () => void;
 }) {
@@ -27,6 +40,9 @@ export function View3DPanel({ editor, view, showGrid, showEffects, docVersion, o
   const effects = useRef(showEffects);
   effects.current = showEffects;
 
+  const layers = useRef({ showLabels, showTokens });
+  layers.current = { showLabels, showTokens };
+
   useEffect(() => {
     let alive = true;
     import('../render3d/View3D')
@@ -39,6 +55,8 @@ export function View3DPanel({ editor, view, showGrid, showEffects, docVersion, o
             wallHeight,
             minis,
             effects: effects.current,
+            ...layers.current,
+            areas: areasOnMap(editor),
             onReady: () => setStatus('ready'),
           });
           (window as unknown as { atlas: Record<string, unknown> }).atlas.view3d = v3d.current;
@@ -61,6 +79,21 @@ export function View3DPanel({ editor, view, showGrid, showEffects, docVersion, o
   useEffect(() => { v3d.current?.setMinis(minis); saveMiniStyle(minis); }, [minis]);
   useEffect(() => { v3d.current?.refreshGround(); }, [showGrid]);
   useEffect(() => { v3d.current?.setEffects(showEffects); }, [showEffects]);
+
+  useEffect(() => { v3d.current?.setVisible(showLabels, showTokens); }, [showLabels, showTokens]);
+  useEffect(() => {
+    // A régua do mestre e as áreas dos jogadores mudam ao vivo, com a vista aberta.
+    let key = '';
+    const sync = () => {
+      const areas = areasOnMap(editor);
+      const next = JSON.stringify(areas);
+      if (next === key) return;
+      key = next;
+      v3d.current?.setAreas(areas);
+    };
+    sync();
+    return editor.onOverlay(sync);
+  }, [editor, docVersion]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };

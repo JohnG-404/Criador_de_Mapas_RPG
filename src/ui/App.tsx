@@ -620,7 +620,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         {state.placing && <PasteBar editor={editor} clip={state.placing} />}
         {show3d && viewRef.current && (
           <Suspense fallback={null}>
-            <View3DPanel editor={editor} view={viewRef.current} showGrid={state.showGrid} showEffects={state.layers.effects.visible} docVersion={state.docVersion} onClose={close3d} />
+            <View3DPanel editor={editor} view={viewRef.current} showGrid={state.showGrid} showEffects={state.layers.effects.visible} showLabels={state.layers.labels.visible} showTokens={state.layers.tokens.visible} docVersion={state.docVersion} onClose={close3d} />
           </Suspense>
         )}
       </div>
