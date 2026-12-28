@@ -11,8 +11,16 @@ import { keyFromBase32 } from './seal';
 
 /** Mensagens da sala online (Supabase Realtime, canal broadcast). */
 export type RoomMessage =
-  | { type: 'hello' }
+  /**
+   * Jogador chegou, voltou ou perdeu alguma coisa: diz o que já tem e o mestre manda o que falta.
+   * `patch`: este app entende a mensagem `patch` (os de até a versão 0.14.0 não). `v`: versão do
+   * mapa que ele tem. `view`: último enquadramento que recebeu.
+   */
+  | { type: 'hello'; patch?: true; v?: number; view?: ViewRect }
+  /** Pedaço do mapa inteiro. */
   | { type: 'chunk'; v: number; i: number; n: number; data: string }
+  /** Pedaço do que mudou da versão `v - 1` para a `v` do mapa (ver mapDiff.ts). */
+  | { type: 'patch'; v: number; i: number; n: number; data: string }
   | { type: 'view'; rect: ViewRect }
   /** Pedaço de uma imagem grande do mapa, mandada à parte (ver images.ts). */
   | { type: 'image'; id: string; i: number; n: number; data: string }
@@ -50,9 +58,9 @@ export type RoomMessage =
  */
 export const CHUNK_CHARS = 110_000;
 
-export function toChunks(json: string, v: number, size = CHUNK_CHARS): RoomMessage[] {
+export function toChunks(json: string, v: number, size = CHUNK_CHARS, type: 'chunk' | 'patch' = 'chunk'): RoomMessage[] {
   const n = Math.max(1, Math.ceil(json.length / size));
-  return Array.from({ length: n }, (_, i) => ({ type: 'chunk' as const, v, i, n, data: json.slice(i * size, (i + 1) * size) }));
+  return Array.from({ length: n }, (_, i) => ({ type, v, i, n, data: json.slice(i * size, (i + 1) * size) }));
 }
 
 /** Junta os pedaços de cada versão; devolve o texto quando a versão chega completa. */
