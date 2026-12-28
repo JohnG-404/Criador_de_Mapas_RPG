@@ -1,6 +1,7 @@
 import type { MapFile } from '../core/doc/serialize';
 import type { Editor } from '../editor/Editor';
 import type { ViewRect } from '../editor/playerSync';
+import { CardReceiver, CardSender, type CardInbox, type RevealStage } from './cards';
 import { ImageInbox, ImageSender, splitImages } from './images';
 import { ChunkAssembler, forPlayers, isOldRoomCode, newRoomCode, toChunks, type RoomMessage } from './protocol';
 import { openRoomChannel, type RoomChannel } from './transport';
@@ -29,6 +30,7 @@ export async function hostRoom(
   events: { onStatus?: (s: 'connecting' | 'online' | 'error') => void } = {},
   dice?: DiceTable,
   marks?: MarkBoard,
+  reveal?: RevealStage,
 ): Promise<HostedRoom> {
   const keys = newKeys();
   const ch: RoomChannel<Wire> = await openRoomChannel<Wire>(topicOf(keys.pub), 'gm');
@@ -40,8 +42,10 @@ export async function hostRoom(
     message: (id, m) => {
       if (m.type === 'hello') {
         schedule();
+        cards?.hello();
         if (dice) door.broadcast({ type: 'rolls', list: dice.log.publicHistory() });
       } else if (m.type === 'need') images.request(m.ids);
+      else if (m.type === 'card-need') cards?.need();
       else if (m.type === 'roll') {
         dice?.receive(m.roll);
         // Os jogadores só falam com o mestre; ele repassa a rolagem para os outros.
@@ -56,6 +60,7 @@ export async function hostRoom(
   });
   const images = new ImageSender((m) => door.broadcast(m));
   const seats = new SeatTable(editor, (m) => door.broadcast(m));
+  const cards = reveal && new CardSender(reveal, (m) => door.broadcast(m));
   const send = () => {
     timer = 0;
     version += 1;
@@ -79,7 +84,7 @@ export async function hostRoom(
     door,
     seats,
     showView: (rect) => { lastView = rect; lastMap = editor.playerDoc.id; door.broadcast({ type: 'view', rect }); },
-    stop: () => { offDice?.(); offMarks?.(); offChange(); window.clearTimeout(timer); images.stop(); editor.setGuides([]); ch.close(); },
+    stop: () => { offDice?.(); offMarks?.(); offChange(); window.clearTimeout(timer); images.stop(); cards?.stop(); editor.setGuides([]); ch.close(); },
   };
 }
 
@@ -126,6 +131,7 @@ export function joinRoom(
   onView: (rect: ViewRect) => void,
   onStatus?: (s: 'connecting' | 'online' | 'error') => void,
   dice?: DiceTable,
+  cardInbox?: CardInbox,
 ): JoinedRoom {
   let ch: RoomChannel<Wire | RoomMessage> | null = null;
   let closed = false;
@@ -136,6 +142,7 @@ export function joinRoom(
       const json = asm.push(m);
       if (json) { try { inbox.map(JSON.parse(json)); } catch { /* mapa inválido: ignora */ } }
     } else if (m?.type === 'image') inbox.receive(m);
+    else if (m?.type === 'card' || m?.type === 'card-state') cards.receive(m);
     else if (m?.type === 'view' && m.rect) onView(m.rect);
     else if (m?.type === 'roll') dice?.receive(m.roll);
     else if (m?.type === 'rolls') dice?.receiveHistory(m.list);
@@ -153,6 +160,7 @@ export function joinRoom(
   });
   const send = (m: RoomMessage) => { if (door) door.message(m); else ch?.send(m); };
   const inbox = new ImageInbox(send, onMap);
+  const cards = new CardReceiver(send, cardInbox);
   const seat = new PlayerSeat(editor, send, door ? door.id : rememberedSeat(code));
   const board = new MarkBoard(editor, seat.id);
   const marker = new PlayerMarker(editor, board, send, seat.id, () => seat.me?.name ?? '');
@@ -174,5 +182,5 @@ export function joinRoom(
     // Quando o mestre entra depois do jogador, a presença avisa e pedimos o mapa de novo.
     c.onPeers(again);
   }).catch(() => onStatus?.('error'));
-  return { seat, marker, door, stop: () => { closed = true; inbox.stop(); marker.stop(); board.stop(); offDice?.(); offName?.(); offDoor?.(); seat.stop(); ch?.close(); } };
+  return { seat, marker, door, stop: () => { closed = true; inbox.stop(); cards.reset(); marker.stop(); board.stop(); offDice?.(); offName?.(); offDoor?.(); seat.stop(); ch?.close(); } };
 }

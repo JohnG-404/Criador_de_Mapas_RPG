@@ -24,6 +24,7 @@ Sem instalar e sem criar conta. Na primeira abertura, escolha entre um mapa em b
 - **Iluminar masmorras**: num mapa escuro, tochas e fogueiras iluminam, as paredes seguram a luz e os jogadores só veem o que está claro.
 - **Jogar** com tokens e fichas prontas (D&D 5e e horror investigativo), dados 3D e ordem de iniciativa.
 - **Mostrar aos jogadores** numa segunda janela ou por uma sala online, sem as notas do mestre e os inimigos escondidos. Na sala, só entra quem o mestre aceita, com convite por QR code, e cada jogador move o próprio personagem.
+- **Revelar cartas e pistas**: uma imagem ou um texto em tela cheia na janela dos jogadores e na sala online, até o mestre recolher.
 - **Ligar vários mapas** numa campanha, com escadas e portais.
 - **Usar sem internet**: depois da primeira visita, a versão web abre mesmo sem conexão. Em **Arquivo → Usar sem internet** dá para guardar também o 3D e os sons e instalar o app pelo navegador.
 - **Salvar e exportar**: arquivo `.rpgmap`, nuvem opcional, imagem (PNG, WebP ou JPEG), PDF em escala real e `.dd2vtt` para mesas virtuais. Dá para exportar só uma área e uma versão para os jogadores, com a névoa e sem as notas.
