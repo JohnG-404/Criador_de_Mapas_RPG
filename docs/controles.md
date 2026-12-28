@@ -65,6 +65,17 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Segurar e arrastar | Com **Selecionar**, seleciona uma área, mesmo começando em cima de um item. Um anel aparece em volta do dedo quando já dá para arrastar |
 | Segurar num item | Com **Selecionar**, abre o menu do item: girar (objetos e rótulos), duplicar, copiar e apagar. Dentro de uma área selecionada, o menu vale para a área toda. Num espaço vazio, aparece **Colar aqui** se houver algo copiado |
 
+## Modo tablet do mestre
+
+Liga sozinho em tela de toque (tablet) e fica desligado com mouse. Para ligar ou desligar: **Mesa ao vivo → Ligar modo tablet** / **Sair do modo tablet** (a escolha fica guardada). No celular não existe, porque ele já tem barra embaixo.
+
+| Ação | Como |
+|---|---|
+| Ferramentas da mesa | Barra embaixo: **Selecionar**, **Névoa**, **Régua**, **Apontar**, **Iniciativa** e **Mais** |
+| Ajustes rápidos | Acima da barra: cobrir ou revelar e tamanho do pincel (névoa), formato e **Limpar** (régua). **Ajustes**, ou tocar de novo na ferramenta, abre todas as opções |
+| Apontar um lugar | **Apontar** e toque no mapa: o ponto aparece por alguns segundos na janela dos jogadores e na sala online. Só funciona no mapa em que os jogadores estão |
+| Todas as ferramentas, Campanha, Camadas e Dados | **Mais** |
+
 ## Personagens, névoa, luz e notas
 
 | Ação | Como |

@@ -19,7 +19,7 @@ import { AccountDialog } from './AccountDialog';
 import { CLOUD_QUERY, CloudError, cloudRefFromUrl, loadFromCloud, setCurrentCloudMap } from '../online/cloud';
 import { authErrorFromUrl, authStore, shouldStartAuth, startAuth } from '../online/auth';
 import type { HostedRoom } from '../online/room';
-import { MarkBoard, shareGmAreas } from '../online/marks';
+import { GM_MARK, MarkBoard, shareGmAreas } from '../online/marks';
 import { GenerateDialog } from './GenerateDialog';
 import { NewMapDialog } from './NewMapDialog';
 import { ExampleMapDialog } from './ExampleMapDialog';
@@ -55,6 +55,10 @@ import { SheetDialog } from './SheetDialog';
 import { useAmbience } from '../audio/useAmbience';
 import { SOUNDS } from '../core/doc/sound';
 import { SoundToggle } from './SoundPanel';
+import { TabletBar, TabletQuick } from './shell/TabletBar';
+import { coarsePointer, subscribePointer, tabletModeOn } from './shell/tabletMode';
+import { useUnseenRolls } from './shell/SidePanel';
+import './tablet.css';
 
 const View3DPanel = lazy(() => import('./View3DPanel').then((m) => ({ default: m.View3DPanel })));
 
@@ -72,12 +76,17 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   /** Pontos e réguas dos jogadores da sala online. */
   const [marks] = useState(() => new MarkBoard(editor));
   const layout = useSyncExternalStore(subscribeLayout, currentLayout);
-  const desk = layout === 'wide' || layout === 'medium';
   const phone = layout === 'phone';
   const [prefs, setPrefs] = useState<PanelPrefs>(loadPanelPrefs);
+  const coarse = useSyncExternalStore(subscribePointer, coarsePointer);
+  const tablet = tabletModeOn(prefs.tablet, coarse, layout);
+  /** Painéis fixos; no tablet, no modo tablet e no celular eles abrem por cima do mapa. */
+  const desk = !tablet && (layout === 'wide' || layout === 'medium');
+  /** Modo tablet: com Apontar ligado, o toque marca um ponto em vez de usar a ferramenta. */
+  const [pointing, setPointing] = useState(false);
   /** Tablet e celular: um painel aberto por vez (gaveta ou folha). */
   const [overlay, setOverlay] = useState<'options' | 'side' | 'tools' | null>(null);
-  useEffect(() => { setOverlay(null); }, [layout]);
+  useEffect(() => { setOverlay(null); }, [layout, tablet]);
   const updatePrefs = useCallback((patch: Partial<PanelPrefs>) => {
     setPrefs((p) => { const next = { ...p, ...patch }; savePanelPrefs(next); return next; });
   }, []);
@@ -465,6 +474,28 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   }, [editor]);
 
   useShortcuts(editor, !dialogOpen);
+  // Outra ferramenta (pela barra, pelo menu ou pelo teclado) desliga o Apontar.
+  useEffect(() => { setPointing(false); }, [state.tool, tablet]);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !pointing) return;
+    view.marker = {
+      mode: 'apontar',
+      ping: (p) => {
+        const map = editor.doc.id;
+        const mark = marks.put({ type: 'mark', id: GM_MARK, kind: 'ping', map, a: p, b: p }, 'Mestre');
+        if (mark) marks.relay(mark);
+      },
+      // O mestre mede com a Régua; aqui só se aponta.
+      start: () => false, dragTo: () => {}, drop: () => {}, cancel: () => {},
+    };
+    editor.hover(null);
+    view.refreshCursor();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPointing(false); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); view.marker = null; view.refreshCursor(); };
+  }, [pointing, editor, marks]);
+  const unseenRolls = useUnseenRolls(dice, sideVisible && prefs.sideTab === 'dados');
   useEffect(() => editor.onWarn((text) => notify(text, true)), [editor, notify]);
   useEffect(() => { if (state.clipboard) notify(`Copiado: ${clipSummary(state.clipboard)}`); }, [state.clipboard, notify]);
   // No tablet e no celular, a gaveta sai da frente do mapa para escolher onde soltar.
@@ -500,6 +531,13 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     { id: 'room', label: 'Sala online', icon: 'portal', hint: room ? `${room.peers} online` : undefined, title: 'Sala online: os jogadores abrem um link e veem o mapa ao vivo', onSelect: () => setOnlineOpen(true) },
     { id: 'players', label: 'Levar os jogadores para este mapa', icon: 'maps', separatorBefore: true, disabled: doc === editor.playerDoc, onSelect: () => editor.showMapToPlayers() },
   ];
+  if (!phone) {
+    liveItems.push({
+      id: 'tablet', label: tablet ? 'Sair do modo tablet' : 'Ligar modo tablet', icon: 'sliders', separatorBefore: true,
+      title: 'Barra de ferramentas embaixo, com névoa, régua, apontar e iniciativa, para mestrar com o dedo',
+      onSelect: () => updatePrefs({ tablet: !tablet }),
+    });
+  }
   const accountName = auth.account ? auth.account.email.split('@')[0] : 'Entrar';
   const phoneMenu: MenuItem[] = [
     ...fileItems,
@@ -547,7 +585,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
 
   const toolInfo = TOOLS.find((t) => t.id === state.tool)!;
   const onPickTool = (_t: ToolId, same: boolean) => {
-    if (phone) setOverlay(null);
+    setPointing(false);
+    if (phone || tablet) setOverlay(null);
     else if (layout === 'compact' && same) setOverlay((o) => (o === 'options' ? null : 'options'));
   };
   const savedLabel = saveState.failed
@@ -559,7 +598,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         : 'Salvo no navegador';
 
   return (
-    <div className="app shell" data-options={optionsVisible ? 'open' : 'closed'} data-side={sideVisible ? 'open' : 'closed'} data-overlay={overlay ?? undefined}>
+    <div className="app shell" data-tablet={tablet || undefined} data-options={optionsVisible ? 'open' : 'closed'} data-side={sideVisible ? 'open' : 'closed'} data-overlay={overlay ?? undefined}>
       <header className="topbar" data-region="banner">
         <div className="tb-start">
           <div className="toolbar only-phone">
@@ -651,7 +690,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       </header>
 
       <nav className="rail" aria-label="Ferramentas" data-region="tools" data-open={overlay === 'tools' || undefined}>
-        {phone && (
+        {(phone || tablet) && (
           <header className="pane-header">
             <h2>Ferramentas</h2>
             <button className="pane-close" onClick={() => setOverlay(null)} aria-label="Fechar ferramentas"><UiIcon name="close" /></button>
@@ -661,9 +700,17 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           editor={editor}
           tool={state.tool}
           onPick={onPickTool}
-          onToggleOptions={phone ? undefined : () => setOptionsVisible(!optionsVisible)}
+          onToggleOptions={phone || tablet ? undefined : () => setOptionsVisible(!optionsVisible)}
           optionsOpen={optionsVisible}
         />
+        {tablet && (
+          <div className="more-extra link-list">
+            {SIDE_TABS.filter((t) => t.id !== 'iniciativa').map((t) => (
+              <button key={t.id} type="button" onClick={() => openSideTab(t.id)}><UiIcon name={t.icon} />{t.name}</button>
+            ))}
+            <button type="button" onClick={() => updatePrefs({ tablet: false })}><UiIcon name="close" />Sair do modo tablet</button>
+          </div>
+        )}
       </nav>
 
       <aside className="options" aria-labelledby="options-title" data-region="options" hidden={!optionsVisible}>
@@ -689,6 +736,15 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           onSeen={(t) => updateFirstUse((f) => ({ seen: [...f.seen, t] }))}
           onOff={() => { updateFirstUse(() => ({ tips: false })); notify('Dicas desligadas. Para ligar de novo: Arquivo → Primeiros passos.'); }}
         />
+        {tablet && !show3d && !state.placing && overlay === null && (
+          <TabletQuick
+            editor={editor}
+            state={state}
+            pointing={pointing}
+            apart={doc === editor.playerDoc ? null : editor.playerDoc.options.name}
+            onOptions={() => setOverlay((o) => (o === 'options' ? null : 'options'))}
+          />
+        )}
         {holdMenu && <ItemMenu editor={editor} state={state} menu={holdMenu} onClose={closeHoldMenu} />}
         {state.placing && <PasteBar editor={editor} clip={state.placing} />}
         {show3d && viewRef.current && (
@@ -740,6 +796,22 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         </span>
         <button className="status-link" onClick={() => setA11yOpen(true)} title="Lista de atalhos de teclado">Atalhos</button>
       </footer>
+
+      {tablet && (
+        <TabletBar
+          editor={editor}
+          state={state}
+          pointing={pointing}
+          onPointing={setPointing}
+          optionsOpen={overlay === 'options'}
+          onOptions={(open) => setOverlay(open ? 'options' : null)}
+          initiativeOpen={overlay === 'side' && prefs.sideTab === 'iniciativa'}
+          onInitiative={() => (overlay === 'side' && prefs.sideTab === 'iniciativa' ? setOverlay(null) : openSideTab('iniciativa'))}
+          moreOpen={overlay === 'tools'}
+          onMore={() => setOverlay(overlay === 'tools' ? null : 'tools')}
+          unseen={unseenRolls}
+        />
+      )}
 
       {phone && (
         <nav className="bottombar" aria-label="Painéis" data-region="bottom">

@@ -1,0 +1,86 @@
+/*
+ * Modo tablet do mestre: o mapa ocupa a tela, as ferramentas de mesa ficam numa
+ * barra embaixo (ao alcance dos polegares) e o resto abre por cima do mapa.
+ * O seletor começa em html[data-layout] para valer mais que as regras de cada largura.
+ */
+html[data-layout] .app.shell[data-tablet] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'top' 'stage' 'bottom';
+}
+html[data-layout] .app.shell[data-tablet] > .statusbar { display: none; }
+
+/* opções à esquerda, campanha e mesa à direita, ferramentas numa folha embaixo */
+html[data-layout] .app.shell[data-tablet] > .options {
+  grid-area: stage; justify-self: start; width: 300px; max-width: calc(100vw / var(--ui-scale) - 80px);
+  z-index: 10; box-shadow: 10px 0 28px rgba(0, 0, 0, 0.6);
+}
+html[data-layout] .app.shell[data-tablet] > .side {
+  grid-area: stage; justify-self: end; width: 330px; max-width: calc(100vw / var(--ui-scale) - 80px);
+  z-index: 11; box-shadow: -10px 0 28px rgba(0, 0, 0, 0.6);
+}
+html[data-layout] .app.shell[data-tablet][data-side='closed'] > .side { display: none; }
+html[data-layout] .app.shell[data-tablet] > .rail {
+  grid-area: stage; align-self: end; justify-self: center; width: min(620px, 100%); max-height: 100%; z-index: 12;
+  border: 1px solid var(--accent); border-bottom: 0; border-radius: 14px 14px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.65);
+}
+html[data-layout] .app.shell[data-tablet] > .rail:not([data-open]) { display: none; }
+.app.shell[data-tablet] .rail-inner { padding: 4px 12px 8px; }
+.app.shell[data-tablet] .tool-rail { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.app.shell[data-tablet] .rail-group { display: contents; }
+.app.shell[data-tablet] .rail-group-name, .app.shell[data-tablet] .rail-key { display: none; }
+.app.shell[data-tablet] .tool-rail button { width: 100%; height: 60px; min-height: 60px; font-size: 12px; border-color: var(--btn-border); }
+.app.shell[data-tablet] .rail .pane-header { position: sticky; top: 0; background: inherit; z-index: 1; }
+.app.shell .more-extra { flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 8px 12px 12px; border-top: 1px solid var(--panel-border); }
+.app.shell .more-extra button { width: auto; flex: 1 0 auto; justify-content: center; min-height: 48px; padding: 6px 14px; font-size: 13px; }
+
+/* alvos de dedo no resto da tela */
+.app.shell[data-tablet] .stage-controls { top: 10px; bottom: auto; right: 10px; flex-direction: column; }
+.app.shell[data-tablet] .stage-controls button { width: 44px; height: 44px; }
+.app.shell[data-tablet] .tool-tip-area { top: 10px; bottom: auto; }
+.app.shell[data-tablet] .pane-close, .app.shell[data-tablet] .side-close { width: 44px; height: 44px; }
+
+/* barra */
+.tablet-bar {
+  grid-area: bottom; display: flex; justify-content: center; align-items: stretch; gap: 6px; z-index: 13; zoom: var(--ui-scale);
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+  background-color: var(--panel); background-image: var(--leather);
+  border-top: 1px solid #000; box-shadow: inset 0 1px 0 var(--gold-line);
+}
+.tablet-bar button {
+  position: relative; flex: 0 1 104px; min-width: 0; min-height: 62px; padding: 4px 2px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font: 600 12.5px/1.1 var(--font-ui); color: var(--text); cursor: pointer;
+  background: transparent; border: 1px solid transparent; border-radius: 10px;
+}
+.tablet-bar button.open { border-color: var(--btn-border); background: rgba(255, 226, 170, 0.06); }
+.tablet-bar button.active {
+  color: #fff3d4; background: linear-gradient(180deg, var(--sel-top), var(--sel-bot)); border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(224, 173, 74, 0.25);
+}
+.tablet-bar button.active svg { color: var(--accent-strong); }
+.tablet-sep { width: 1px; margin: 10px 4px; background: var(--gold-line); }
+
+/* ajustes rápidos: presos à barra, no meio do mapa */
+.tablet-quick {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 5; zoom: var(--ui-scale);
+  display: flex; align-items: center; gap: 8px; padding: 5px; width: max-content; max-width: calc(100% - 16px); overflow-x: auto;
+  font-size: 13.5px; background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+}
+.tablet-quick p { margin: 0; padding: 10px 12px; }
+.tablet-quick strong { display: flex; align-items: center; gap: 6px; padding: 0 8px; white-space: nowrap; }
+.tablet-quick button {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 12px; flex: none;
+  font: 600 13.5px/1 var(--font-ui); color: var(--text); cursor: pointer;
+  background: linear-gradient(180deg, var(--btn-top), var(--btn-bot)); border: 1px solid var(--btn-border); border-radius: var(--radius);
+}
+.tablet-quick button.active { color: #fff3d4; background: linear-gradient(180deg, var(--sel-top), var(--sel-bot)); border-color: var(--accent); }
+.tablet-quick button:disabled { opacity: 0.45; cursor: default; }
+.tablet-segment { display: flex; align-items: center; gap: 3px; flex: none; }
+.tablet-segment output { min-width: 2ch; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tablet-segment.shapes button { flex-direction: column; gap: 2px; min-height: 48px; padding: 2px 8px; font-size: 11.5px; }
+
+[data-contrast='alto'] :is(.tablet-bar, .tablet-quick) { background: #000; border-color: #fff; box-shadow: none; }
+[data-contrast='alto'] .tablet-quick button { background: #000; border: 1px solid #fff; }
+[data-contrast='alto'] :is(.tablet-bar button.active, .tablet-quick button.active) { background: #ffd400; color: #000; border-color: #ffd400; box-shadow: none; }
+[data-contrast='alto'] .tablet-bar button.active svg { color: #000; }
