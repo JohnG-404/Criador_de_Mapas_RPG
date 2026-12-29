@@ -8,6 +8,6 @@ describe('preferências dos painéis', () => {
     expect(parsePanelPrefs('{"sideTab":"inventario","side":"sim"}')).toEqual(DEFAULT_PANEL_PREFS);
   });
   it('lê o que foi salvo', () => {
-    expect(parsePanelPrefs('{"options":false,"side":true,"sideTab":"dados"}')).toEqual({ options: false, side: true, sideTab: 'dados' });
+    expect(parsePanelPrefs('{"options":false,"side":true,"sideTab":"dados"}')).toEqual({ options: false, side: true, sideTab: 'dados', tablet: null });
   });
 });

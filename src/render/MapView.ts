@@ -1534,7 +1534,8 @@ export class MapView {
       if (d) return;
       this.dragTouch = e.pointerType === 'touch';
       // Botão esquerdo usa a ferramenta; meio/direito, Espaço ou a ferramenta Mover arrastam o mapa.
-      const useTool = e.button === 0 && this.toolEdits && !this.spaceDown;
+      // Apontando (marker), o dedo não usa a ferramenta.
+      const useTool = e.button === 0 && this.toolEdits && !this.spaceDown && (this.marker?.mode ?? 'mover') === 'mover';
       canvas.setPointerCapture(e.pointerId);
       if (useTool && this.dragTouch) {
         this.drag = { kind: 'press', pointerId: e.pointerId, start: p };
@@ -1610,7 +1611,7 @@ export class MapView {
       }
       this.lastPointer = world;
       this.altDown = e.altKey;
-      if (!this.drag) this.editor.hover(world, { alt: e.altKey });
+      if (!this.drag && (this.marker?.mode ?? 'mover') === 'mover') this.editor.hover(world, { alt: e.altKey });
       this.setHover(this.doc.grid.worldToCell(this.camera.screenToWorld(p)));
       if (this.mover && !this.drag) this.updateCursor();
     });

@@ -5,11 +5,13 @@ export interface PanelPrefs {
   options: boolean;
   side: boolean;
   sideTab: SideTab;
+  /** Modo tablet do mestre; null: liga sozinho em tela de toque. */
+  tablet: boolean | null;
 }
 
 const KEY = 'atlas-board:paineis';
 const TABS: SideTab[] = ['campanha', 'camadas', 'dados', 'iniciativa'];
-export const DEFAULT_PANEL_PREFS: PanelPrefs = { options: true, side: true, sideTab: 'campanha' };
+export const DEFAULT_PANEL_PREFS: PanelPrefs = { options: true, side: true, sideTab: 'campanha', tablet: null };
 
 export function parsePanelPrefs(raw: string | null): PanelPrefs {
   try {
@@ -19,6 +21,7 @@ export function parsePanelPrefs(raw: string | null): PanelPrefs {
       options: typeof v.options === 'boolean' ? v.options : DEFAULT_PANEL_PREFS.options,
       side: typeof v.side === 'boolean' ? v.side : DEFAULT_PANEL_PREFS.side,
       sideTab: TABS.includes(v.sideTab) ? v.sideTab : DEFAULT_PANEL_PREFS.sideTab,
+      tablet: typeof v.tablet === 'boolean' ? v.tablet : null,
     };
   } catch {
     return { ...DEFAULT_PANEL_PREFS };

@@ -316,13 +316,13 @@ export function decodeLayer(text: string, length: number): Uint8Array {
   return out;
 }
 
-function toBase64(bytes: Uint8Array) {
+export function toBase64(bytes: Uint8Array) {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
 
-function fromBase64(text: string) {
+export function fromBase64(text: string) {
   let s: string;
   try { s = atob(text); } catch { throw new Error('Camada do mapa corrompida.'); }
   const out = new Uint8Array(s.length);

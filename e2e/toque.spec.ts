@@ -94,6 +94,8 @@ test('toque com Selecionar: um dedo move o mapa, segurar e arrastar seleciona a 
   await page.screenshot({ path: info.outputPath('area.png') });
   await touch(cdp, 'touchEnd');
   expect(await area(page)).toBe(1);
+  // No modo tablet o painel da seleção abre pelos ajustes rápidos, sem tapar o mapa sozinho.
+  await page.getByRole('button', { name: 'Ajustes da ferramenta' }).click();
   await expect(page.getByTestId('area-panel')).toBeVisible();
   expect(await undoLabel(page)).toBe(placed);
 });

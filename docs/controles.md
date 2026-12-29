@@ -65,6 +65,17 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Segurar e arrastar | Com **Selecionar**, seleciona uma área, mesmo começando em cima de um item. Um anel aparece em volta do dedo quando já dá para arrastar |
 | Segurar num item | Com **Selecionar**, abre o menu do item: girar (objetos e rótulos), duplicar, copiar e apagar. Dentro de uma área selecionada, o menu vale para a área toda. Num espaço vazio, aparece **Colar aqui** se houver algo copiado |
 
+## Modo tablet do mestre
+
+Liga sozinho em tela de toque (tablet) e fica desligado com mouse. Para ligar ou desligar: **Mesa ao vivo → Ligar modo tablet** / **Sair do modo tablet** (a escolha fica guardada). No celular não existe, porque ele já tem barra embaixo.
+
+| Ação | Como |
+|---|---|
+| Ferramentas da mesa | Barra embaixo: **Selecionar**, **Névoa**, **Régua**, **Apontar**, **Iniciativa** e **Mais** |
+| Ajustes rápidos | Acima da barra: cobrir ou revelar e tamanho do pincel (névoa), formato e **Limpar** (régua). **Ajustes**, ou tocar de novo na ferramenta, abre todas as opções |
+| Apontar um lugar | **Apontar** e toque no mapa: o ponto aparece por alguns segundos na janela dos jogadores e na sala online. Só funciona no mapa em que os jogadores estão |
+| Todas as ferramentas, Campanha, Camadas e Dados | **Mais** |
+
 ## Personagens, névoa, luz e notas
 
 | Ação | Como |
@@ -97,9 +108,9 @@ Todos os comandos do Atlas Board. No app, `Ctrl+K` busca qualquer ação, ferram
 | Ação | Como |
 |---|---|
 | Janela dos jogadores | Menu **Mesa ao vivo → Janela dos jogadores**: abre uma janela só com o mapa e a névoa opaca, atualizada a cada edição (arraste para outro monitor ou TV) |
-| Enquadrar os jogadores | Menu **Mesa ao vivo → Mostrar esta área**: a janela dos jogadores passa a mostrar o que você está vendo |
+| Enquadrar os jogadores | Menu **Mesa ao vivo → Mostrar esta área**: a janela dos jogadores e a sala online passam a mostrar o que você está vendo. Depois disso, cada jogador da sala continua livre para mover a própria tela |
 | Cartão de revelação | Menu **Mesa ao vivo → Cartão de revelação**: título, texto e/ou imagem em tela cheia na janela dos jogadores e na sala online. **Recolher** tira da tela. Cada jogador pode **Voltar ao mapa** (ou `Esc`) e **Ver o cartão** de novo. O cartão não é salvo no mapa |
-| Sala online | Menu **Mesa ao vivo → Sala online**: abre uma sala com QR code e link. O jogador aponta a câmera do celular para o código ou abre o link em qualquer computador, diz o nome e espera. O mestre recebe o pedido na tela e escolhe **Aceitar** ou **Recusar**; só quem foi aceito vê o mapa ao vivo, com a névoa opaca. Notas do mestre e inimigos escondidos pela névoa não são enviados. **Remover** tira um jogador da sala. Usa o Realtime do Supabase, com tudo criptografado: quem só tem o link não consegue ler o mapa |
+| Sala online | Menu **Mesa ao vivo → Sala online**: abre uma sala com QR code e link. O jogador aponta a câmera do celular para o código ou abre o link em qualquer computador, diz o nome e espera. O mestre recebe o pedido na tela e escolhe **Aceitar** ou **Recusar**; só quem foi aceito vê o mapa ao vivo, com a névoa opaca. Notas do mestre e inimigos escondidos pela névoa não são enviados. **Remover** tira um jogador da sala. Usa o Realtime do Supabase, com tudo criptografado: quem só tem o link não consegue ler o mapa. Quem entra recebe o mapa inteiro; depois, cada edição manda só o que mudou |
 | Jogadores movem o próprio token | Na sala online, cada jogador escolhe o seu personagem na aba **Personagem** (só aparecem tokens marcados como Personagem de jogador) e arrasta o token ou usa as setas do teclado; `Shift`+setas move o mapa. No celular, arraste com um dedo e aproxime com dois. Paredes, portas fechadas e a névoa barram o caminho. No mapa escuro dá para tatear uma célula por vez |
 | Jogadores apontam e medem | Na sala online, os botões **Mover** (`H`), **Apontar** (`P`) e **Medir** (`M`) ficam no canto do mapa do jogador. Em **Apontar**, um clique ou toque marca o lugar por alguns segundos; se ele estiver fora da tela de alguém, aparece uma seta na borda. Em **Medir**, arraste de uma célula a outra, ou escolha cone, círculo, linha ou quadrado para desenhar uma área de efeito; `Esc` apaga, e a régua some sozinha 10 segundos depois. O mestre, os outros jogadores e a janela dos jogadores veem tudo com o nome e a cor de quem fez. O mestre só vê quando está com o mapa dos jogadores aberto. Se o mestre usa um app de desktop antigo, os botões não aparecem |
 | Rolar com fórmulas | Na aba **Dados**, o campo livre soma vários dados e números (`2d6+1d4+3`) e aceita: `4d6kh3` / `4d6kl3` (fica com os maiores / menores), `4d6dl1` / `4d6dh1` (descarta os menores / maiores), `3d6!` (cada 6 explode e rola mais um dado), `3d6!>=5` (explode com 5 ou 6), `d20+5 vantagem` e `d20+5 desvantagem`. As mesmas fórmulas valem nos ataques da ficha. O valor com `!` explodiu; o riscado foi descartado |
