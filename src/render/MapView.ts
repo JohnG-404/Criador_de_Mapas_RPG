@@ -103,6 +103,7 @@ interface RegionOptions {
 
 type Drag =
   | { kind: 'pan'; pointerId: number; last: Point }
+  /** `since`: hora do toque ou clique (timeStamp), não de quando o app o atendeu. */
   | { kind: 'tool'; pointerId: number; since: number }
   /** Dedo no editor que ainda não andou: pode virar toque, traço, pinça ou toque longo. */
   | { kind: 'press'; pointerId: number; start: Point }
@@ -1486,7 +1487,7 @@ export class MapView {
       this.events.onHoldMenu?.(null);
       this.editor.startBox(from);
     } else this.editor.pointerDown(from, mods(e));
-    this.drag = { kind: 'tool', pointerId: d.pointerId, since: performance.now() };
+    this.drag = { kind: 'tool', pointerId: d.pointerId, since: e.timeStamp };
     this.editor.pointerMove(this.camera.screenToWorld(p), mods(e));
   }
 
@@ -1522,7 +1523,7 @@ export class MapView {
         if (d.kind === 'hold') this.events.onHoldMenu?.(null);
         if (d.kind === 'tool') {
           // Um traço já longo fica como está (dá para desfazer).
-          if (performance.now() - d.since < PINCH_GRACE_MS) this.editor.cancelGesture(); else this.editor.pointerUp();
+          if (e.timeStamp - d.since < PINCH_GRACE_MS) this.editor.cancelGesture(); else this.editor.pointerUp();
         }
         if (d.kind === 'token') this.mover?.cancelDrag();
         if (d.kind === 'measure') this.marker?.cancel();
@@ -1543,7 +1544,7 @@ export class MapView {
         window.clearTimeout(this.holdTimer);
         if (this.selecting) this.holdTimer = window.setTimeout(() => this.startHold(), HOLD_MS);
       } else if (useTool) {
-        this.drag = { kind: 'tool', pointerId: e.pointerId, since: performance.now() };
+        this.drag = { kind: 'tool', pointerId: e.pointerId, since: e.timeStamp };
         this.editor.pointerDown(this.camera.screenToWorld(p), mods(e));
       } else if (e.button === 0 && !this.spaceDown && this.marker?.mode === 'apontar') {
         this.drag = { kind: 'tap', pointerId: e.pointerId, start: p };
