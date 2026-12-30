@@ -3,6 +3,9 @@ import { fileAction } from './ui';
 
 type Win = { atlas: { editor: { setTool(t: string): void; pointerDown(p: { x: number; y: number }): void; pointerUp(): void; doc: { tokens: { size: number } } } } };
 
+// Abre o app em cinco páginas: no CI, sem placa de vídeo, passa perto dos 30 s.
+test.describe.configure({ timeout: 60_000 });
+
 async function ready(page: Page) {
   await expect(page.locator('canvas[data-testid="map-canvas"]')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
 }
@@ -59,8 +62,9 @@ test('conta: meus mapas, convite por e-mail, link desligado e link aberto', asyn
   // Sem conta, o link aberto mostra o mapa, mas não deixa atualizar.
   const anon = await context.newPage();
   await anon.goto(openLink.replace(/^https?:\/\/[^/]+/, ''));
+  // O aviso some em poucos segundos: confere antes de esperar o desenho do mapa.
+  await expect(anon.getByText(/Aberto da nuvem/)).toBeVisible({ timeout: 20_000 });
   await ready(anon);
-  await expect(anon.getByText(/Aberto da nuvem/)).toBeVisible();
   expect(await anon.evaluate(() => (window as unknown as Win).atlas.editor.doc.tokens.size)).toBe(1);
   await fileAction(anon, 'Nuvem');
   await expect(anon.getByTestId('cloud-shared-info')).toContainText('só pode ver');
@@ -113,8 +117,9 @@ test('conta: meus mapas, convite por e-mail, link desligado e link aberto', asyn
   await bia.getByTestId('account-button').click();
   await login(bia, 'bia@exemplo.com');
   await bia.goto(accountLink.replace(/^https?:\/\/[^/]+/, ''));
+  // O aviso some em poucos segundos: confere antes de esperar o desenho do mapa.
+  await expect(bia.getByText(/Aberto da nuvem/)).toBeVisible({ timeout: 20_000 });
   await ready(bia);
-  await expect(bia.getByText(/Aberto da nuvem/)).toBeVisible();
   await addToken(bia, 200);
   await fileAction(bia, 'Nuvem');
   await expect(bia.getByTestId('cloud-shared-info')).toContainText('pode editar');
