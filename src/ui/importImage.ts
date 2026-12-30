@@ -44,6 +44,13 @@ export async function readImageAsset(file: File): Promise<ImportedImage> {
 
 const TOKEN_SIDE = 256;
 
+/** Abre a imagem escolhida para o assistente de token enquadrar (mesmas regras de tipo e tamanho). */
+export async function openImage(file: File): Promise<ImageBitmap> {
+  if (!/^image\/(png|webp|jpeg)$/.test(file.type)) throw new Error('Use uma imagem PNG, WebP ou JPEG.');
+  if (file.size > MAX_BYTES) throw new Error('A imagem é grande demais (máximo de 15 MB).');
+  return createImageBitmap(file).catch(() => { throw new Error('Não foi possível ler a imagem.'); });
+}
+
 /**
  * Retrato de token: recorta o centro da imagem num quadrado de 256 px
  * (o token mostra um círculo dentro dele) e devolve como data URL WebP.

@@ -14,7 +14,7 @@ import { TokenThumb } from './table/InitiativePanel';
  * condições e notas. Cada teste rola direto no rolador da mesa.
  * Não é um <dialog> modal porque o dado 3D precisa aparecer por cima.
  */
-export function SheetDialog({ editor, dice, onClose, notify }: { editor: Editor; dice: DiceTable; onClose: () => void; notify?: (text: string, error?: boolean) => void }) {
+export function SheetDialog({ editor, dice, onClose, notify }: { editor: Pick<Editor, 'selectedToken' | 'updateTokenSheet'>; dice: DiceTable; onClose: () => void; notify?: (text: string, error?: boolean) => void }) {
   const tok = editor.selectedToken();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.palco.ativo, .vitrine.aberta')) onClose(); };
