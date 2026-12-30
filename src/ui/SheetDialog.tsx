@@ -5,7 +5,10 @@ import { SYSTEMS, tokenTemplate, type Attack, type TokenSheet, type TokenSystem 
 import {
   attrCheck, attrValue, dndMod, dndSkillBonus, initiativeExpr, profBonus, RULES, saveBonus, sheetDefaults, sheetSystem, skillCheck,
 } from '../core/sheets/systems';
+import { adjustRoll, effectiveDef, effectiveMove, knownConds, type RollKind } from '../core/sheets/effects';
+import { attackPool } from '../core/sheets/attack';
 import type { DiceTable } from '../table/DiceTable';
+import { Conditions } from './combat/Conditions';
 import { TokenThumb } from './table/InitiativePanel';
 
 /**
@@ -13,7 +16,14 @@ import { TokenThumb } from './table/InitiativePanel';
  * condições e notas. Cada teste rola direto no rolador da mesa.
  * Não é um <dialog> modal porque o dado 3D precisa aparecer por cima.
  */
-export function SheetDialog({ editor, dice, onClose, notify }: { editor: Editor; dice: DiceTable; onClose: () => void; notify?: (text: string, error?: boolean) => void }) {
+export function SheetDialog({ editor, dice, onClose, notify, onAttack }: {
+  editor: Editor;
+  dice: DiceTable;
+  onClose: () => void;
+  notify?: (text: string, error?: boolean) => void;
+  /** Escolher o alvo de um ataque (só com o token no mapa). */
+  onAttack?: (tokenId: string, attack: number) => void;
+}) {
   const tok = editor.selectedToken();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.palco.ativo, .vitrine.aberta')) onClose(); };
@@ -36,6 +46,11 @@ export function SheetDialog({ editor, dice, onClose, notify }: { editor: Editor;
   };
   const attrs = rules.attrs.map((_, i) => attrValue({ ...s, sys }, i));
   const sheet = { ...s, sys };
+  /** Teste com as condições ativas: a rolagem que vale e o porquê, para a dica do botão. */
+  const adj = (expr: string, kind: RollKind, attr?: number) => adjustRoll(sheet, expr, { kind, attr });
+  const why = (a: { why: string[] }) => (a.why.length ? ` · ${a.why.join(', ')}` : '');
+  const ini = adj(initiativeExpr(sheet), 'check', dnd ? 1 : 0);
+  const def = effectiveDef(sheet), move = effectiveMove(sheet);
   const changeSystem = (next: TokenSystem) => {
     if (next === sys) return;
     const d = sheetDefaults(next);
@@ -76,22 +91,30 @@ export function SheetDialog({ editor, dice, onClose, notify }: { editor: Editor;
               {!dnd && <Num label="Ener. máx." value={s.energyMax ?? 0} onChange={(v) => set({ energyMax: v, energy: s.energy ?? v })} />}
               <div className="res-ini">
                 <Num label="Bônus inic." value={s.initBonus ?? 0} onChange={(v) => set({ initBonus: v })} />
-                <button className="roll-btn" onClick={() => roll(initiativeExpr(sheet), 'Iniciativa')} title={`Rolar iniciativa (${initiativeExpr(sheet)})`}>🎲 {initiativeExpr(sheet)}</button>
+                <button className="roll-btn" onClick={() => roll(ini.expr, 'Iniciativa')} title={`Rolar iniciativa (${ini.expr})${why(ini)}`}>🎲 {ini.expr}</button>
               </div>
             </div>
+            {(def !== s.def || move !== s.move) && (
+              <p className="help fx-why" data-testid="effective">
+                Com as condições: {[def !== s.def && `${SYSTEMS[sys].def} ${def}`, move !== s.move && `deslocamento ${move.toLocaleString('pt-BR')} m`].filter(Boolean).join(', ')}.
+              </p>
+            )}
 
             <h3>Atributos</h3>
             <div className={`attr-grid n${rules.attrs.length}`}>
-              {rules.attrs.map((a, i) => (
+              {rules.attrs.map((a, i) => {
+                const t = adj(attrCheck(sheet, i), 'check', i);
+                return (
                 <div key={a.key} className="attr" title={a.name}>
                   <span className="attr-short">{a.short}</span>
                   <input type="number" min={rules.attrMin} max={rules.attrMax} value={attrs[i]} aria-label={a.name}
                     onChange={(e) => { const next = [...attrs]; next[i] = Number(e.target.value) || 0; set({ attrs: next }); }} />
-                  <button className="roll-btn" onClick={() => roll(attrCheck(sheet, i), a.name)} title={`Teste de ${a.name} (${attrCheck(sheet, i)})`}>
-                    {dnd ? bonus(dndMod(attrs[i])) || '+0' : attrs[i] <= 0 ? '2d20↓' : `${attrs[i]}d20`}
+                  <button className="roll-btn" onClick={() => roll(t.expr, a.name)} title={`Teste de ${a.name} (${t.expr})${why(t)}`}>
+                    {t.why.length ? shortRoll(t.expr) : dnd ? bonus(dndMod(attrs[i])) || '+0' : attrs[i] <= 0 ? '2d20↓' : `${attrs[i]}d20`}
                   </button>
                 </div>
-              ))}
+                );
+              })}
             </div>
             {!dnd && <p className="help">Atributo = quantidade de d20, fica o maior. Atributo 0 rola 2d20 e fica o menor (↓).</p>}
 
@@ -99,30 +122,25 @@ export function SheetDialog({ editor, dice, onClose, notify }: { editor: Editor;
               <>
                 <h3>Salvaguardas</h3>
                 <div className="save-grid">
-                  {rules.attrs.map((a, i) => (
+                  {rules.attrs.map((a, i) => {
+                    const t = adj(`1d20${bonus(saveBonus(sheet, i))}`, 'save', i);
+                    return (
                     <div key={a.key} className="save">
                       <label title="Proficiente">
                         <input type="checkbox" checked={!!s.saves?.includes(i)}
                           onChange={(e) => set({ saves: e.target.checked ? [...(s.saves ?? []), i] : (s.saves ?? []).filter((x) => x !== i) })} />
                         {a.short}
                       </label>
-                      <button className="roll-btn" onClick={() => roll(`1d20${bonus(saveBonus(sheet, i))}`, `Salvaguarda de ${a.name}`)}>{bonus(saveBonus(sheet, i)) || '+0'}</button>
+                      <button className="roll-btn" onClick={() => roll(t.expr, `Salvaguarda de ${a.name}`)} title={t.why.length ? `${t.expr}${why(t)}` : undefined}>{t.why.length ? shortRoll(t.expr) : bonus(saveBonus(sheet, i)) || '+0'}</button>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </>
             )}
 
             <h3>Condições</h3>
-            <div className="cond-list">
-              {rules.conditions.map((c) => {
-                const on = !!s.conds?.includes(c);
-                return (
-                  <button key={c} className={`cond-chip${on ? ' on' : ''}`} aria-pressed={on}
-                    onClick={() => set({ conds: on ? (s.conds ?? []).filter((x) => x !== c) : [...(s.conds ?? []), c] })}>{c}</button>
-                );
-              })}
-            </div>
+            <Conditions sheet={sheet} onChange={set} />
           </div>
 
           <div className="sheet-col">
@@ -130,7 +148,7 @@ export function SheetDialog({ editor, dice, onClose, notify }: { editor: Editor;
             <ul className="skill-list">
               {rules.skills.map((k) => {
                 const lvl = s.skills?.[k.key] ?? 0;
-                const expr = skillCheck(sheet, k);
+                const t = adj(skillCheck(sheet, k), 'check', k.attr);
                 return (
                   <li key={k.key} className={lvl ? 'trained' : ''}>
                     <span className="skill-name">{k.name} <small>{rules.attrs[k.attr].short}</small></span>
@@ -143,8 +161,8 @@ export function SheetDialog({ editor, dice, onClose, notify }: { editor: Editor;
                       }}>
                       {rules.skillLevels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                     </select>
-                    <button className="roll-btn" onClick={() => roll(expr, k.name)} title={`Rolar ${expr}`}>
-                      {dnd ? bonus(dndSkillBonus(sheet, k)) || '+0' : expr.replace('d20kl1', 'd20↓').replace('d20kh1', 'd20')}
+                    <button className="roll-btn" onClick={() => roll(t.expr, k.name)} title={`Rolar ${t.expr}${why(t)}`}>
+                      {dnd && !t.why.length ? bonus(dndSkillBonus(sheet, k)) || '+0' : shortRoll(t.expr)}
                     </button>
                   </li>
                 );
@@ -154,7 +172,8 @@ export function SheetDialog({ editor, dice, onClose, notify }: { editor: Editor;
 
           <div className="sheet-col">
             <h3>Ataques</h3>
-            <Attacks attacks={s.attacks ?? []} onChange={(attacks) => set({ attacks })} roll={roll} />
+            <Attacks attacks={s.attacks ?? []} onChange={(attacks) => set({ attacks })} roll={roll} test={(expr) => adj(expr, 'attack')}
+              conditions={knownConds(sheet)} onAttack={onAttack && ((i) => onAttack(tok.id, i))} />
             <h3><label htmlFor="sheet-notes">Notas</label></h3>
             <Notes value={s.notes ?? ''} onSave={(notes) => set({ notes })} />
           </div>
@@ -173,10 +192,22 @@ function Num({ label, value, onChange, min, testId }: { label: string; value: nu
   );
 }
 
-function Attacks({ attacks, onChange, roll }: { attacks: Attack[]; onChange: (a: Attack[]) => void; roll: (expr: string, what: string) => void }) {
+/** Rolagem curta para o botão: 2d20kl1+5 → 2d20↓+5 (fica o menor), 2d20kh1 → 2d20↑. */
+const shortRoll = (expr: string) => expr.replace('d20kl1', 'd20↓').replace('d20kh1', 'd20↑');
+
+function Attacks({ attacks, onChange, roll, test, conditions, onAttack }: {
+  attacks: Attack[];
+  onChange: (a: Attack[]) => void;
+  roll: (expr: string, what: string) => void;
+  test: (expr: string) => { expr: string; why: string[] };
+  conditions: string[];
+  onAttack?: (index: number) => void;
+}) {
   const [draft, setDraft] = useState(attacks);
   useEffect(() => setDraft(attacks), [attacks]);
   const edit = (i: number, patch: Partial<Attack>) => setDraft((d) => d.map((a, j) => (j === i ? { ...a, ...patch } : a)));
+  // Escolhas em lista valem na hora; os campos de texto, ao sair deles.
+  const choose = (i: number, patch: Partial<Attack>) => onChange(draft.map((a, j) => (j === i ? { ...a, ...patch } : a)));
   const save = () => { if (JSON.stringify(draft) !== JSON.stringify(attacks)) onChange(draft); };
   return (
     <div className="attacks">
@@ -185,8 +216,25 @@ function Attacks({ attacks, onChange, roll }: { attacks: Attack[]; onChange: (a:
           <input className="atk-name" value={a.name} placeholder="Nome" maxLength={40} aria-label="Nome do ataque" onChange={(e) => edit(i, { name: e.target.value })} onBlur={save} />
           <input className={`atk-roll${a.roll && !isValidExpression(a.roll) ? ' bad' : ''}`} value={a.roll} placeholder="Teste" maxLength={40} aria-label="Teste do ataque" onChange={(e) => edit(i, { roll: e.target.value })} onBlur={save} />
           <input className={`atk-dmg${a.dmg && !isValidExpression(a.dmg) ? ' bad' : ''}`} value={a.dmg} placeholder="Dano" maxLength={40} aria-label="Dano do ataque" onChange={(e) => edit(i, { dmg: e.target.value })} onBlur={save} />
+          <label className="mini">Tira de
+            <select value={attackPool(a)} onChange={(e) => choose(i, { target: e.target.value as 'hp' | 'san' })}><option value="hp">PV</option><option value="san">Sanidade</option></select>
+          </label>
+          <label className="mini">Ao acertar, aplica
+            <select value={a.onHit?.cond ?? ''} onChange={(e) => choose(i, { onHit: e.target.value ? { ...a.onHit, cond: e.target.value } : undefined })}>
+              <option value="">Nada</option>
+              {[...new Set([...conditions, ...(a.onHit ? [a.onHit.cond] : [])])].map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </label>
+          {a.onHit && (
+            <label className="mini atk-rounds">Por quantas rodadas (vazio = até tirar)
+              <input type="number" min={1} max={99} value={a.onHit.rounds ?? ''}
+                onChange={(e) => { const n = Math.floor(Number(e.target.value)); choose(i, { onHit: { cond: a.onHit!.cond, ...(n > 0 ? { rounds: Math.min(99, n) } : {}) } }); }} />
+            </label>
+          )}
+          {a.roll && test(a.roll).why.length > 0 && <p className="help fx-why">{test(a.roll).expr} · {test(a.roll).why.join(', ')}</p>}
           <div className="atk-buttons">
-            <button className="roll-btn" disabled={!a.roll} onClick={() => roll(a.roll, a.name || 'Ataque')}>🎲 Teste</button>
+            {onAttack && <button className="primary atk-go" disabled={!a.dmg && !a.onHit} onClick={() => { save(); onAttack(i); }} aria-label={`Atacar um alvo com ${a.name || 'este ataque'}`}>⚔ Atacar</button>}
+            <button className="roll-btn" disabled={!a.roll} onClick={() => roll(test(a.roll).expr, a.name || 'Ataque')}>🎲 Teste</button>
             <button className="roll-btn" disabled={!a.dmg} onClick={() => roll(a.dmg, `Dano · ${a.name || 'ataque'}`)}>🎲 Dano</button>
             <button className="icon" onClick={() => onChange(attacks.filter((_, j) => j !== i))} aria-label={`Apagar ${a.name || 'ataque'}`}>×</button>
           </div>

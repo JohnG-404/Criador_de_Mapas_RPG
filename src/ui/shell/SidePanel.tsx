@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Token } from '../../core/doc/objects';
 import type { Editor, EditorState } from '../../editor/Editor';
+import type { CombatDesk } from '../../editor/combat';
 import type { DiceTable } from '../../table/DiceTable';
 import { MapsPanel } from '../CampaignPanel';
 import { UiIcon, type IconName } from '../icons';
@@ -29,7 +30,7 @@ export function useUnseenRolls(dice: DiceTable, visible: boolean) {
  * Barra lateral direita: Campanha, Camadas, Dados e Iniciativa em abas.
  * Recolhida, vira uma faixa de ícones que abre direto na aba.
  */
-export function SidePanel({ editor, state, dice, thumbs, tab, open, onTab, onToggle, onFocusPoint, onFocusToken, mode }: {
+export function SidePanel({ editor, state, dice, thumbs, tab, open, onTab, onToggle, onFocusPoint, onFocusToken, combat, onAttack, mode }: {
   editor: Editor;
   state: EditorState;
   dice: DiceTable;
@@ -40,6 +41,8 @@ export function SidePanel({ editor, state, dice, thumbs, tab, open, onTab, onTog
   onToggle: (open: boolean) => void;
   onFocusPoint: (p: { x: number; y: number }) => void;
   onFocusToken: (t: Token) => void;
+  combat?: CombatDesk;
+  onAttack?: (tokenId: string, attack: number) => void;
   /** panel: barra fixa; drawer: gaveta do tablet; sheet: folha do celular. */
   mode: 'panel' | 'drawer' | 'sheet';
 }) {
@@ -124,7 +127,7 @@ export function SidePanel({ editor, state, dice, thumbs, tab, open, onTab, onTog
         {tab === 'campanha' && <MapsPanel editor={editor} state={state} thumbs={thumbs} onFocusPoint={onFocusPoint} />}
         {tab === 'camadas' && <LayersPanel editor={editor} state={state} />}
         {tab === 'dados' && <div className="dock-body"><DicePanel dice={dice} /></div>}
-        {tab === 'iniciativa' && <div className="dock-body"><InitiativePanel editor={editor} docVersion={state.docVersion} dice={dice} gm onFocus={onFocusToken} /></div>}
+        {tab === 'iniciativa' && <div className="dock-body"><InitiativePanel editor={editor} docVersion={state.docVersion} dice={dice} gm onFocus={onFocusToken} combat={combat} onAttack={onAttack} /></div>}
       </div>
     </div>
   );

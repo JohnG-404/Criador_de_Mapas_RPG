@@ -55,6 +55,9 @@ import { useMapThumbs } from './shell/useMapThumbs';
 import { loadPanelPrefs, savePanelPrefs, type PanelPrefs } from './shell/panelPrefs';
 import { TOOL_ICONS, ToolIcon } from './toolIcons';
 import { SheetDialog } from './SheetDialog';
+import { CombatDesk } from '../editor/combat';
+import { AttackPicker, type AttackChoice } from './combat/AttackPicker';
+import { CombatFeed } from './combat/CombatFeed';
 import { useAmbience } from '../audio/useAmbience';
 import { SOUNDS } from '../core/doc/sound';
 import { SoundToggle } from './SoundPanel';
@@ -62,6 +65,7 @@ import { TabletBar, TabletQuick } from './shell/TabletBar';
 import { coarsePointer, subscribePointer, tabletModeOn } from './shell/tabletMode';
 import { useUnseenRolls } from './shell/SidePanel';
 import './tablet.css';
+import './combat/combat.css';
 
 const View3DPanel = lazy(() => import('./View3DPanel').then((m) => ({ default: m.View3DPanel })));
 
@@ -76,6 +80,11 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const state = useSyncExternalStore(editor.subscribe, editor.getState);
   const ambience = useAmbience(editor, 'mestre');
   const [dice] = useState(() => new DiceTable('mestre'));
+  /** Ataques, danos esperando o mestre e registro do combate. */
+  const [combat] = useState(() => new CombatDesk(editor, dice));
+  /** Ataque à espera de um alvo. */
+  const [attack, setAttack] = useState<AttackChoice | null>(null);
+  const closeAttack = useCallback(() => setAttack(null), []);
   /** Pontos e réguas dos jogadores da sala online. */
   const [marks] = useState(() => new MarkBoard(editor));
   /** Cartão de revelação: o que está na tela dos jogadores e o rascunho (não vai para o mapa). */
@@ -121,6 +130,12 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const [, setTick] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
+  // Escolher o alvo é no mapa: a ficha e as gavetas saem da frente.
+  const startAttack = useCallback((attackerId: string, index: number) => {
+    setSheetOpen(false);
+    setOverlay(null);
+    setAttack({ attackerId, attack: index });
+  }, []);
   const [hover, setHover] = useState<Cell | null>(null);
   const [zoom, setZoom] = useState(1);
   /** Toque longo no mapa (tablet e celular). */
@@ -743,7 +758,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         <ToolTip
           tool={state.tool}
           firstUse={firstUse}
-          hidden={dialogOpen || sheetOpen || show3d || !!state.placing || (!desk && overlay !== null)}
+          hidden={dialogOpen || sheetOpen || !!attack || show3d || !!state.placing || (!desk && overlay !== null)}
           onSeen={(t) => updateFirstUse((f) => ({ seen: [...f.seen, t] }))}
           onOff={() => { updateFirstUse(() => ({ tips: false })); notify('Dicas desligadas. Para ligar de novo: Arquivo → Primeiros passos.'); }}
         />
@@ -778,6 +793,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           onToggle={setSideVisible}
           onFocusPoint={focusPoint}
           onFocusToken={focusPoint}
+          combat={combat}
+          onAttack={startAttack}
           mode={desk ? 'panel' : phone ? 'sheet' : 'drawer'}
         />
       </aside>
@@ -857,13 +874,13 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         />
       )}
       <DiceFlash dice={dice} />
-      {hosted && (
-        <div className="move-requests">
-          <DoorRequests door={hosted.door} />
-          <MoveRequests seats={hosted.seats} editor={editor} />
-        </div>
-      )}
-      {sheetOpen && <SheetDialog editor={editor} dice={dice} onClose={closeSheet} notify={notify} />}
+      <div className="move-requests">
+        {hosted && <DoorRequests door={hosted.door} />}
+        {hosted && <MoveRequests seats={hosted.seats} editor={editor} />}
+        <CombatFeed desk={combat} />
+      </div>
+      {attack && <AttackPicker key={`${attack.attackerId}:${attack.attack}`} editor={editor} desk={combat} choice={attack} onClose={closeAttack} notify={notify} />}
+      {sheetOpen && <SheetDialog editor={editor} dice={dice} onClose={closeSheet} notify={notify} onAttack={startAttack} />}
       {notice && (
         <div className={`notice${notice.error ? ' error' : ''}`} role={notice.error ? 'alert' : 'status'} data-testid="notice">
           {notice.text}

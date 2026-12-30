@@ -1,0 +1,67 @@
+/* Combate: escolha do alvo, efeitos da ficha, danos para confirmar e registro. */
+.attack-picker {
+  position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 20; width: min(380px, calc(100vw - 24px)); max-height: min(60vh, 520px);
+  display: flex; flex-direction: column; gap: 8px; padding: 12px; color: var(--text); background-color: var(--panel); background-image: var(--leather);
+  border: 1px solid var(--accent); border-radius: calc(var(--radius) + 4px); box-shadow: 0 12px 40px #000a; zoom: var(--ui-scale);
+}
+.attack-picker header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.attack-picker h2 { margin: 0; font-size: 16px; }
+.attack-picker .help { margin: 0; }
+.attack-picker button {
+  font: inherit; cursor: pointer; min-height: 32px; color: var(--text); background: var(--panel-2); border: 1px solid var(--panel-border); border-radius: var(--radius); padding: 6px 12px;
+}
+.attack-picker button.primary { background: var(--accent); color: #1b1e26; border-color: var(--accent); font-weight: 600; }
+.attack-picker button:disabled { opacity: .45; cursor: default; }
+.attack-picker .row-buttons { display: grid; grid-template-columns: 2fr 1fr; gap: 6px; }
+.attack-picker :is(button, input, h2):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.target-list { list-style: none; margin: 0; padding: 2px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; min-height: 60px; }
+.target-list label {
+  display: grid; grid-template-columns: auto 32px 1fr; gap: 8px; align-items: center; min-height: 44px; padding: 4px 8px; cursor: pointer;
+  background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 8px;
+}
+.target-list label.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.target-info { display: flex; flex-direction: column; min-width: 0; }
+.target-info small { color: var(--muted); font-size: 12px; }
+.target-info small.fx-why, .fx-why { color: var(--accent); }
+
+.fx-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.fx-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.fx-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; font-size: 12px; background: var(--input-bg); border: 1px solid var(--panel-border); border-left: 3px solid #a5484d; border-radius: 6px; }
+.fx-text { flex: 1 1 150px; }
+.fx-num { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.sheet-dialog .fx-num input { width: 48px; padding: 3px 4px; }
+.sheet-dialog .cond-list .cond-new { border-style: dashed; }
+.fx-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; margin-top: 8px; padding: 10px; background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 8px; }
+.fx-form .wide { grid-column: 1 / -1; margin: 0; }
+.fx-form :is(input:not([type='checkbox']), select) { width: 100%; min-width: 0; }
+.fx-form input.bad { border-color: #e5484d; }
+.sheet-dialog .fx-forget { font-size: 11px; padding: 2px 6px; margin-right: 4px; }
+.attack label.mini { min-width: 0; }
+.attack label.mini select, .attack .atk-rounds input { width: 100%; min-width: 0; }
+.attack .atk-rounds, .attack .fx-why { grid-column: 1 / -1; margin: 0; }
+.atk-buttons .atk-go { grid-column: 1 / -1; }
+
+.dock-body .ini-meta button.cond-chip { font-size: 11px; padding: 2px 8px; min-height: 24px; box-shadow: none; }
+.ini-attacks { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.combat-log { font-size: 12px; }
+.combat-log summary { cursor: pointer; padding: 4px 0; }
+.combat-log ol { list-style: none; margin: 4px 0 0; padding: 0; max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.combat-log li { display: flex; align-items: center; gap: 6px; padding: 5px 6px; background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 6px; }
+.combat-log li span { flex: 1; }
+.combat-log li.undone span { text-decoration: line-through; }
+.dock-body .combat-log button { font-size: 11px; padding: 3px 7px; }
+
+.combat-pending { border-left-width: 4px; }
+.combat-pending label { display: flex; align-items: center; gap: 6px; }
+.combat-pending input { width: 64px; font: inherit; color: var(--text); background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 6px; padding: 5px 6px; }
+.combat-dismiss { align-self: center; font: inherit; font-size: 12px; min-height: 28px; cursor: pointer; color: var(--text); background: var(--panel-2); border: 1px solid var(--panel-border); border-radius: 6px; padding: 4px 12px; }
+.roll-note { font-weight: 600; color: var(--accent); }
+
+[data-contrast='alto'] :is(.attack-picker, .target-list label, .fx-list li, .fx-form, .combat-log li, .combat-pending input, .combat-dismiss) { background: #000; color: #fff; border: 2px solid #fff; }
+[data-contrast='alto'] .attack-picker button { background: #000; color: #fff; border: 2px solid #fff; }
+[data-contrast='alto'] :is(.attack-picker button.primary, .target-list label.on) { background: #ffd400; color: #000; border-color: #ffd400; }
+[data-contrast='alto'] .target-list label.on small { color: #000; }
+@media (pointer: coarse) {
+  .attack-picker button, .combat-dismiss, .move-request button { min-height: 44px; }
+  .dock-body .ini-meta button.cond-chip { min-height: 32px; }
+}

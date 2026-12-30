@@ -91,6 +91,8 @@ export interface CondRule {
   /** Perde a vez. */
   skip?: boolean;
 }
+/** Efeitos próprios por ficha. */
+export const MAX_CUSTOM_CONDS = 12;
 export interface CustomCond extends CondRule { name: string }
 
 export interface TokenTemplate {
@@ -258,7 +260,7 @@ export function cleanSheet(s: unknown): TokenSheet | undefined {
   }
   if (Array.isArray(o.customConds)) {
     const seen = new Set<string>();
-    const custom = o.customConds.slice(0, 12).map(cleanCustomCond)
+    const custom = o.customConds.slice(0, MAX_CUSTOM_CONDS).map(cleanCustomCond)
       .filter((c): c is CustomCond => !!c && !seen.has(c.name) && !!seen.add(c.name));
     if (custom.length) out.customConds = custom;
   }
