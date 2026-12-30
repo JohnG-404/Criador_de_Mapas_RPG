@@ -230,6 +230,8 @@ test('axe: conta e nuvem', async ({ page }) => {
 test('axe: sala online, mestre e jogador no celular', async ({ context }) => {
   const gm = await context.newPage();
   await open(gm);
+  await gm.evaluate(() => (window as unknown as Win).atlas.editor.setTokenTemplate('goblin'));
+  await stroke(gm, 'token', [500, 300]);
   await gm.evaluate(() => (window as unknown as Win).atlas.editor.setTokenTemplate('guerreiro'));
   await stroke(gm, 'token', [400, 300]);
   await gm.evaluate(() => (window as unknown as Win).atlas.editor.updateTokenSheet({ hp: 2, conds: ['Caído'] }));
@@ -256,6 +258,11 @@ test('axe: sala online, mestre e jogador no celular', async ({ context }) => {
   await player.getByRole('button', { name: 'Minha ficha' }).click();
   await expect(player.getByTestId('player-sheet')).toContainText('Caído');
   await player.getByRole('button', { name: 'Mostrar todas as perícias' }).click();
+  await player.getByRole('button', { name: /^Atacar um alvo/ }).first().click();
+  await player.getByTestId('player-attack').getByRole('radio', { name: /^Goblin/ }).check();
+  await checkA11y(player, 'jogador, escolha do alvo');
+  await player.getByRole('button', { name: 'Confirmar ataque' }).click();
+  await expect(player.getByTestId('sheet-last')).toContainText('Guerreiro → Goblin');
   for (const tab of await player.getByRole('tab').all()) {
     if (!(await tab.isVisible())) continue;
     await tab.click();

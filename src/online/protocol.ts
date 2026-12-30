@@ -54,8 +54,16 @@ export type RoomMessage =
   /**
    * Mestre: quem está na sala, de quem é cada personagem e como o movimento funciona.
    * `marks`: este app do mestre repassa pontos e réguas (versões antigas do app de desktop não).
+   * `attacks`: ele também resolve os ataques pedidos pelos jogadores.
    */
-  | { type: 'seats'; mode: MoveMode; list: Seat[]; marks?: boolean }
+  | { type: 'seats'; mode: MoveMode; list: Seat[]; marks?: boolean; attacks?: boolean }
+  /**
+   * Jogador ataca com o próprio personagem. `attack`: posição do ataque na ficha; `half`: alvos que
+   * passaram na salvaguarda. O app do mestre confere, rola e aplica.
+   */
+  | { type: 'attack'; id: string; n: number; token: string; map: string; attack: number; targets: string[]; half?: string[] }
+  /** Mestre responde ao ataque: as rolagens públicas dele (já mandadas em `roll`) ou por que não saiu. `wait`: o mestre ainda vai confirmar o dano. */
+  | { type: 'attacked'; id: string; n: number; rolls: string[]; wait?: boolean; error?: string }
   /** Mestre responde a um pedido: feito, esperando aprovação ou recusado (com a posição que vale). */
   | { type: 'moved'; id: string; n: number; token: string; map: string; x: number; y: number; status: 'ok' | 'wait' | 'no'; reason?: string };
 
@@ -107,13 +115,16 @@ export function validRoomCode(code: string | null): code is string {
 export const isOldRoomCode = (code: string | null): code is string => !!code && /^[a-z0-9]{8,32}$/.test(code);
 
 /**
- * A ficha que vai para os jogadores. A de um personagem vai sem as notas, que podem ter segredos
- * do mestre; a dos outros tokens leva só o que aparece no mapa: as condições e se está caído.
+ * A ficha que vai para os jogadores. A de um personagem vai sem as notas e os efeitos ainda não
+ * aplicados, que podem ter segredos do mestre; a dos outros tokens leva só o que aparece no mapa: as condições e se está caído.
  */
 function publicSheet(s: TokenSheet, pc: boolean): TokenSheet {
   if (pc) {
     const out = { ...s };
     delete out.notes;
+    // Efeito que o mestre criou e ainda não aplicou é surpresa.
+    const custom = s.customConds?.filter((c) => s.conds?.includes(c.name));
+    if (custom?.length) out.customConds = custom; else delete out.customConds;
     return out;
   }
   return { hp: s.hp > 0 ? 1 : 0, hpMax: 1, def: 0, move: 0, ...(s.sys ? { sys: s.sys } : {}), ...(s.conds ? { conds: s.conds } : {}) };

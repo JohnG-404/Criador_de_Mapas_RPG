@@ -47,7 +47,7 @@ export function TableDock({ editor, docVersion, dice, gm, tab: asked, onTab, onC
         {tab === 'personagem'
           ? seat && <CharacterPanel seat={seat} dice={dice} onFocus={onFocus} onChosen={onChosen} onSheet={() => onTab('ficha')} />
           : tab === 'ficha'
-          ? mine && sheet && <PlayerSheet key={mine.id} token={{ ...mine, sheet }} dice={dice} />
+          ? mine && sheet && <PlayerSheet key={mine.id} token={{ ...mine, sheet }} doc={editor.doc} dice={dice} seat={seat!} />
           : tab === 'dados'
           ? <DicePanel dice={dice} />
           : <InitiativePanel editor={editor} docVersion={docVersion} dice={dice} gm={gm} onFocus={onFocus} />}

@@ -67,9 +67,11 @@ test('sala online: o jogador vê a própria ficha, rola por ela e não recebe a 
   await expect(sheet).toContainText('2 / 12');
   await expect(sheet).toContainText('Crítico');
   await expect(sheet.getByRole('list', { name: 'Condições ativas' })).toContainText('Envenenado');
+  await expect(sheet.getByRole('list', { name: 'Condições ativas' })).toContainText('Desvantagem em ataques');
 
   // Rola pelo teclado; o resultado aparece na ficha e na crônica do mestre.
-  await sheet.getByRole('button', { name: 'Rolar Espada longa: 1d20+5' }).focus();
+  // A condição entra na rolagem, e o botão diz por quê.
+  await sheet.getByRole('button', { name: /^Rolar Espada longa: 2d20↓\+5\s*, desvantagem \(Envenenado\)$/ }).focus();
   await player.keyboard.press('Enter');
   await expect(player.getByTestId('sheet-last')).toHaveText(/^Espada longa: \d+$/);
   await gm.getByRole('tab', { name: 'Dados' }).click();
@@ -92,7 +94,7 @@ test('sala online: o jogador vê a própria ficha, rola por ela e não recebe a 
 test('sala online no celular: a ficha de horror cabe na tela e abre com o painel fechado', async ({ browser }, info) => {
   test.setTimeout(90_000);
   const context = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
-  const { gm, player } = await table(context, ['policial']);
+  const { gm, player } = await table(context, ['policial', 'possuido']);
   await player.getByRole('button', { name: 'Policial' }).tap();
   // A escolha fecha o painel; o atalho leva direto à ficha.
   await expect(player.getByTestId('table-dock')).toHaveCount(0);
@@ -108,5 +110,72 @@ test('sala online no celular: a ficha de horror cabe na tela e abre com o painel
   // Nada passa da largura da tela.
   expect(await player.getByTestId('table-dock').evaluate((el) => [...el.querySelectorAll('*')].filter((c) => c.getBoundingClientRect().right > innerWidth + 1).length)).toBe(0);
   await player.screenshot({ path: info.outputPath('ficha-celular.png') });
+  // O ataque inteiro cabe no celular.
+  await sheet.getByRole('button', { name: /^Atacar um alvo/ }).first().tap();
+  await player.getByTestId('player-attack').getByRole('radio').first().tap();
+  expect(await player.getByTestId('table-dock').evaluate((el) => [...el.querySelectorAll('*')].filter((c) => c.getBoundingClientRect().right > innerWidth + 1).length)).toBe(0);
+  await player.screenshot({ path: info.outputPath('alvo-celular.png') });
+  await player.getByRole('button', { name: 'Confirmar ataque' }).tap();
+  await expect(player.getByTestId('sheet-last')).toContainText(/→ .+: \d+, (acertou|crítico|errou)/);
   await context.close();
+});
+
+test('sala online: o jogador ataca um alvo, o mestre vê o resultado e o PV do inimigo não vaza', async ({ context }, info) => {
+  test.setTimeout(90_000);
+  const { gm, player } = await table(context, ['guerreiro', 'goblin', 'ogro']);
+  // Teste que quase sempre acerta; o Sopro não tem teste e pega vários alvos.
+  await edit(gm, 'Guerreiro', { attacks: [{ name: 'Espada', roll: '1d20+90', dmg: '1d4+1' }, { name: 'Sopro', roll: '', dmg: '1d4+1' }] });
+  await edit(gm, 'Goblin', { hp: 50, hpMax: 50 });
+  const hp = (name: string) => gm.evaluate((n) => (window as unknown as Win).atlas.editor.doc.tokens.all().find((t) => t.name === n)!.sheet!.hp as number, name);
+  const ogre = await hp('Ogro');
+  await player.getByRole('button', { name: 'Guerreiro' }).click();
+  await player.getByRole('button', { name: 'Minha ficha' }).click();
+  const last = player.getByTestId('sheet-last');
+
+  // Escape cancela e devolve o foco ao botão.
+  const go = player.getByRole('button', { name: 'Atacar um alvo com Espada' });
+  await go.click();
+  const picker = player.getByTestId('player-attack');
+  await expect(picker).toBeFocused();
+  await player.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(go).toBeFocused();
+
+  // Tudo pelo teclado. O mais perto vem primeiro, sem PV nem CA.
+  await player.keyboard.press('Enter');
+  await expect(picker.getByRole('listitem')).toHaveCount(2);
+  await expect(picker.getByRole('listitem').first()).toContainText('Goblin');
+  await expect(picker).toContainText('a leste');
+  await expect(picker).not.toContainText(/PV|CA/);
+  await expect(picker.getByRole('button', { name: 'Confirmar ataque' })).toBeDisabled();
+  await player.keyboard.press('Tab');
+  await player.keyboard.press('Space');
+  await player.screenshot({ path: info.outputPath('alvo.png') });
+  await picker.getByRole('button', { name: 'Confirmar ataque' }).press('Enter');
+  await expect(last).toContainText(/Guerreiro → Goblin: \d+, (acertou|crítico|errou)\./);
+  await expect(gm.getByTestId('combat-result')).toContainText('Guerreiro ataca Goblin com Espada');
+
+  // Em área, com metade para quem passou na salvaguarda.
+  const before = await hp('Goblin');
+  await player.getByRole('button', { name: 'Atacar um alvo com Sopro' }).click();
+  await picker.getByRole('checkbox', { name: /^Goblin/ }).check();
+  await picker.getByRole('checkbox', { name: /^Ogro/ }).check();
+  await picker.getByRole('checkbox', { name: 'Metade do dano em Ogro' }).check();
+  await picker.getByRole('button', { name: 'Atacar 2 alvos' }).click();
+  await expect(last).toContainText(/^Dano · Sopro: \d\./);
+  const dealt = before - await hp('Goblin');
+  expect(dealt).toBeGreaterThan(1);
+  expect(await hp('Ogro')).toBe(ogre - Math.floor(dealt / 2));
+  const seen = await player.evaluate(() => (window as unknown as Win).atlas.editor.doc.tokens.all().find((t) => t.name === 'Goblin')!.sheet);
+  expect(seen).toMatchObject({ hp: 1, hpMax: 1, def: 0 });
+
+  // Com o mestre confirmando cada dano, o jogador fica sabendo que falta ele.
+  await gm.getByRole('tab', { name: 'Iniciativa' }).click();
+  await gm.getByLabel('Confirmar cada dano antes de aplicar').check();
+  await player.getByRole('button', { name: 'Atacar um alvo com Sopro' }).click();
+  await picker.getByRole('checkbox', { name: /^Goblin/ }).check();
+  await picker.getByRole('button', { name: 'Confirmar ataque' }).click();
+  await expect(last).toContainText('O mestre vai confirmar o dano.');
+  await expect(gm.getByTestId('pending-hit')).toContainText('Guerreiro ataca Goblin com Sopro');
+  expect(await hp('Goblin')).toBe(before - dealt);
 });

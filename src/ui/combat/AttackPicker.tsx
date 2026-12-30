@@ -4,7 +4,7 @@ import { effectiveDef } from '../../core/sheets/effects';
 import { sheetSystem } from '../../core/sheets/systems';
 import { SYSTEMS } from '../../core/doc/tokenTemplates';
 import type { Token } from '../../core/doc/objects';
-import { isNear, tokenGap, type CombatDesk } from '../../editor/combat';
+import { gapText, isNear, tokenGap, type CombatDesk } from '../../editor/combat';
 import type { Editor } from '../../editor/Editor';
 import { TokenThumb } from '../table/InitiativePanel';
 
@@ -59,7 +59,6 @@ export function AttackPicker({ editor, desk, choice, onClose, notify }: {
     const error = desk.attack({ ...choice, targetIds: chosen, halfIds: half });
     if (error) notify(error, true); else close();
   };
-  const metres = (gap: number) => (gap <= 0.6 ? 'ao lado' : `${(Math.round((gap + 1) * doc.options.cellMeters * 2) / 2).toLocaleString('pt-BR')} m`);
 
   return (
     <section className="attack-picker" role="dialog" aria-modal="false" aria-labelledby="attack-title" data-testid="attack-picker">
@@ -86,7 +85,7 @@ export function AttackPicker({ editor, desk, choice, onClose, notify }: {
                   <span className="target-info">
                     <strong>{t.name}</strong>
                     <small>
-                      {metres(gap)} · PV {t.sheet.hp}/{t.sheet.hpMax}
+                      {gapText(doc, gap)} · PV {t.sheet.hp}/{t.sheet.hpMax}
                       {test && ` · ${SYSTEMS[sheetSystem(t.sheet)].def} ${effectiveDef(t.sheet)} · ${test.expr}`}
                     </small>
                     {test && test.why.length > 0 && <small className="fx-why">{test.why.join(', ')}</small>}

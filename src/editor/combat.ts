@@ -60,6 +60,9 @@ const POOL: Record<Pool, string> = { hp: 'PV', san: 'Sanidade' };
 export function tokenGap(doc: MapDocument, a: Token, b: Token): number {
   return Math.max(0, Math.hypot(a.x - b.x, a.y - b.y) / doc.grid.cellSize - (a.size + b.size) / 2);
 }
+/** A distância em metros, para as listas de alvos. */
+export const gapText = (doc: MapDocument, gap: number) =>
+  (gap <= 0.6 ? 'ao lado' : `${(Math.round((gap + 1) * doc.options.cellMeters * 2) / 2).toLocaleString('pt-BR')} m`);
 /** Corpo a corpo: tokens em células vizinhas, também na diagonal. */
 export const isNear = (doc: MapDocument, a: Token, b: Token) => tokenGap(doc, a, b) <= 0.6;
 

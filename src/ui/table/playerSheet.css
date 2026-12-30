@@ -26,8 +26,8 @@
 .dock-body .player-sheet button { min-height: 36px; font-variant-numeric: tabular-nums; }
 .player-sheet .cond-chip { font-size: 12px; padding: 3px 9px; }
 .sheet-attacks { display: flex; flex-direction: column; gap: 6px; }
-.sheet-attacks li { padding: 8px; background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 8px; overflow-wrap: anywhere; }
-.sheet-attacks li div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 6px; }
+.sheet-attacks > li { padding: 8px; background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 8px; overflow-wrap: anywhere; }
+.sheet-attacks > li > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 6px; }
 .sheet-attrs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .sheet-attrs li { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 6px; text-align: center; background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 8px; }
 .sheet-attrs b { font-size: 16px; }
@@ -38,6 +38,19 @@
 .sheet-lines.two li { grid-template-columns: 1fr minmax(72px, auto); }
 .sheet-lines li.trained { color: var(--text); font-weight: 600; }
 .sheet-lines small { font-size: 10px; }
+
+/* Rolagem mudada por uma condição: o tracejado não depende da cor. */
+.dock-body .player-sheet .roll-btn.changed { border: 1px dashed var(--accent); }
+.sheet-facts dd small { display: block; font-size: 10px; font-weight: 400; color: var(--muted); }
+.player-sheet .sheet-conds { display: grid; gap: 4px; }
+.sheet-conds li { padding: 6px 8px; font-size: 12px; background: var(--input-bg); border: 1px solid var(--panel-border); border-left: 3px solid #a5484d; border-radius: 6px; }
+.sheet-conds strong { display: flex; align-items: center; gap: 6px; }
+.sheet-conds span { color: var(--muted); }
+.dock-body .sheet-attacks > li > button.primary { width: 100%; margin-top: 6px; font-weight: 700; }
+.player-attack { margin: 8px 0 0; padding: 8px; min-width: 0; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--accent); border-radius: 8px; }
+.player-attack legend { padding: 0 4px; font-weight: 700; }
+.player-attack .help { margin: 0; }
+.player-attack .row-buttons { display: grid; grid-template-columns: 2fr 1fr; gap: 6px; }
 
 /* O último resultado fica à vista enquanto a ficha rola. */
 .sheet-last { position: sticky; bottom: -12px; margin: 0; padding: 8px 10px; background: var(--sel-bot); border: 1px solid var(--accent); border-radius: 8px; overflow-wrap: anywhere; }
@@ -50,8 +63,9 @@
 .dock-open.sheet-open { top: 60px; }
 [data-layout='phone'] .dock-open { min-height: 44px; }
 
-[data-contrast='alto'] :is(.sheet-facts div, .sheet-attacks li, .sheet-attrs li, .sheet-bar div) { background: #000; border-color: #fff; }
-[data-contrast='alto'] :is(.sheet-lines li, .sheet-facts dt) { color: #fff; }
+[data-contrast='alto'] :is(.sheet-conds li, .sheet-facts div, .sheet-attacks > li, .sheet-attrs li, .sheet-bar div) { background: #000; border-color: #fff; }
+[data-contrast='alto'] :is(.sheet-lines li, .sheet-facts dt, .sheet-facts small, .sheet-conds span) { color: #fff; }
 [data-contrast='alto'] .sheet-bar em { color: #ffd400; }
 [data-contrast='alto'] .player-sheet .cond-chip.on { background: #ffd400; color: #000; }
 [data-contrast='alto'] .sheet-last { background: #000; border: 2px solid #ffd400; color: #fff; }
+[data-contrast='alto'] .player-attack .target.on input { accent-color: #000; }

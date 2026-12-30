@@ -316,7 +316,7 @@ html, body, #root { margin: 0; height: 100%; }
 .roll-head { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; min-width: 0; font-size: 12px; }
 .roll-author { font-weight: 700; color: color-mix(in srgb, var(--cor-jogador) 55%, white); }
 .roll-label { color: var(--muted); font-style: italic; }
-.roll-time { color: #6f6b60; font-size: 11px; }
+.roll-time { color: var(--muted); font-size: 11px; }
 .roll-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 0 5px; border-radius: 4px; background: #6b2f33; color: #ffd5d6; }
 .roll-tag.outline { background: transparent; border: 1px solid #8a6418; color: var(--accent); }
 .roll-tag.critico { background: #2f6b3f; color: #e8ffe8; }
@@ -324,7 +324,7 @@ html, body, #root { margin: 0; height: 100%; }
 .roll-total { grid-row: 1 / span 2; grid-column: 3; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
 .roll-detail { grid-column: 2; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; word-break: break-word; }
 .roll-detail code { font-family: inherit; color: var(--text); font-weight: 600; }
-.roll-detail .dropped { text-decoration: line-through; opacity: .55; }
+.roll-detail .dropped { text-decoration: line-through; opacity: .8; }
 .roll-detail .max { color: #8fe0a0; font-weight: 700; }
 .roll-detail .min { color: #ff8a80; font-weight: 700; }
 .roll-actions { grid-column: 2 / -1; margin-top: 4px; }

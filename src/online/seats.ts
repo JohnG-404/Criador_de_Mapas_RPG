@@ -1,7 +1,9 @@
 import type { Point } from '../core/grid/GridSystem';
 import { checkWalk, stepTowards, type WalkBlock } from '../core/doc/movement';
 import type { MapDocument } from '../core/doc/MapDocument';
+import { shownToPlayers } from '../core/doc/playerSight';
 import type { Token } from '../core/doc/objects';
+import type { AttackRequest } from '../editor/combat';
 import type { Editor } from '../editor/Editor';
 import { cleanName } from '../table/rolls';
 import { newRoomCode, type RoomMessage } from './protocol';
@@ -44,10 +46,15 @@ export interface MoveRequest {
   y: number;
 }
 
+/** Resolve um ataque no app do mestre: o erro, ou as rolagens que os jogadores podem ver. */
+export type Fight = (r: AttackRequest) => { error: string | null; rolls: string[]; wait: boolean };
+
 const KEY_MODE = 'atlas-board:sala-movimento';
 const MAX_SEATS = 40;
+const MAX_TARGETS = 40;
 const isMode = (v: unknown): v is MoveMode => MOVE_MODES.some((m) => m.id === v);
 const validId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{8,32}$/.test(v);
+const ids = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))].slice(0, MAX_TARGETS) : []);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /**
@@ -59,7 +66,7 @@ export class SeatTable extends Store {
   private requestList: MoveRequest[] = [];
   private modeNow: MoveMode = 'livre';
 
-  constructor(private editor: Editor, private send: (m: RoomMessage) => void) {
+  constructor(private editor: Editor, private send: (m: RoomMessage) => void, private fight?: Fight) {
     super();
     try {
       const saved = localStorage.getItem(KEY_MODE);
@@ -93,7 +100,7 @@ export class SeatTable extends Store {
   }
 
   receive(m: RoomMessage) {
-    if (m?.type !== 'join' && m?.type !== 'claim' && m?.type !== 'move') return;
+    if (m?.type !== 'join' && m?.type !== 'claim' && m?.type !== 'move' && m?.type !== 'attack') return;
     if (!validId(m.id)) return;
     let seat = this.seatList.find((s) => s.id === m.id);
     if (m.type === 'join') {
@@ -108,6 +115,7 @@ export class SeatTable extends Store {
       this.publish();
     } else if (!seat) return;
     else if (m.type === 'claim') this.claim(seat, m.token);
+    else if (m.type === 'attack') this.attack(seat, m);
     else this.move(seat, m);
   }
 
@@ -148,7 +156,7 @@ export class SeatTable extends Store {
 
   /** Manda a lista de lugares para a sala. */
   publish() {
-    this.send({ type: 'seats', mode: this.modeNow, list: this.seatList.map((s) => ({ ...s })), marks: true });
+    this.send({ type: 'seats', mode: this.modeNow, list: this.seatList.map((s) => ({ ...s })), marks: true, ...(this.fight ? { attacks: true } : {}) });
     this.changed();
   }
 
@@ -182,6 +190,27 @@ export class SeatTable extends Store {
       }
     }
     this.changed();
+  }
+
+  /** Só vale com o personagem do próprio jogador, contra quem ele pode ver no mapa que está vendo. */
+  private attack(seat: Seat, m: Extract<RoomMessage, { type: 'attack' }>) {
+    if (!this.fight || !finite(m.n)) return;
+    const doc = this.editor.playerDoc;
+    const me = typeof m.token === 'string' && m.token === seat.token ? doc.tokens.get(m.token) : undefined;
+    const attack = Number.isInteger(m.attack) ? me?.sheet?.attacks?.[m.attack] : undefined;
+    const targets = ids(m.targets);
+    const seen = shownToPlayers(doc);
+    // Alvo que sumiu e alvo escondido dão a mesma resposta: ela não pode revelar quem está na névoa.
+    const visible = targets.every((id) => { const t = doc.tokens.get(id); return !!t?.sheet && id !== seat.token && seen(t); });
+    const error = m.map !== doc.id ? REFUSAL_TEXT.mapa
+      : !me?.pc ? REFUSAL_TEXT.dono
+      : !attack ? 'Esse ataque não está mais na ficha.'
+      : !targets.length ? 'Escolha um alvo.'
+      : !visible ? 'Esse alvo não está mais à vista.'
+      : attack.roll && targets.length > 1 ? 'Esse ataque é contra um alvo só.' : null;
+    const res = error || !me ? { error, rolls: [], wait: false }
+      : this.fight({ attackerId: me.id, attack: m.attack, targetIds: targets, halfIds: ids(m.half), by: seat.name });
+    this.send({ type: 'attacked', id: seat.id, n: m.n, rolls: res.rolls, ...(res.wait ? { wait: true } : {}), ...(res.error ? { error: res.error } : {}) });
   }
 
   private apply(r: MoveRequest) {
@@ -224,6 +253,21 @@ export class SeatTable extends Store {
 const REPLY_TIMEOUT_MS = 8000;
 const STEP_MS = 120;
 
+/** Um ataque pedido por este jogador e o que o mestre respondeu. */
+export interface Strike {
+  n: number;
+  token: string;
+  /** Nome do ataque. */
+  what: string;
+  at: number;
+  status: 'sent' | 'done' | 'error';
+  /** Ids das rolagens, na crônica da mesa. */
+  rolls: string[];
+  /** O mestre ainda vai confirmar o dano. */
+  wait?: boolean;
+  error?: string;
+}
+
 interface Pending { n: number; token: string; map: string; x: number; y: number; status: 'sent' | 'wait' }
 
 /**
@@ -235,6 +279,9 @@ export class PlayerSeat extends Store {
   mode: MoveMode = 'livre';
   /** O app do mestre repassa pontos e réguas. */
   canMark = false;
+  /** O app do mestre resolve os ataques dos jogadores. */
+  canAttack = false;
+  strike: Strike | null = null;
   /** Recado para o jogador (movimento recusado, sem resposta...). `at` muda a cada recado. */
   notice: { text: string; at: number } | null = null;
   private pending: Pending | null = null;
@@ -244,6 +291,9 @@ export class PlayerSeat extends Store {
   private n = Date.now();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private lastStep = 0;
+  private strikeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Alvos marcados na ficha: ganham um traço no mapa. */
+  private aims: string[] = [];
   private held: MapDocument | null = null;
 
   constructor(private editor: Editor, private send: (m: RoomMessage) => void, readonly id = newRoomCode()) { super(); }
@@ -291,9 +341,11 @@ export class PlayerSeat extends Store {
         .map((s) => ({ id: s.id, name: cleanName(s.name) || 'Jogador', token: typeof s.token === 'string' ? s.token : null, online: !!s.online }));
       this.mode = m.mode;
       this.canMark = m.marks === true;
+      this.canAttack = m.attacks === true;
       if (this.drag && !this.canMove) this.cancelDrag();
       this.changed();
     } else if (m?.type === 'moved') this.moved(m);
+    else if (m?.type === 'attacked') this.attacked(m);
   }
 
   // ---- gestos (chamados pela visualização, em coordenadas do mundo)
@@ -354,7 +406,37 @@ export class PlayerSeat extends Store {
     return true;
   }
 
-  stop() { clearTimeout(this.timer); }
+  stop() { clearTimeout(this.timer); clearTimeout(this.strikeTimer); }
+
+  // ---- ataques (chamados pela ficha)
+  aim(targets: string[]) { this.aims = targets; this.changed(); }
+
+  /** Pede ao mestre o ataque nº `attack` da ficha. Um de cada vez. */
+  attack(attack: number, targets: string[], half: string[] = []) {
+    const t = this.token;
+    const a = t?.sheet?.attacks?.[attack];
+    if (!t || !a || !this.canAttack || !targets.length || this.strike?.status === 'sent') return;
+    const s: Strike = { n: ++this.n, token: t.id, what: a.name || 'Ataque', at: Date.now(), status: 'sent', rolls: [] };
+    this.strike = s;
+    clearTimeout(this.strikeTimer);
+    this.strikeTimer = setTimeout(() => {
+      if (this.strike !== s) return;
+      // A resposta também pode ter se perdido: repetir sem olhar poderia tirar o dano duas vezes.
+      this.strike = { ...s, status: 'error', error: 'O mestre não respondeu. Veja nos Dados se o ataque saiu antes de repetir.' };
+      this.emit();
+    }, REPLY_TIMEOUT_MS);
+    this.send({ type: 'attack', id: this.id, n: s.n, token: t.id, map: this.editor.doc.id, attack, targets, ...(half.length ? { half } : {}) });
+    this.emit();
+  }
+
+  private attacked(m: Extract<RoomMessage, { type: 'attacked' }>) {
+    const s = this.strike;
+    if (m.id !== this.id || !s || m.n !== s.n) return;
+    clearTimeout(this.strikeTimer);
+    const error = typeof m.error === 'string' ? m.error.slice(0, 200) : undefined;
+    this.strike = { ...s, status: error ? 'error' : 'done', rolls: ids(m.rolls), wait: m.wait === true, error };
+    this.emit();
+  }
 
   private tryMove(to: Point) {
     const t = this.canMove ? this.token : null;
@@ -428,7 +510,11 @@ export class PlayerSeat extends Store {
     const p = this.pending;
     const guides = d && t ? [{ map, token: t.id, from: d.from, to: d.to, bad: !checkWalk(this.editor.doc, d.from, d.to).ok }]
       : p?.status === 'wait' && this.base ? [{ map, token: p.token, from: this.base, to: { x: p.x, y: p.y } }] : [];
-    this.editor.setGuides(guides, this.canMove ? t?.id ?? null : null);
+    const aims = t ? this.aims.flatMap((id) => {
+      const to = id !== t.id && this.editor.doc.tokens.get(id);
+      return to ? [{ map, token: id, from: { x: t.x, y: t.y }, to: { x: to.x, y: to.y } }] : [];
+    }) : [];
+    this.editor.setGuides([...guides, ...aims], this.canMove ? t?.id ?? null : null);
     this.emit();
   }
 }
