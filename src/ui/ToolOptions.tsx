@@ -1,3 +1,4 @@
+import { CondChips } from './combat/CondChips';
 import { useEffect, useRef, useState } from 'react';
 import { OBJECT_ASSETS, TOKEN_COLORS, objectAsset, type Token } from '../core/doc/objects';
 import { readImageAsset, readTokenImage } from './importImage';
@@ -525,7 +526,7 @@ function SheetPanel({ editor, onOpenSheet }: { editor: Editor; onOpenSheet?: () 
         <button onClick={() => editor.changeHp(amount)} aria-label="Cura">+ Cura</button>
       </div>
       {sheet.hp <= 0 && <p className="help sheet-down">Caído (0 PV)</p>}
-      {!!sheet.conds?.length && <div className="cond-list small">{sheet.conds.map((c) => <span key={c} className="cond-chip on">{c}</span>)}</div>}
+      {!!sheet.conds?.length && <div className="cond-list small"><CondChips token={tok} editor={editor} /></div>}
       {onOpenSheet && <button className="open-sheet" onClick={onOpenSheet}>Ficha completa (atributos, perícias, ataques)</button>}
     </div>
   );

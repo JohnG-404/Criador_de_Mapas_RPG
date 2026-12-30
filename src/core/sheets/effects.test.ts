@@ -28,7 +28,7 @@ describe('condições nas rolagens', () => {
     expect(adjustRoll(s, '1d20+5', { kind: 'save', attr: 2 })).toEqual({ expr: '1d20+5', why: [] });
     expect(adjustRoll(dnd({ conds: ['Envenenado', 'Vantagem'] }), '1d20+5', { kind: 'attack' }).expr).toBe('1d20+5');
     // Duas desvantagens continuam sendo uma, e a vantagem escrita no ataque conta.
-    expect(adjustRoll(dnd({ conds: ['Envenenado', 'Cego'] }), 'd20+5', { kind: 'attack' }).expr).toBe('2d20kl1+5');
+    expect(adjustRoll(dnd({ conds: ['Envenenado', 'Cego'] }), 'd20+5', { kind: 'attack' })).toEqual({ expr: '2d20kl1+5', why: ['desvantagem (Envenenado, Cego)'] });
     expect(adjustRoll(s, 'd20+5 vantagem', { kind: 'attack' }).expr).toBe('1d20+5');
     expect(adjustRoll(dnd({ conds: ['Contido'] }), '1d20', { kind: 'save', attr: 1 }).expr).toBe('2d20kl1');
     expect(adjustRoll(dnd({ conds: ['Contido'] }), '1d20', { kind: 'save', attr: 0 }).expr).toBe('1d20');

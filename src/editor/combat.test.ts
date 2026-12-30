@@ -66,9 +66,9 @@ describe('CombatDesk', () => {
     expect(sheet(mago)).toMatchObject({ conds: ['Caído'], condInfo: { Caído: { rounds: 2 } } });
     e.undo();
     expect([sheet(guerreiro).hp, sheet(mago).hp, sheet(mago).conds]).toEqual([100, 100, undefined]);
-    desk.attack({ attackerId: goblin, attack: 0, targetIds: [mago], half: true });
-    expect([97, 98]).toContain(sheet(mago).hp);
-    expect(sheet(mago).conds).toBeUndefined();
+    desk.attack({ attackerId: goblin, attack: 0, targetIds: [guerreiro, mago], halfIds: [mago] });
+    expect(100 - sheet(mago).hp).toBe(Math.floor((100 - sheet(guerreiro).hp) / 2));
+    expect([sheet(guerreiro).conds, sheet(mago).conds]).toEqual([['Caído'], undefined]);
   });
 
   it('desfazer só tira o que o ataque causou, sem mexer no que veio depois', () => {

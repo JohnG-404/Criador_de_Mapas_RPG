@@ -357,6 +357,7 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 .cond-chip { font-size: 10.5px; padding: 1px 6px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--panel-border); color: var(--muted); }
 .cond-chip.on { background: #4a2a2e; border-color: #a5484d; color: #ffd5d6; }
 .cond-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.cond-icon { width: 1.15em; height: 1.15em; margin-right: 4px; vertical-align: -0.2em; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .sheet-dialog .cond-list .cond-chip { font-size: 12px; padding: 3px 9px; border-radius: 99px; }
 .panel .open-sheet { background: var(--sel-bot); border: 1px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 6px; font-size: 13px; cursor: pointer; }
 
@@ -459,7 +460,7 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 .room-players li > span { overflow: hidden; text-overflow: ellipsis; }
 .room-players button { font: inherit; font-size: 12px; cursor: pointer; color: var(--text); background: var(--panel-2); border: 1px solid var(--panel-border); border-radius: 6px; padding: 6px 8px; }
 .room-players select { font: inherit; color: var(--text); background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 6px; padding: 6px 8px; min-width: 0; }
-.move-requests { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 19; display: flex; flex-direction: column; gap: 6px; max-width: calc(100vw - 24px); zoom: var(--ui-scale); }
+.move-requests { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 19; display: flex; flex-direction: column; gap: 6px; width: max-content; max-width: min(720px, calc(100vw - 24px)); zoom: var(--ui-scale); }
 .move-requests > div, .dialog [aria-label='Pedidos para entrar'] { display: flex; flex-direction: column; gap: 6px; }
 .dialog [aria-label='Pedidos para entrar']:empty { margin-bottom: -12px; }
 .dialog .move-request { box-shadow: none; }

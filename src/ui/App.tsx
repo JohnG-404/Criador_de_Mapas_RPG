@@ -772,6 +772,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
             onOptions={() => setOverlay((o) => (o === 'options' ? null : 'options'))}
           />
         )}
+        {attack && <AttackPicker key={`${attack.attackerId}:${attack.attack}`} editor={editor} desk={combat} choice={attack} onClose={closeAttack} notify={notify} />}
         {holdMenu && <ItemMenu editor={editor} state={state} menu={holdMenu} onClose={closeHoldMenu} />}
         {state.placing && <PasteBar editor={editor} clip={state.placing} />}
         {show3d && viewRef.current && (
@@ -879,7 +880,6 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         {hosted && <MoveRequests seats={hosted.seats} editor={editor} />}
         <CombatFeed desk={combat} />
       </div>
-      {attack && <AttackPicker key={`${attack.attackerId}:${attack.attack}`} editor={editor} desk={combat} choice={attack} onClose={closeAttack} notify={notify} />}
       {sheetOpen && <SheetDialog editor={editor} dice={dice} onClose={closeSheet} notify={notify} onAttack={startAttack} />}
       {notice && (
         <div className={`notice${notice.error ? ' error' : ''}`} role={notice.error ? 'alert' : 'status'} data-testid="notice">

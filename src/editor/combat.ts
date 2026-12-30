@@ -46,8 +46,8 @@ export interface AttackRequest {
   /** Posição do ataque na ficha. */
   attack: number;
   targetIds: string[];
-  /** Metade do dano (passou na salvaguarda); só nos ataques sem teste. */
-  half?: boolean;
+  /** Alvos que levam metade (passaram na salvaguarda); só nos ataques sem teste. */
+  halfIds?: string[];
   /** Nome do jogador que pediu pela sala online. Quem chama já conferiu que o token é dele. */
   by?: string;
 }
@@ -137,7 +137,7 @@ export class CombatDesk {
     for (const t of targets) {
       const near = isNear(doc, attacker, t);
       const test = attackTest(attacker.sheet, attack, t.sheet, near);
-      const half = !test && !!req.half;
+      const half = !test && !!req.halfIds?.includes(t.id);
       let hit: Hit | null = null;
       let line = `${attacker.name} ataca ${t.name} com ${what}`;
       if (test) {

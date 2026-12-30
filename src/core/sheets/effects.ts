@@ -149,7 +149,14 @@ function applyMods(expr: string, sys: TokenSystem, mods: Mod[]): Adjusted {
       next = pool <= 0 ? `${2 - pool}d20kl1` : pool === 1 ? '1d20' : `${pool}d20kh1`;
     }
     clean = clean.replace(D20, `$1${next}`);
-    for (const x of mods) if (x.dice) why.push(`${sys === 'dnd' ? (x.dice > 0 ? 'vantagem' : 'desvantagem') : `${signed(x.dice)}d20`} (${x.cond})`);
+    // "desvantagem (Envenenado, Cego)": junta as condições que fazem o mesmo.
+    const by = new Map<string, string[]>();
+    for (const x of mods) {
+      if (!x.dice) continue;
+      const what = sys === 'dnd' ? (x.dice > 0 ? 'vantagem' : 'desvantagem') : `${signed(x.dice)}d20`;
+      by.set(what, [...(by.get(what) ?? []), x.cond]);
+    }
+    for (const [what, conds] of by) why.push(`${what} (${conds.join(', ')})`);
   }
   for (const x of mods) {
     if (!x.bonus) continue;

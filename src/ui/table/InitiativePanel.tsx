@@ -2,8 +2,8 @@ import { useEffect, useReducer, useState, useSyncExternalStore } from 'react';
 import type { Editor } from '../../editor/Editor';
 import type { Token } from '../../core/doc/objects';
 import { initiativeExpr } from '../../core/sheets/systems';
-import { condText, removeCond } from '../../core/sheets/effects';
 import { usableAttacks, type CombatDesk } from '../../editor/combat';
+import { CondChips } from '../combat/CondChips';
 import { CombatLog } from '../combat/CombatFeed';
 import { tokenArtUrl } from '../../render/tokenArt';
 import type { DiceTable } from '../../table/DiceTable';
@@ -141,14 +141,7 @@ function IniRow({ t, value, active, gm, editor, onFocus, onReroll }: {
         <button className="ini-name" onClick={onFocus} title="Mostrar no mapa">{t.name}</button>
         <span className="ini-meta">
           {showHp && <span>PV {t.sheet!.hp}/{t.sheet!.hpMax}</span>}
-          {t.sheet?.conds?.map((c) => {
-            const left = t.sheet!.condInfo?.[c]?.rounds;
-            const text = left ? `${c} (${left})` : c;
-            return gm
-              ? <button key={c} className="cond-chip" title={`${condText(t.sheet!, c)} Clique para tirar.`} aria-label={`Tirar ${c} de ${t.name}${left ? `, ${left} ${left === 1 ? 'rodada' : 'rodadas'} restantes` : ''}`}
-                  onClick={() => editor.updateSheets('Tirar condição', new Map([[t.id, removeCond(t.sheet!, c)]]))}>{text} ×</button>
-              : <span key={c} className="cond-chip">{text}</span>;
-          })}
+          <CondChips token={t} editor={gm ? editor : undefined} />
         </span>
       </div>
       {gm ? (

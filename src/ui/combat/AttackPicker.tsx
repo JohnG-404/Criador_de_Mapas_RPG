@@ -23,7 +23,7 @@ export function AttackPicker({ editor, desk, choice, onClose, notify }: {
   const attack = attacker?.sheet?.attacks?.[choice.attack];
   const area = !!attack && !attack.roll;
   const [picked, setPicked] = useState<string[]>([]);
-  const [half, setHalf] = useState(false);
+  const [half, setHalf] = useState<string[]>([]);
   const title = useRef<HTMLHeadingElement>(null);
   const opener = useRef(document.activeElement as HTMLElement | null);
 
@@ -56,7 +56,7 @@ export function AttackPicker({ editor, desk, choice, onClose, notify }: {
     .map((t) => ({ t, gap: tokenGap(doc, attacker, t) })).sort((a, b) => a.gap - b.gap);
   const chosen = picked.filter((id) => targets.some(({ t }) => t.id === id));
   const go = () => {
-    const error = desk.attack({ ...choice, targetIds: chosen, half: area && half });
+    const error = desk.attack({ ...choice, targetIds: chosen, halfIds: half });
     if (error) notify(error, true); else close();
   };
   const metres = (gap: number) => (gap <= 0.6 ? 'ao lado' : `${(Math.round((gap + 1) * doc.options.cellMeters * 2) / 2).toLocaleString('pt-BR')} m`);
@@ -79,7 +79,7 @@ export function AttackPicker({ editor, desk, choice, onClose, notify }: {
             const on = chosen.includes(t.id);
             return (
               <li key={t.id}>
-                <label className={on ? 'on' : ''}>
+                <label className={`target${on ? ' on' : ''}`}>
                   <input type={area ? 'checkbox' : 'radio'} name="attack-target" checked={on}
                     onChange={() => setPicked(area ? (on ? chosen.filter((x) => x !== t.id) : [...chosen, t.id]) : [t.id])} />
                   <TokenThumb t={t} />
@@ -92,12 +92,18 @@ export function AttackPicker({ editor, desk, choice, onClose, notify }: {
                     {test && test.why.length > 0 && <small className="fx-why">{test.why.join(', ')}</small>}
                   </span>
                 </label>
+                {area && on && (
+                  <label className="fx-check">
+                    <input type="checkbox" checked={half.includes(t.id)} aria-label={`Metade do dano em ${t.name}`}
+                      onChange={(e) => setHalf(e.target.checked ? [...half, t.id] : half.filter((x) => x !== t.id))} />
+                    Metade (passou na salvaguarda)
+                  </label>
+                )}
               </li>
             );
           })}
         </ul>
       )}
-      {area && <label className="fx-check"><input type="checkbox" checked={half} onChange={(e) => setHalf(e.target.checked)} />Metade do dano (passou na salvaguarda)</label>}
       <div className="row-buttons">
         <button className="primary" disabled={!chosen.length} onClick={go}>{chosen.length > 1 ? `Atacar ${chosen.length} alvos` : 'Atacar'}</button>
         <button onClick={close}>Cancelar</button>

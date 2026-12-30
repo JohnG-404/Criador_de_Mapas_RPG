@@ -1,6 +1,6 @@
 /* Combate: escolha do alvo, efeitos da ficha, danos para confirmar e registro. */
 .attack-picker {
-  position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 20; width: min(380px, calc(100vw - 24px)); max-height: min(60vh, 520px);
+  position: absolute; left: 12px; top: 12px; z-index: 20; width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); box-sizing: border-box;
   display: flex; flex-direction: column; gap: 8px; padding: 12px; color: var(--text); background-color: var(--panel); background-image: var(--leather);
   border: 1px solid var(--accent); border-radius: calc(var(--radius) + 4px); box-shadow: 0 12px 40px #000a; zoom: var(--ui-scale);
 }
@@ -15,11 +15,11 @@
 .attack-picker .row-buttons { display: grid; grid-template-columns: 2fr 1fr; gap: 6px; }
 .attack-picker :is(button, input, h2):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .target-list { list-style: none; margin: 0; padding: 2px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; min-height: 60px; }
-.target-list label {
+.target-list .target {
   display: grid; grid-template-columns: auto 32px 1fr; gap: 8px; align-items: center; min-height: 44px; padding: 4px 8px; cursor: pointer;
   background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 8px;
 }
-.target-list label.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.target-list .target.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
 .target-info { display: flex; flex-direction: column; min-width: 0; }
 .target-info small { color: var(--muted); font-size: 12px; }
 .target-info small.fx-why, .fx-why { color: var(--accent); }
@@ -41,6 +41,7 @@
 .attack .atk-rounds, .attack .fx-why { grid-column: 1 / -1; margin: 0; }
 .atk-buttons .atk-go { grid-column: 1 / -1; }
 
+:is(.dock-body .ini-meta, .cond-list.small) button.cond-chip { cursor: pointer; }
 .dock-body .ini-meta button.cond-chip { font-size: 11px; padding: 2px 8px; min-height: 24px; box-shadow: none; }
 .ini-attacks { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .combat-log { font-size: 12px; }
@@ -57,11 +58,26 @@
 .combat-dismiss { align-self: center; font: inherit; font-size: 12px; min-height: 28px; cursor: pointer; color: var(--text); background: var(--panel-2); border: 1px solid var(--panel-border); border-radius: 6px; padding: 4px 12px; }
 .roll-note { font-weight: 600; color: var(--accent); }
 
-[data-contrast='alto'] :is(.attack-picker, .target-list label, .fx-list li, .fx-form, .combat-log li, .combat-pending input, .combat-dismiss) { background: #000; color: #fff; border: 2px solid #fff; }
+[data-contrast='alto'] :is(.attack-picker, .target-list .target, .fx-list li, .fx-form, .combat-log li, .combat-pending input, .combat-dismiss) { background: #000; color: #fff; border: 2px solid #fff; }
 [data-contrast='alto'] .attack-picker button { background: #000; color: #fff; border: 2px solid #fff; }
-[data-contrast='alto'] :is(.attack-picker button.primary, .target-list label.on) { background: #ffd400; color: #000; border-color: #ffd400; }
-[data-contrast='alto'] .target-list label.on small { color: #000; }
+[data-contrast='alto'] :is(.attack-picker button.primary, .target-list .target.on) { background: #ffd400; color: #000; border-color: #ffd400; }
+[data-contrast='alto'] .target-list .target.on small { color: #000; }
 @media (pointer: coarse) {
   .attack-picker button, .combat-dismiss, .move-request button { min-height: 44px; }
-  .dock-body .ini-meta button.cond-chip { min-height: 32px; }
+  :is(.dock-body .ini-meta, .cond-list.small) button.cond-chip { cursor: pointer; }
+.dock-body .ini-meta button.cond-chip { min-height: 32px; }
 }
+
+.target-list .fx-check { min-height: 32px; padding: 0 10px; }
+/* No celular, a lista fica embaixo, para o mapa aparecer em cima. */
+@media (max-width: 640px) {
+  .attack-picker { top: auto; bottom: 12px; width: calc(100% - 24px); max-height: 55%; }
+}
+
+/* Condições na iniciativa: a linha de baixo inteira, para caber o nome, as rodadas e o ×. */
+.ini-row .ini-info { display: contents; }
+.ini-row > .token-thumb { grid-column: 1; grid-row: 1 / span 2; }
+.ini-row .ini-name { grid-column: 2; grid-row: 1; min-width: 0; }
+.ini-row .ini-meta { grid-column: 2 / -1; grid-row: 2; }
+.ini-row > :is(.ini-value, .icon) { grid-row: 1; }
+.cond-chip { white-space: nowrap; }

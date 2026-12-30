@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isValidExpression } from '../../core/dice/dice';
 import { cleanCustomCond, MAX_CUSTOM_CONDS, type CustomCond, type TokenSheet, type TokenSystem } from '../../core/doc/tokenTemplates';
 import { addCond, condText, describeRule, knownConds, MAX_EXHAUSTION, removeCond, setCondLevel, setCondRounds } from '../../core/sheets/effects';
 import { sheetSystem } from '../../core/sheets/systems';
+import { ConditionIcon } from '../ConditionIcon';
 
 /**
  * Condições da ficha: as ativas com o que fazem, as rodadas que faltam e o botão de tirar;
@@ -19,7 +20,7 @@ export function Conditions({ sheet, onChange }: { sheet: TokenSheet; onChange: (
         <ul className="fx-list" aria-label="Efeitos ativos" data-testid="active-effects">
           {on.map((c) => (
             <li key={c}>
-              <span className="fx-text"><strong>{c}</strong> {condText(sheet, c)}</span>
+              <span className="fx-text"><ConditionIcon name={c} /><strong>{c}</strong> {condText(sheet, c)}</span>
               {c === 'Exausto' && sheetSystem(sheet) === 'dnd' && (
                 <label className="fx-num">Nível
                   <input type="number" min={1} max={MAX_EXHAUSTION} value={sheet.condInfo?.Exausto?.level ?? 1} aria-label="Nível de Exausto"
@@ -40,7 +41,7 @@ export function Conditions({ sheet, onChange }: { sheet: TokenSheet; onChange: (
           const active = on.includes(c);
           return (
             <button key={c} className={`cond-chip${active ? ' on' : ''}`} aria-pressed={active} title={condText(sheet, c)}
-              onClick={() => apply(active ? removeCond(sheet, c) : addCond(sheet, c))}>{c}</button>
+              onClick={() => apply(active ? removeCond(sheet, c) : addCond(sheet, c))}><ConditionIcon name={c} />{c}</button>
           );
         })}
         {!creating && own.size < MAX_CUSTOM_CONDS && <button className="cond-chip cond-new" onClick={() => setCreating(true)}>+ Efeito próprio</button>}
@@ -71,6 +72,8 @@ export function Conditions({ sheet, onChange }: { sheet: TokenSheet; onChange: (
 
 function CustomForm({ sys, taken, onSave, onCancel }: { sys: TokenSystem; taken: string[]; onSave: (c: CustomCond, rounds?: number) => void; onCancel: () => void }) {
   const [f, setF] = useState({ name: '', dice: 0, foes: 0, bonus: 0, def: 0, move: 1, dot: '', dotSan: false, skip: false, rounds: 0 });
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => { form.current?.scrollIntoView({ block: 'nearest' }); }, []);
   const put = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   const dot = f.dot.trim();
   const rule = cleanCustomCond({ ...f, text: '', checks: f.dice, attacks: f.dice, saves: f.dice, dot: dot || undefined });
@@ -89,7 +92,7 @@ function CustomForm({ sys, taken, onSave, onCancel }: { sys: TokenSystem; taken:
     <label className="mini">{label}<input type="number" min={-20} max={20} value={value} onChange={(e) => onChange(Number(e.target.value) || 0)} /></label>
   );
   return (
-    <form className="fx-form" aria-label="Novo efeito" onSubmit={(e) => { e.preventDefault(); if (rule && !badDot && !repeated) onSave(rule, f.rounds > 0 ? Math.min(99, f.rounds) : undefined); }}>
+    <form ref={form} className="fx-form" aria-label="Novo efeito" onSubmit={(e) => { e.preventDefault(); if (rule && !badDot && !repeated) onSave(rule, f.rounds > 0 ? Math.min(99, f.rounds) : undefined); }}>
       <label className="mini wide">Nome do efeito<input value={f.name} maxLength={24} autoFocus placeholder="Ex.: Maldição da bruxa" onChange={(e) => put({ name: e.target.value })} /></label>
       {pick('Nas rolagens dele', f.dice, (dice) => put({ dice }))}
       {pick('Para quem o ataca', f.foes, (foes) => put({ foes }))}
