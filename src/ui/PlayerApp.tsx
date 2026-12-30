@@ -14,6 +14,7 @@ import { JoinCard } from './table/JoinCard';
 import { useAmbience } from '../audio/useAmbience';
 import { PlayerSound } from './SoundPanel';
 import { currentLayout } from './layout';
+import { useWakeLock } from './wakeLock';
 import { DiceFlash, TableDock, type DockTab } from './table/TableDock';
 
 const noSubscribe = () => () => {};
@@ -41,6 +42,8 @@ export function PlayerApp() {
   useSyncExternalStore(door?.subscribe ?? noSubscribe, door?.getVersion ?? zero);
   const outside = !!door && door.status !== 'in';
   const ambience = useAmbience(editor, room === null ? 'janela' : 'sala', connected && !outside);
+  // Na sala online, a tela do celular não apaga no meio da sessão.
+  useWakeLock(room !== null && connected && !outside);
   // Removido pelo mestre: o mapa sai da tela.
   useEffect(() => {
     if (!outside) return;
