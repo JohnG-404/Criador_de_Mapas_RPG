@@ -1,3 +1,4 @@
+import { ConditionIcon } from '../ConditionIcon';
 import { useEffect, useReducer, useState } from 'react';
 import type { Editor } from '../../editor/Editor';
 import type { Token } from '../../core/doc/objects';
@@ -115,7 +116,7 @@ function IniRow({ t, value, active, gm, editor, onFocus, onReroll }: {
         <button className="ini-name" onClick={onFocus} title="Mostrar no mapa">{t.name}</button>
         <span className="ini-meta">
           {showHp && <span>PV {t.sheet!.hp}/{t.sheet!.hpMax}</span>}
-          {t.sheet?.conds?.map((c) => <span key={c} className="cond-chip">{c}</span>)}
+          {t.sheet?.conds?.map((c) => <span key={c} className="cond-chip"><ConditionIcon name={c} />{c}</span>)}
         </span>
       </div>
       {gm ? (
