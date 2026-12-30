@@ -13,6 +13,7 @@ type Win = {
       pointerMove(p: { x: number; y: number }): void;
       pointerUp(): void;
       selectToken(id: string): void;
+      updateTokenSheet(patch: Record<string, unknown>): void;
       copySelection(): void;
       startPaste(): void;
       doc: { tokens: { all(): { id: string }[] } };
@@ -186,7 +187,9 @@ test('axe: conta e nuvem', async ({ page }) => {
 test('axe: sala online, mestre e jogador no celular', async ({ context }) => {
   const gm = await context.newPage();
   await open(gm);
+  await gm.evaluate(() => (window as unknown as Win).atlas.editor.setTokenTemplate('guerreiro'));
   await stroke(gm, 'token', [400, 300]);
+  await gm.evaluate(() => (window as unknown as Win).atlas.editor.updateTokenSheet({ hp: 2, conds: ['Caído'] }));
   await liveAction(gm, 'Sala online');
   await checkA11y(gm, 'sala online fechada');
   await gm.getByRole('button', { name: 'Abrir sala' }).click();
@@ -205,6 +208,11 @@ test('axe: sala online, mestre e jogador no celular', async ({ context }) => {
   await expect(player.getByTestId('table-dock')).toBeAttached();
   await gm.getByRole('button', { name: 'Fechar' }).click();
   await checkA11y(player, 'jogador na sala');
+  // Com um personagem escolhido, a aba Ficha entra na lista.
+  await player.getByRole('button', { name: 'Guerreiro' }).click();
+  await player.getByRole('button', { name: 'Minha ficha' }).click();
+  await expect(player.getByTestId('player-sheet')).toContainText('Caído');
+  await player.getByRole('button', { name: 'Mostrar todas as perícias' }).click();
   for (const tab of await player.getByRole('tab').all()) {
     if (!(await tab.isVisible())) continue;
     await tab.click();

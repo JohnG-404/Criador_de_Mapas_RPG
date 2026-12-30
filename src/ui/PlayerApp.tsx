@@ -100,11 +100,16 @@ export function PlayerApp() {
       <main className="stage" ref={hostRef} />
       {outside ? null : dock ? (
         <TableDock editor={editor} docVersion={state.docVersion} dice={dice} gm={false} tab={dock} onTab={setDock} onClose={() => setDock(null)}
-          onFocus={(t) => (dock === 'personagem' ? viewRef.current?.goToToken(t) : viewRef.current?.centerOn(t))} seat={seat}
+          onFocus={(t) => (dock === 'personagem' || dock === 'ficha' ? viewRef.current?.goToToken(t) : viewRef.current?.centerOn(t))} seat={seat}
           // No celular o painel cobre o mapa: sai da frente depois da escolha.
           onChosen={(t) => { viewRef.current?.goToToken(t); if (currentLayout() === 'phone') setDock(null); }} />
       ) : (
-        connected && <button className="dock-open" onClick={() => setDock(seat ? 'personagem' : 'dados')}>🎲 Mesa</button>
+        connected && (
+          <>
+            <button className="dock-open" onClick={() => setDock(seat ? 'personagem' : 'dados')}>🎲 Mesa</button>
+            {seat && <SheetButton seat={seat} onOpen={() => setDock('ficha')} />}
+          </>
+        )
       )}
       {seat && marker && connected && !outside && <MarkTools seat={seat} marker={marker} view={viewRef} />}
       {connected && !outside && <PlayerSound ambience={ambience} />}
@@ -123,6 +128,12 @@ export function PlayerApp() {
       )}
     </div>
   );
+}
+
+/** Atalho para a ficha, com o painel da mesa fechado. */
+function SheetButton({ seat, onOpen }: { seat: PlayerSeat; onOpen: () => void }) {
+  useSyncExternalStore(seat.subscribe, seat.getVersion);
+  return seat.token?.sheet ? <button className="dock-open sheet-open" onClick={onOpen}>📜 Minha ficha</button> : null;
 }
 
 /** Avisos do movimento: esperando o mestre, recusado ou sem resposta. */
