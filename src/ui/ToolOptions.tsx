@@ -21,17 +21,21 @@ import { TOOL_ICONS, ToolIcon as Icon } from './toolIcons';
 import { ActiveSheetPicker, MoveToSheet } from './LayersPanel';
 import { CatalogSearch } from './shell/CatalogSearch';
 import { matches } from './shell/search';
+import { MyTokens, SaveToLibrary } from './tokens/MyTokens';
+import type { CustomToken } from '../core/tokens/library';
 import { TERRAIN_TEXTURE_URLS } from '../render/terrainTextures';
 
 /**
  * Opções da ferramenta escolhida (e da seleção). Fica à esquerda, ao lado do
  * trilho de ferramentas; no tablet vira gaveta e no celular, folha.
  */
-export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }: {
+export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse, onTokenDialog }: {
   editor: Editor;
   state: EditorState;
   ambience: Ambience;
   onOpenSheet?: () => void;
+  /** Abre o assistente de token novo (ou de edição de um de "Meus tokens"). */
+  onTokenDialog: (edit: CustomToken | null) => void;
   /** Recolher o painel (ou fechar a gaveta/folha). */
   onCollapse?: () => void;
 }) {
@@ -277,9 +281,10 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
         <section data-testid="placed-token">
           <h2>{editor.selectedToken()!.name}</h2>
           <SheetPanel editor={editor} onOpenSheet={onOpenSheet} />
+          <SaveToLibrary editor={editor} />
         </section>
       )}
-      {tool === 'token' && <TokenTemplates editor={editor} state={state} />}
+      {tool === 'token' && <TokenTemplates editor={editor} state={state} onTokenDialog={onTokenDialog} />}
 
       {tool === 'select' && state.area && <AreaSelectionPanel editor={editor} state={state} />}
       {tool === 'select' && !state.area && !editor.selectedNote() && !editor.selectedLabel() && !editor.selectedLink() && !editor.selectedPath() && <SelectionPanel editor={editor} state={state} onOpenSheet={onOpenSheet} />}
@@ -404,6 +409,7 @@ function SelectionPanel({ editor, onOpenSheet }: { editor: Editor; state: Editor
       <LightControls editor={editor} />
       <GlowControls editor={editor} />
       <SheetPanel editor={editor} onOpenSheet={onOpenSheet} />
+      <SaveToLibrary editor={editor} />
       <button className="danger" onClick={() => editor.deleteSelection()}>Apagar (Del)</button>
     </section>
   );
@@ -437,7 +443,8 @@ function TokenArtPicker({ editor, token }: { editor: Editor; token: Token }) {
 }
 
 /** Escolha do modelo da ferramenta Token: personagens e inimigos prontos, com arte e ficha. */
-function TokenTemplates({ editor, state }: { editor: Editor; state: EditorState }) {
+function TokenTemplates({ editor, state, onTokenDialog }: { editor: Editor; state: EditorState; onTokenDialog: (edit: CustomToken | null) => void }) {
+  const simple = state.tokenTemplate === null && !state.customToken;
   const current = tokenTemplate(state.tokenTemplate ?? undefined);
   const [system, setSystem] = useState<TokenSystem>(current?.system ?? 'dnd');
   const [query, setQuery] = useState('');
@@ -469,12 +476,13 @@ function TokenTemplates({ editor, state }: { editor: Editor; state: EditorState 
           </button>
         ))}
       </div>
-      <button className={`simple-token${state.tokenTemplate === null ? ' active' : ''}`} onClick={() => editor.setTokenTemplate(null)} aria-pressed={state.tokenTemplate === null}>
+      <button className={`simple-token${simple ? ' active' : ''}`} onClick={() => editor.setTokenTemplate(null)} aria-pressed={simple}>
         Token simples (letra e cor)
       </button>
-      {state.tokenTemplate === null && <ColorPicker value={state.tokenColor} onChange={(c) => editor.setTokenColor(c)} />}
+      {simple && <ColorPicker value={state.tokenColor} onChange={(c) => editor.setTokenColor(c)} />}
       <CatalogSearch label="Buscar modelo" value={query} onChange={setQuery} />
       {!list.length && <p className="help">Nenhum modelo com esse nome em {system === 'dnd' ? 'D&D 5e' : 'Horror'}.</p>}
+      <MyTokens editor={editor} state={state} query={query} onTokenDialog={onTokenDialog} />
       <h3>Personagens</h3>
       {group('pc')}
       <h3>Inimigos</h3>
@@ -493,7 +501,7 @@ function SheetPanel({ editor, onOpenSheet }: { editor: Editor; onOpenSheet?: () 
   const [amount, setAmount] = useState(1);
   const sheet = tok.sheet;
   const tpl = tokenTemplate(tok.template);
-  const sys = SYSTEMS[tpl?.system ?? 'dnd'];
+  const sys = SYSTEMS[sheet?.sys ?? tpl?.system ?? 'dnd'];
   if (!sheet) {
     return (
       <div className="sheet">

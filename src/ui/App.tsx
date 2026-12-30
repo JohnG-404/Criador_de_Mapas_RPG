@@ -55,6 +55,8 @@ import { useMapThumbs } from './shell/useMapThumbs';
 import { loadPanelPrefs, savePanelPrefs, type PanelPrefs } from './shell/panelPrefs';
 import { TOOL_ICONS, ToolIcon } from './toolIcons';
 import { SheetDialog } from './SheetDialog';
+import { NewTokenDialog } from './tokens/NewTokenDialog';
+import type { CustomToken } from '../core/tokens/library';
 import { useAmbience } from '../audio/useAmbience';
 import { SOUNDS } from '../core/doc/sound';
 import { SoundToggle } from './SoundPanel';
@@ -121,6 +123,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const [, setTick] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
+  /** Assistente de token: `edit` nulo cria um novo. Nulo = fechado. */
+  const [tokenDialog, setTokenDialog] = useState<{ edit: CustomToken | null } | null>(null);
   const [hover, setHover] = useState<Cell | null>(null);
   const [zoom, setZoom] = useState(1);
   /** Toque longo no mapa (tablet e celular). */
@@ -211,7 +215,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const [lastGen, setLastGen] = useState<{ kind: GeneratorKind; seed: string } | null>(null);
   /** Um dos caminhos da tela de início está aberto por cima dela; ao cancelar, ela volta. */
   const coveringStart = newMapOpen || exampleOpen || genOpen || cloudOpen || !!accountOpen;
-  const dialogOpen = start !== null || newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen || cardOpen;
+  const dialogOpen = start !== null || newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen || cardOpen || tokenDialog !== null;
   const [notice, setNotice] = useState<{ text: string; error?: boolean; busy?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -725,7 +729,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       </nav>
 
       <aside className="options" aria-labelledby="options-title" data-region="options" hidden={!optionsVisible}>
-        <ToolOptions editor={editor} ambience={ambience} state={state} onOpenSheet={() => setSheetOpen(true)} onCollapse={() => setOptionsVisible(false)} />
+        <ToolOptions editor={editor} ambience={ambience} state={state} onOpenSheet={() => setSheetOpen(true)} onTokenDialog={(edit) => setTokenDialog({ edit })} onCollapse={() => setOptionsVisible(false)} />
       </aside>
 
       <div className="stage-area">
@@ -863,6 +867,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           <MoveRequests seats={hosted.seats} editor={editor} />
         </div>
       )}
+      {tokenDialog && <NewTokenDialog editor={editor} dice={dice} edit={tokenDialog.edit} notify={notify} onClose={() => setTokenDialog(null)} />}
       {sheetOpen && <SheetDialog editor={editor} dice={dice} onClose={closeSheet} notify={notify} />}
       {notice && (
         <div className={`notice${notice.error ? ' error' : ''}`} role={notice.error ? 'alert' : 'status'} data-testid="notice">

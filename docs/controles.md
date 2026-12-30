@@ -83,6 +83,8 @@ Liga sozinho em tela de toque (tablet) e fica desligado com mouse. Para ligar ou
 | Tokens | Token (T): clique numa célula; nome e cor no painel com Selecionar |
 | Modelos de token | Ferramenta Token (`T`): personagens e inimigos prontos de D&D 5e (criaturas do SRD 5.1) e de horror investigativo, com retrato, tamanho e ficha (PV, CA ou Defesa, Sanidade). Dano e cura rápidos no painel |
 | Imagem própria no token | Selecione um token e use **Usar imagem própria…** (PNG, WebP ou JPEG). Vale no mapa, no 3D, na ficha e na iniciativa, e vai dentro do arquivo |
+| Token novo | Na ferramenta Token, **Novo token** abre 3 passos: imagem (enviar, arrastar ou colar; setas e `+`/`−` enquadram pelo teclado), nome, tipo, tamanho e cor, e a ficha (em branco, de um modelo pronto ou copiada de outro token) |
+| Meus tokens | Os tokens criados ficam na ferramenta Token para qualquer mapa, só neste navegador. O menu de cada um edita, duplica, exporta (`.rpgtoken`) e apaga; **Importar…** traz um `.rpgtoken`. Num token do mapa, **Guardar em Meus tokens** guarda uma cópia descansada |
 | Personagens de jogador | Selecione um token e marque "Personagem de jogador": o que ele enxerga é revelado na névoa (paredes e portas fechadas bloqueiam) |
 | Névoa de guerra | Névoa (N): Cobrir ou Revelar com o pincel, Alt inverte; botões Cobrir tudo e Revelar tudo |
 | Luz e escuridão | Luz (`I`): escolha **Claro**, **Penumbra** ou **Escuro** para o mapa. Clique no mapa para pôr uma tocha, numa tocha ou fogueira para apagar ou acender, e num token para ele carregar uma tocha. Paredes e portas fechadas bloqueiam a luz. No escuro, os personagens só enxergam o que está iluminado, e inimigos fora da luz somem da tela dos jogadores. Mapas antigos abrem em Claro, como antes |
