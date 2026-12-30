@@ -35,6 +35,7 @@ import { useAppUpdate } from './useAppUpdate';
 import { OfflineDialog } from './OfflineDialog';
 import { megabytes, offlineStore, type OfflineState } from '../offline/offline';
 import { ToolOptions } from './ToolOptions';
+import { useRecentPicks } from './shell/Shelf';
 import { useShortcuts } from './useShortcuts';
 import { ItemMenu } from './ItemMenu';
 import { clipSummary, PasteBar } from './PastePanel';
@@ -76,6 +77,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     return ed;
   });
   const state = useSyncExternalStore(editor.subscribe, editor.getState);
+  useRecentPicks(state);
   const ambience = useAmbience(editor, 'mestre');
   const [dice] = useState(() => new DiceTable('mestre'));
   /** Pontos e réguas dos jogadores da sala online. */
