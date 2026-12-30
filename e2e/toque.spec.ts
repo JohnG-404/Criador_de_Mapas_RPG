@@ -30,8 +30,12 @@ async function open(page: Page) {
   return cdp;
 }
 
-const touch = (cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', ...pts: P[]) =>
+type Touch = 'touchStart' | 'touchMove' | 'touchEnd';
+const touch = (cdp: CDPSession, type: Touch, ...pts: P[]) =>
   cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, id) => ({ ...p, id })) });
+/** Toque com a hora marcada (ms): o intervalo entre os dedos não depende da velocidade da máquina. */
+const touchAt = (cdp: CDPSession, ms: number, type: Touch, ...pts: P[]) =>
+  cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, id) => ({ ...p, id })), timestamp: ms / 1000 });
 const tap = async (cdp: CDPSession, p: P) => { await touch(cdp, 'touchStart', p); await touch(cdp, 'touchEnd'); };
 const add = (p: P, x: number, y = 0): P => ({ x: p.x + x, y: p.y + y });
 
@@ -43,11 +47,14 @@ test('toque: dois dedos dão zoom e movem sem pintar, e um dedo pinta', async ({
   const before = await camera(page);
 
   // O primeiro dedo já tinha começado a pintar quando o segundo chegou.
-  await touch(cdp, 'touchStart', p);
-  await touch(cdp, 'touchMove', add(p, 20));
-  await touch(cdp, 'touchStart', add(p, 20), add(p, 120));
-  await touch(cdp, 'touchMove', add(p, -30), add(p, 170));
-  await touch(cdp, 'touchEnd');
+  // O segundo dedo vem 100 ms depois, mas a página só fica sabendo mais tarde, como num aparelho ocupado.
+  const t0 = Date.now();
+  await touchAt(cdp, t0, 'touchStart', p);
+  await touchAt(cdp, t0 + 20, 'touchMove', add(p, 20));
+  await page.waitForTimeout(600);
+  await touchAt(cdp, t0 + 120, 'touchStart', add(p, 20), add(p, 120));
+  await touchAt(cdp, t0 + 140, 'touchMove', add(p, -30), add(p, 170));
+  await touchAt(cdp, t0 + 160, 'touchEnd');
   const after = await camera(page);
   expect(after.zoom / before.zoom).toBeCloseTo(2, 1);
   expect(await undoLabel(page)).toBeNull();
@@ -67,6 +74,19 @@ test('toque: dois dedos dão zoom e movem sem pintar, e um dedo pinta', async ({
   await touch(cdp, 'touchEnd');
   expect(await undoLabel(page)).toBe('Pincel');
   expect(await page.evaluate(() => (window as unknown as Atlas).atlas.editor.doc.terrain.get(30, 20))).toBe(4);
+});
+
+test('toque: o segundo dedo que chega tarde não desfaz o traço já feito', async ({ page }) => {
+  const cdp = await open(page);
+  await page.keyboard.press('b');
+  const p = await at(page, 30, 20);
+  await touch(cdp, 'touchStart', p);
+  await touch(cdp, 'touchMove', add(p, 40));
+  // Espera de verdade, maior que a folga da pinça: a página já começou o traço.
+  await page.waitForTimeout(600);
+  await touch(cdp, 'touchStart', add(p, 40), add(p, 140));
+  await touch(cdp, 'touchEnd');
+  expect(await undoLabel(page)).toBe('Pincel');
 });
 
 test('toque com Selecionar: um dedo move o mapa, segurar e arrastar seleciona a área', async ({ page }, info) => {

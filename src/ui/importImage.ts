@@ -1,3 +1,5 @@
+import { IMAGE_MAX_CHARS } from '../online/cards';
+
 const MAX_SIDE = 512;
 const MAX_BYTES = 15 * 1024 * 1024;
 /** Tamanho, em células, do lado maior de uma imagem recém-importada. */
@@ -61,4 +63,39 @@ export async function readTokenImage(file: File): Promise<{ name: string; data: 
   let data = canvas.toDataURL('image/webp', 0.9);
   if (!data.startsWith('data:image/webp')) data = canvas.toDataURL('image/png');
   return { name: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Retrato', data };
+}
+
+const CARD_SIDES = [1600, 1200, 900, 640];
+
+/**
+ * Imagem de um cartão de revelação: grande o bastante para uma TV, mas leve para ir
+ * pela sala online. Diminui até caber.
+ */
+export async function readCardImage(file: File): Promise<string> {
+  if (!/^image\/(png|webp|jpeg)$/.test(file.type)) throw new Error('Use uma imagem PNG, WebP ou JPEG.');
+  if (file.size > MAX_BYTES) throw new Error('A imagem é grande demais (máximo de 15 MB).');
+  const bitmap = await createImageBitmap(file);
+  try {
+    for (const side of CARD_SIDES) {
+      const k = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * k));
+      canvas.height = Math.max(1, Math.round(bitmap.height * k));
+      const ctx = canvas.getContext('2d')!;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      let data = canvas.toDataURL('image/webp', 0.82);
+      if (!data.startsWith('data:image/webp')) {
+        // Sem WebP no navegador: JPEG, com o fundo escuro do cartão no lugar da transparência.
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = '#14110d';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        data = canvas.toDataURL('image/jpeg', 0.85);
+      }
+      if (data.length <= IMAGE_MAX_CHARS) return data;
+    }
+    throw new Error('Não consegui reduzir esta imagem. Tente outra.');
+  } finally {
+    bitmap.close();
+  }
 }

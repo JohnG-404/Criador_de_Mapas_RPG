@@ -13,6 +13,9 @@ import { MapView, type HoldMenu } from '../render/MapView';
 import type { GeneratorKind } from '../core/procgen';
 import { ExportDialog } from './ExportDialog';
 import { OnlineDialog } from './OnlineDialog';
+import { RevealStage, type RevealCard } from '../online/cards';
+import { CardDialog } from './cards/CardDialog';
+import { CardBanner } from './cards/CardBanner';
 import { DoorRequests, MoveRequests } from './table/MoveRequests';
 import { CloudDialog } from './CloudDialog';
 import { AccountDialog } from './AccountDialog';
@@ -75,6 +78,12 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const [dice] = useState(() => new DiceTable('mestre'));
   /** Pontos e réguas dos jogadores da sala online. */
   const [marks] = useState(() => new MarkBoard(editor));
+  /** Cartão de revelação: o que está na tela dos jogadores e o rascunho (não vai para o mapa). */
+  const [reveal] = useState(() => new RevealStage());
+  useSyncExternalStore(reveal.subscribe, reveal.getVersion);
+  const [cardOpen, setCardOpen] = useState(false);
+  const [cardDraft, setCardDraft] = useState<RevealCard>({ title: '', text: '' });
+  const closeCard = useCallback(() => setCardOpen(false), []);
   const layout = useSyncExternalStore(subscribeLayout, currentLayout);
   const phone = layout === 'phone';
   const [prefs, setPrefs] = useState<PanelPrefs>(loadPanelPrefs);
@@ -175,7 +184,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     try {
       const { hostRoom } = await import('../online/room');
       let status: 'connecting' | 'online' | 'error' = 'connecting';
-      const h = await hostRoom(editor, { onStatus: (s) => { status = s; setRoom((r) => (r ? { ...r, status: s } : r)); } }, dice, marks);
+      const h = await hostRoom(editor, { onStatus: (s) => { status = s; setRoom((r) => (r ? { ...r, status: s } : r)); } }, dice, marks, reveal);
       roomRef.current = h;
       // Conta só quem entrou, não quem espera na porta.
       h.seats.subscribe(() => {
@@ -190,7 +199,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     } finally {
       openingRoom.current = false;
     }
-  }, [editor, dice, marks]);
+  }, [editor, dice, marks, reveal]);
   const stopRoom = useCallback(() => {
     roomRef.current?.stop();
     roomRef.current = null;
@@ -202,7 +211,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const [lastGen, setLastGen] = useState<{ kind: GeneratorKind; seed: string } | null>(null);
   /** Um dos caminhos da tela de início está aberto por cima dela; ao cancelar, ela volta. */
   const coveringStart = newMapOpen || exampleOpen || genOpen || cloudOpen || !!accountOpen;
-  const dialogOpen = start !== null || newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen;
+  const dialogOpen = start !== null || newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen || cardOpen;
   const [notice, setNotice] = useState<{ text: string; error?: boolean; busy?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -244,11 +253,11 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     });
     savingRef.current = { flush: saving.flush, failed: false };
     const offClose = beforeDesktopClose(saving.flush);
-    const broadcast = startPlayerBroadcast(editor, dice, marks);
+    const broadcast = startPlayerBroadcast(editor, dice, marks, reveal);
     const stopAreas = shareGmAreas(editor, marks);
     broadcastRef.current = broadcast;
     return () => { offPending(); offClose(); saving.stop(); savingRef.current = null; stopAreas(); broadcast.stop(); broadcastRef.current = null; };
-  }, [editor, autosave, dice, marks]);
+  }, [editor, autosave, dice, marks, reveal]);
 
   useEffect(() => {
     if (saved.problem === 'damaged') {
@@ -529,6 +538,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     { id: 'window', label: 'Janela dos jogadores', icon: 'players', title: 'Abre uma janela só com o mapa e a névoa opaca, para mostrar aos jogadores', onSelect: openPlayerWindow },
     { id: 'area', label: 'Mostrar esta área', icon: 'eye', title: 'A janela dos jogadores passa a mostrar exatamente a área que você está vendo', onSelect: showArea },
     { id: 'room', label: 'Sala online', icon: 'portal', hint: room ? `${room.peers} online` : undefined, title: 'Sala online: os jogadores abrem um link e veem o mapa ao vivo', onSelect: () => setOnlineOpen(true) },
+    { id: 'card', label: 'Cartão de revelação', icon: 'scroll', title: 'Mostrar uma imagem ou um texto em tela cheia para os jogadores', onSelect: () => setCardOpen(true) },
+    ...(reveal.card ? [{ id: 'card-hide', label: 'Recolher o cartão', icon: 'close' as const, onSelect: () => reveal.hide() }] : []),
     { id: 'players', label: 'Levar os jogadores para este mapa', icon: 'maps', separatorBefore: true, disabled: doc === editor.playerDoc, onSelect: () => editor.showMapToPlayers() },
   ];
   if (!phone) {
@@ -736,6 +747,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           onSeen={(t) => updateFirstUse((f) => ({ seen: [...f.seen, t] }))}
           onOff={() => { updateFirstUse(() => ({ tips: false })); notify('Dicas desligadas. Para ligar de novo: Arquivo → Primeiros passos.'); }}
         />
+        {reveal.card && <CardBanner card={reveal.card} onEdit={() => setCardOpen(true)} onHide={() => reveal.hide()} />}
         {tablet && !show3d && !state.placing && overlay === null && (
           <TabletQuick
             editor={editor}
@@ -916,6 +928,16 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           onOpen={() => void openRoom()}
           onStop={stopRoom}
           onClose={closeOnline}
+        />
+      )}
+      {cardOpen && (
+        <CardDialog
+          draft={cardDraft}
+          onDraft={setCardDraft}
+          shown={reveal.card !== null}
+          onShow={(c) => { reveal.show(c); setCardOpen(false); notify('Cartão na tela dos jogadores'); }}
+          onHide={() => { reveal.hide(); notify('Cartão recolhido'); }}
+          onClose={closeCard}
         />
       )}
       {a11yOpen && <AccessibilityDialog onClose={closeA11y} />}
