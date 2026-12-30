@@ -247,6 +247,7 @@ html, body, #root { margin: 0; height: 100%; }
 }
 .player-app { position: relative; }
 .dock-tabs { display: flex; border-bottom: 1px solid var(--panel-border); }
+.tab-list { display: contents; }
 .dock-tabs button { flex: 1; background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; padding: 10px 8px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .dock-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
 .dock-tabs .dock-close { flex: none; width: 40px; font-size: 18px; font-weight: 400; }
