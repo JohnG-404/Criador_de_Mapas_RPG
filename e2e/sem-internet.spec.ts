@@ -74,7 +74,9 @@ test('depois da primeira visita, abre sem internet com o mapa salvo', async ({ p
   await site.stop();
   await context.setOffline(true);
   const errors: string[] = [];
-  page.on('requestfailed', (r) => errors.push(r.url()));
+  // ERR_ABORTED é o próprio navegador cancelando um pedido (o ícone da aba, no meio do
+  // recarregamento), e não arquivo que faltou: falta de verdade dá outro erro.
+  page.on('requestfailed', (r) => { if (r.failure()?.errorText !== 'net::ERR_ABORTED') errors.push(r.url()); });
   await page.reload();
   await expect(page.getByTestId('notice')).toContainText('Sem internet');
   await ready(page);
