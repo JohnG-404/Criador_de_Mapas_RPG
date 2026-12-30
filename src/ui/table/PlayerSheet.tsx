@@ -26,10 +26,10 @@ export function PlayerSheet({ token, dice }: { token: Token & { sheet: TokenShee
     const r = dice.quick(expr, `${token.name} · ${what}`);
     setLast(typeof r === 'string' ? { what, text: r } : { what, id: r.id, text: String(r.total) });
   };
-  /** Botão que rola: o leitor de tela ouve o que ele rola, e não só a expressão. */
+  /** Botão que rola: o leitor de tela ouve o que ele rola, e o comando de voz acha o texto que está à vista. */
   const die = (expr: string, what: string, text: string) => (
-    <button className="roll-btn" disabled={!isValidExpression(expr)} onClick={() => roll(expr, what)} aria-label={`Rolar ${what} (${expr})`} title={`Rolar ${expr}`}>
-      <span aria-hidden="true">🎲</span> {text}
+    <button className="roll-btn" disabled={!isValidExpression(expr)} onClick={() => roll(expr, what)} title={`Rolar ${expr}`}>
+      <span aria-hidden="true">🎲</span> <span className="sr-only">{text.startsWith(what) ? 'Rolar ' : `Rolar ${what}: `}</span>{text}
     </button>
   );
 
@@ -94,7 +94,7 @@ export function PlayerSheet({ token, dice }: { token: Token & { sheet: TokenShee
           return (
             <li key={a.key} title={a.name}>
               <span className="attr-short" aria-hidden="true">{a.short}</span>
-              <b aria-label={`${a.name}: ${v}`}>{v}</b>
+              <b><span className="sr-only">{a.name}: </span>{v}</b>
               {die(attrCheck(s, i), a.name, dnd ? bonus(dndMod(v)) || '+0' : short(attrCheck(s, i)))}
             </li>
           );

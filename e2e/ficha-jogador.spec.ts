@@ -69,7 +69,7 @@ test('sala online: o jogador vê a própria ficha, rola por ela e não recebe a 
   await expect(sheet.getByRole('list', { name: 'Condições ativas' })).toContainText('Envenenado');
 
   // Rola pelo teclado; o resultado aparece na ficha e na crônica do mestre.
-  await sheet.getByRole('button', { name: 'Rolar Espada longa (1d20+5)' }).focus();
+  await sheet.getByRole('button', { name: 'Rolar Espada longa: 1d20+5' }).focus();
   await player.keyboard.press('Enter');
   await expect(player.getByTestId('sheet-last')).toHaveText(/^Espada longa: \d+$/);
   await gm.getByRole('tab', { name: 'Dados' }).click();
@@ -104,7 +104,7 @@ test('sala online no celular: a ficha de horror cabe na tela e abre com o painel
   const sheet = player.getByTestId('player-sheet');
   await edit(gm, 'Policial', { san: 5 });
   await expect(sheet).toContainText('5 / 14');
-  await expect(sheet.getByRole('button', { name: 'Rolar Pontaria (2d20kh1+10)' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Rolar Pontaria: 2d20+10' })).toBeVisible();
   // Nada passa da largura da tela.
   expect(await player.getByTestId('table-dock').evaluate((el) => [...el.querySelectorAll('*')].filter((c) => c.getBoundingClientRect().right > innerWidth + 1).length)).toBe(0);
   await player.screenshot({ path: info.outputPath('ficha-celular.png') });

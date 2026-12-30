@@ -34,11 +34,13 @@ export function TableDock({ editor, docVersion, dice, gm, tab: asked, onTab, onC
   const tab = asked === 'ficha' && !sheet ? 'personagem' : asked;
   return (
     <aside className="table-dock" aria-label="Mesa" data-testid="table-dock">
-      <div className={`dock-tabs${sheet ? ' four' : ''}`} role="tablist">
-        {seat && <button role="tab" aria-selected={tab === 'personagem'} className={tab === 'personagem' ? 'active' : ''} onClick={() => onTab('personagem')}>Personagem</button>}
-        {sheet && <button role="tab" aria-selected={tab === 'ficha'} className={tab === 'ficha' ? 'active' : ''} onClick={() => onTab('ficha')}>Ficha</button>}
-        <button role="tab" aria-selected={tab === 'dados'} className={tab === 'dados' ? 'active' : ''} onClick={() => onTab('dados')}>Dados</button>
-        <button role="tab" aria-selected={tab === 'iniciativa'} className={tab === 'iniciativa' ? 'active' : ''} onClick={() => onTab('iniciativa')}>Iniciativa</button>
+      <div className={`dock-tabs${sheet ? ' four' : ''}`}>
+        <div className="tab-list" role="tablist">
+          {seat && <button role="tab" aria-selected={tab === 'personagem'} className={tab === 'personagem' ? 'active' : ''} onClick={() => onTab('personagem')}>Personagem</button>}
+          {sheet && <button role="tab" aria-selected={tab === 'ficha'} className={tab === 'ficha' ? 'active' : ''} onClick={() => onTab('ficha')}>Ficha</button>}
+          <button role="tab" aria-selected={tab === 'dados'} className={tab === 'dados' ? 'active' : ''} onClick={() => onTab('dados')}>Dados</button>
+          <button role="tab" aria-selected={tab === 'iniciativa'} className={tab === 'iniciativa' ? 'active' : ''} onClick={() => onTab('iniciativa')}>Iniciativa</button>
+        </div>
         <button className="dock-close" onClick={onClose} aria-label="Fechar painel da mesa" title="Fechar">×</button>
       </div>
       <div className="dock-body" role="tabpanel">
