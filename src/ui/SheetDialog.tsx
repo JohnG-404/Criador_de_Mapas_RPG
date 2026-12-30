@@ -17,7 +17,8 @@ import { TokenThumb } from './table/InitiativePanel';
  * Não é um <dialog> modal porque o dado 3D precisa aparecer por cima.
  */
 export function SheetDialog({ editor, dice, onClose, notify, onAttack }: {
-  editor: Editor;
+  /** O token pode ainda não estar no mapa (assistente de token). */
+  editor: Pick<Editor, 'selectedToken' | 'updateTokenSheet'>;
   dice: DiceTable;
   onClose: () => void;
   notify?: (text: string, error?: boolean) => void;

@@ -293,3 +293,26 @@ test('axe: celular', async ({ page }) => {
   await page.getByRole('button', { name: 'Menu' }).click();
   await checkA11y(page, 'celular, menu');
 });
+
+test('axe: Meus tokens e assistente de token novo', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('t');
+  await page.getByTestId('my-tokens').getByRole('button', { name: 'Novo token' }).click();
+  const dialog = page.getByTestId('token-dialog');
+  await checkA11y(page, 'token novo, imagem');
+  await dialog.getByRole('button', { name: 'Avançar' }).click();
+  await dialog.getByLabel('Nome').fill('Lyra');
+  await checkA11y(page, 'token novo, quem é');
+  await dialog.getByRole('button', { name: 'Avançar' }).click();
+  await dialog.getByLabel('A partir de um modelo pronto').check();
+  await checkA11y(page, 'token novo, ficha');
+  await dialog.getByRole('button', { name: /Ficha completa/ }).click();
+  await checkA11y(page, 'token novo, ficha completa');
+  await page.getByRole('button', { name: 'Fechar ficha' }).click();
+  await dialog.getByRole('button', { name: 'Salvar em Meus tokens' }).click();
+  await checkA11y(page, 'Meus tokens com um token');
+  await page.getByRole('button', { name: 'Opções de Lyra' }).click();
+  await checkA11y(page, 'menu de um token');
+  await page.getByRole('menuitem', { name: 'Apagar…' }).click();
+  await checkA11y(page, 'apagar token');
+});

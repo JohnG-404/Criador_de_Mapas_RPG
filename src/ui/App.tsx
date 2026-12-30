@@ -35,6 +35,7 @@ import { useAppUpdate } from './useAppUpdate';
 import { OfflineDialog } from './OfflineDialog';
 import { megabytes, offlineStore, type OfflineState } from '../offline/offline';
 import { ToolOptions } from './ToolOptions';
+import { useRecentPicks } from './shell/Shelf';
 import { useShortcuts } from './useShortcuts';
 import { ItemMenu } from './ItemMenu';
 import { clipSummary, PasteBar } from './PastePanel';
@@ -58,6 +59,8 @@ import { SheetDialog } from './SheetDialog';
 import { CombatDesk } from '../editor/combat';
 import { AttackPicker, type AttackChoice } from './combat/AttackPicker';
 import { CombatFeed } from './combat/CombatFeed';
+import { NewTokenDialog } from './tokens/NewTokenDialog';
+import type { CustomToken } from '../core/tokens/library';
 import { useAmbience } from '../audio/useAmbience';
 import { SOUNDS } from '../core/doc/sound';
 import { SoundToggle } from './SoundPanel';
@@ -78,6 +81,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     return ed;
   });
   const state = useSyncExternalStore(editor.subscribe, editor.getState);
+  useRecentPicks(state);
   const ambience = useAmbience(editor, 'mestre');
   const [dice] = useState(() => new DiceTable('mestre'));
   /** Ataques, danos esperando o mestre e registro do combate. */
@@ -136,6 +140,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     setOverlay(null);
     setAttack({ attackerId, attack: index });
   }, []);
+  /** Assistente de token: `edit` nulo cria um novo. Nulo = fechado. */
+  const [tokenDialog, setTokenDialog] = useState<{ edit: CustomToken | null } | null>(null);
   const [hover, setHover] = useState<Cell | null>(null);
   const [zoom, setZoom] = useState(1);
   /** Toque longo no mapa (tablet e celular). */
@@ -226,7 +232,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const [lastGen, setLastGen] = useState<{ kind: GeneratorKind; seed: string } | null>(null);
   /** Um dos caminhos da tela de início está aberto por cima dela; ao cancelar, ela volta. */
   const coveringStart = newMapOpen || exampleOpen || genOpen || cloudOpen || !!accountOpen;
-  const dialogOpen = start !== null || newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen || cardOpen;
+  const dialogOpen = start !== null || newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen || cardOpen || tokenDialog !== null;
   const [notice, setNotice] = useState<{ text: string; error?: boolean; busy?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -740,7 +746,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       </nav>
 
       <aside className="options" aria-labelledby="options-title" data-region="options" hidden={!optionsVisible}>
-        <ToolOptions editor={editor} ambience={ambience} state={state} onOpenSheet={() => setSheetOpen(true)} onCollapse={() => setOptionsVisible(false)} />
+        <ToolOptions editor={editor} ambience={ambience} state={state} onOpenSheet={() => setSheetOpen(true)} onTokenDialog={(edit) => setTokenDialog({ edit })} onCollapse={() => setOptionsVisible(false)} />
       </aside>
 
       <div className="stage-area">
@@ -880,6 +886,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         {hosted && <MoveRequests seats={hosted.seats} editor={editor} />}
         <CombatFeed desk={combat} />
       </div>
+      {tokenDialog && <NewTokenDialog editor={editor} dice={dice} edit={tokenDialog.edit} notify={notify} onClose={() => setTokenDialog(null)} />}
       {sheetOpen && <SheetDialog editor={editor} dice={dice} onClose={closeSheet} notify={notify} onAttack={startAttack} />}
       {notice && (
         <div className={`notice${notice.error ? ' error' : ''}`} role={notice.error ? 'alert' : 'status'} data-testid="notice">

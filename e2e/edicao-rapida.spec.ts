@@ -65,9 +65,9 @@ test('espalha uma floresta e tira com Alt', async ({ page }) => {
   await page.keyboard.press('o');
   await page.getByRole('radio', { name: 'Espalhar' }).click();
   await expect(page.getByTestId('scatter-panel')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Árvore' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Árvore', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('radio', { name: 'Pedras', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Árvore' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Árvore', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await page.getByLabel('Quantidade de objetos').fill('5');
   await drag(page, [15.5, 15.5], [35.5, 15.5]);
   expect(await objects(page)).toBeGreaterThan(10);
