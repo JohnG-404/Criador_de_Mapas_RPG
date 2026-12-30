@@ -148,7 +148,7 @@ export class CombatDesk {
         if (typeof r === 'string') return `Teste do ataque: ${r}`;
         hit = checkHit(r, t.sheet, near);
         line += `: ${hit.total} contra ${sheetSystem(t.sheet) === 'dnd' ? 'CA' : 'Defesa'} ${hit.def}, ${hit.crit ? 'crítico' : hit.hit ? 'acertou' : 'errou'}`;
-        if (test.why.length) line += ` (${test.why.join(', ')})`;
+        if (test.why.length) line += `; ${test.why.join(', ')}`;
         if (!hit.hit) { misses.push(`${line}.`); continue; }
       } else if (half) line += ' (metade)';
       let amount = 0;
