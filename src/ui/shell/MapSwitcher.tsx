@@ -57,7 +57,6 @@ export function MapSwitcher({ editor, state, thumbs, open, onOpenChange, onAddMa
         aria-haspopup="dialog"
         aria-expanded={open}
         data-testid="map-switcher"
-        aria-label={`Mapa aberto: ${doc.options.name}. ${together ? 'Os jogadores estão neste mapa' : `Os jogadores estão em ${players.options.name}`}. Trocar de mapa`}
         title="Trocar de mapa (Ctrl+Alt+M)"
         onClick={() => onOpenChange(!open)}
       >
@@ -68,6 +67,8 @@ export function MapSwitcher({ editor, state, thumbs, open, onOpenChange, onAddMa
           : <span className="chip chip-apart" title={`Os jogadores estão em ${players.options.name}`}><UiIcon name="players" size={13} /><span className="chip-text">jogadores em: {players.options.name}</span></span>}
         {maps.length > 1 && <span className="chip chip-count">{maps.length} mapas</span>}
         <UiIcon name="chevronDown" size={16} />
+        {/* O nome do botão começa pelo texto visível; o resto vai só para o leitor de tela. */}
+        <span className="sr-only">. {together ? 'Os jogadores estão neste mapa' : `Os jogadores estão em ${players.options.name}`}. Trocar de mapa</span>
       </button>
       {open && (
         <div ref={pop} className="map-switch-pop" role="dialog" aria-label="Trocar de mapa" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}>

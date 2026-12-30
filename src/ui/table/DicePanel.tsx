@@ -79,9 +79,9 @@ export function DicePanel({ dice }: { dice: DiceTable }) {
       </div>
       <div className="dice-buttons">
         {SIDES.map((s) => (
-          <button key={s} className={s === 20 ? 'd20' : ''} onClick={() => roll(`${qtd}d${s}${modText}`)} aria-label={`Rolar d${s}`}>
+          <button key={s} className={s === 20 ? 'd20' : ''} onClick={() => roll(`${qtd}d${s}${modText}`)}>
             <span className="dice-icon-wrap"><DiceIcon sides={s} label={s === 100 ? '%' : s} /></span>
-            <span>d{s}</span>
+            <span><span className="sr-only">Rolar </span>d{s}</span>
           </button>
         ))}
       </div>

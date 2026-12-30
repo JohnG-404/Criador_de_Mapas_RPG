@@ -94,26 +94,29 @@ export function SidePanel({ editor, state, dice, thumbs, tab, open, onTab, onTog
   const current = SIDE_TABS.find((t) => t.id === tab)!;
   return (
     <div className="side-inner">
-      <div className="side-tabs" role="tablist" aria-label="Campanha e mesa" onKeyDown={onTabKey}>
-        {SIDE_TABS.map((t) => (
-          <button
-            key={t.id}
-            ref={(el) => { tabRefs.current[t.id] = el; }}
-            id={`side-tab-${t.id}`}
-            role="tab"
-            aria-selected={tab === t.id}
-            aria-controls="side-tabpanel"
-            tabIndex={tab === t.id ? 0 : -1}
-            className={tab === t.id ? 'active' : ''}
-            onClick={() => onTab(t.id)}
-            title={`${t.name} (Ctrl+Alt+${t.key})`}
-          >
-            <UiIcon name={t.icon} />
-            <span>{t.name}</span>
-            {t.id === 'dados' && unseen && <span className="dot" aria-label="rolagem nova" />}
-            {t.id === 'campanha' && editor.maps.length > 1 && <span className="count-badge" aria-hidden="true">{editor.maps.length}</span>}
-          </button>
-        ))}
+      <div className="side-tabs">
+        {/* O botão de fechar fica fora da lista de abas. */}
+        <div className="tab-list" role="tablist" aria-label="Campanha e mesa" onKeyDown={onTabKey}>
+          {SIDE_TABS.map((t) => (
+            <button
+              key={t.id}
+              ref={(el) => { tabRefs.current[t.id] = el; }}
+              id={`side-tab-${t.id}`}
+              role="tab"
+              aria-selected={tab === t.id}
+              aria-controls="side-tabpanel"
+              tabIndex={tab === t.id ? 0 : -1}
+              className={tab === t.id ? 'active' : ''}
+              onClick={() => onTab(t.id)}
+              title={`${t.name} (Ctrl+Alt+${t.key})`}
+            >
+              <UiIcon name={t.icon} />
+              <span>{t.name}</span>
+              {t.id === 'dados' && unseen && <span className="dot" aria-label="rolagem nova" />}
+              {t.id === 'campanha' && editor.maps.length > 1 && <span className="count-badge" aria-hidden="true">{editor.maps.length}</span>}
+            </button>
+          ))}
+        </div>
         <button
           className="side-close"
           onClick={() => onToggle(false)}
