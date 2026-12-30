@@ -358,6 +358,7 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 .cond-chip { font-size: 10.5px; padding: 1px 6px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--panel-border); color: var(--muted); }
 .cond-chip.on { background: #4a2a2e; border-color: #a5484d; color: #ffd5d6; }
 .cond-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.cond-icon { width: 1.15em; height: 1.15em; margin-right: 4px; vertical-align: -0.2em; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .sheet-dialog .cond-list .cond-chip { font-size: 12px; padding: 3px 9px; border-radius: 99px; }
 .panel .open-sheet { background: var(--sel-bot); border: 1px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 6px; font-size: 13px; cursor: pointer; }
 
@@ -567,3 +568,40 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 /* O palco corta o que passa dele: o contorno de foco do mapa fica por dentro. */
 .stage canvas:focus-visible { outline-offset: -3px; }
 [data-focus='forte'] .stage canvas:focus-visible { outline-offset: -4px !important; }
+
+/* ---------- Meus tokens e assistente de token novo */
+.my-tokens { margin-bottom: 4px; }
+.my-tokens .token-templates { margin-top: 6px; }
+.my-token { position: relative; display: flex; min-width: 0; }
+.my-token > button { flex: 1; min-width: 0; }
+.my-token > button span:last-child { max-width: 100%; overflow-wrap: anywhere; }
+.my-token .menu-wrap { position: absolute; top: 0; right: 0; }
+.panel .token-templates .my-token-menu { flex-direction: row; justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; }
+.token-letter { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 18px; color: #fff; flex: none; }
+.my-token-confirm { margin-top: 8px; border: 1px solid #a5484d; border-radius: 8px; padding: 8px; font-size: 12.5px; }
+.my-token-confirm p { margin: 0 0 6px; }
+.save-to-library { flex-wrap: wrap; }
+.save-to-library .help { flex: 1 0 100%; }
+.dialog.token-dialog { width: min(460px, calc((100vw - 24px) / var(--ui-scale))); max-height: calc((100vh - 24px) / var(--ui-scale)); overflow: auto; }
+.token-dialog h2 small { display: block; font-size: 12px; font-weight: 400; margin-top: 2px; }
+.token-dialog .actions { flex-wrap: wrap; }
+.token-dialog fieldset.stack { flex-direction: column; gap: 8px; }
+.token-dialog .danger-text { margin: 0; color: #e07a6f; font-size: 13px; }
+.token-dialog .colors button { width: 30px; height: 30px; }
+.token-head { display: flex; gap: 12px; align-items: flex-end; }
+.token-head img, .token-head .token-letter { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex: none; }
+.token-head img { border: 3px solid; }
+.token-head .grow { flex: 1; min-width: 0; }
+.image-step { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.image-step .crop { width: min(256px, 100%); aspect-ratio: 1; border-radius: 50%; border: 4px solid; touch-action: none; object-fit: cover; }
+.image-step canvas.crop { cursor: grab; }
+.image-step .drop-hint { margin: 0; width: 100%; box-sizing: border-box; border: 2px dashed var(--panel-border); border-radius: 10px; padding: 34px 16px; text-align: center; font-size: 13px; line-height: 1.5; }
+.image-step .zoom-field { width: 256px; max-width: 100%; }
+.image-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.image-buttons button { font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px; cursor: pointer; background: var(--panel-2); color: var(--text); border: 1px solid var(--panel-border); }
+.quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.quick-grid input { width: 100%; box-sizing: border-box; }
+.quick-grid.attrs { grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); }
+[data-layout='phone'] :is(.image-buttons button, .my-tokens .row-buttons button) { min-height: 44px; }
+[data-contrast='alto'] :is(.image-buttons button, .my-token-confirm) { color: #fff; background: #000; border: 2px solid #fff; }
+.my-tokens .row-buttons button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }

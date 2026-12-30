@@ -1,3 +1,4 @@
+import { ConditionIcon } from './ConditionIcon';
 import { useEffect, useState } from 'react';
 import type { Editor } from '../editor/Editor';
 import { bonus, isValidExpression } from '../core/dice/dice';
@@ -13,7 +14,7 @@ import { TokenThumb } from './table/InitiativePanel';
  * condições e notas. Cada teste rola direto no rolador da mesa.
  * Não é um <dialog> modal porque o dado 3D precisa aparecer por cima.
  */
-export function SheetDialog({ editor, dice, onClose, notify }: { editor: Editor; dice: DiceTable; onClose: () => void; notify?: (text: string, error?: boolean) => void }) {
+export function SheetDialog({ editor, dice, onClose, notify }: { editor: Pick<Editor, 'selectedToken' | 'updateTokenSheet'>; dice: DiceTable; onClose: () => void; notify?: (text: string, error?: boolean) => void }) {
   const tok = editor.selectedToken();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.palco.ativo, .vitrine.aberta')) onClose(); };
@@ -119,7 +120,9 @@ export function SheetDialog({ editor, dice, onClose, notify }: { editor: Editor;
                 const on = !!s.conds?.includes(c);
                 return (
                   <button key={c} className={`cond-chip${on ? ' on' : ''}`} aria-pressed={on}
-                    onClick={() => set({ conds: on ? (s.conds ?? []).filter((x) => x !== c) : [...(s.conds ?? []), c] })}>{c}</button>
+                    onClick={() => set({ conds: on ? (s.conds ?? []).filter((x) => x !== c) : [...(s.conds ?? []), c] })}>
+                    <ConditionIcon name={c} />{c}
+                  </button>
                 );
               })}
             </div>

@@ -29,6 +29,7 @@ import { boundsOf, isFlip, transformInPlace, transformRect, turnStep, type Trans
 import { transformClip, transformItem, transformWall, turnObject } from './transformItems';
 import { snapAreaOrigin, type AreaShape } from '../core/tools/effectArea';
 import { cleanSheet, tokenTemplate, type TokenSheet } from '../core/doc/tokenTemplates';
+import type { CustomToken } from '../core/tokens/library';
 import { InitiativeCommand, nextTurn, prevTurn, pruneEntries, removeEntry, upsertEntries, EMPTY_INITIATIVE, type Initiative } from '../core/doc/initiative';
 import { rollExpression } from '../core/dice/dice';
 import { initiativeExpr, initiativeTiebreak } from '../core/sheets/systems';
@@ -202,6 +203,8 @@ export interface EditorState {
   tokenColor: string;
   /** Modelo usado pela ferramenta Token (null = token simples com letra). */
   tokenTemplate: string | null;
+  /** Token de "Meus tokens" que a ferramenta Token vai pôr (vale mais que o modelo). */
+  customToken: CustomToken | null;
   /** Tamanho dos próximos rótulos, em células. */
   labelSize: number;
   fogMode: FogMode;
@@ -322,6 +325,7 @@ export class Editor {
       wallStyle: DEFAULT_WALL_STYLE,
       tokenColor: TOKEN_COLORS[0],
       tokenTemplate: null,
+      customToken: null,
       labelSize: DEFAULT_LABEL_SIZE,
       fogMode: 'hide',
       rulerShape: null,
@@ -461,9 +465,10 @@ export class Editor {
   private get terrainUsable() { return this.layerUsable(this.state.activeSheets.terrain); }
 
   /** Objetos das camadas visíveis e destravadas, do que está por cima para o que está por baixo. */
-  private usableObjects(): MapObject[] {
+  private usableObjects() { return this.topFirst((o) => this.objectUsable(o)); }
+  private topFirst(keep: (o: MapObject) => boolean): MapObject[] {
     const order = new Map(this.doc.sheets.all().map((s, i) => [s.id, i]));
-    return this.doc.objects.all().filter((o) => this.objectUsable(o)).reverse()
+    return this.doc.objects.all().filter(keep).reverse()
       .sort((a, b) => order.get(this.sheetIdOf(b))! - order.get(this.sheetIdOf(a))!);
   }
 
@@ -977,6 +982,24 @@ export class Editor {
     return this.doc.grid.cellsInRadius(cell, this.brushRadius);
   }
 
+  /** Com Alt, a ferramenta atual é um conta-gotas: o Pincel pega o terreno e o Objeto, o objeto. */
+  get eyedropper() { return this.state.tool === 'brush' || (this.state.tool === 'object' && !this.state.scatter.on); }
+
+  /** Escolhe o que aparece no ponto, contando as camadas travadas. No vazio, nada muda. */
+  private pick(p: Point) {
+    const cell = this.doc.grid.worldToCell(p);
+    if (!cell) return;
+    if (this.state.tool === 'object') {
+      const size = this.doc.grid.cellSize;
+      const o = this.topFirst((o) => this.objectVisible(o)).find((o) => hitObject(o, size, p));
+      if (o) this.set({ objectAsset: o.asset });
+      return;
+    }
+    const terrain = this.doc.sheets.all().filter((s) => s.kind === 'terrain' && s.opacity > 0 && this.layerState(s.id).visible)
+      .reverse().map((s) => this.doc.sheets.terrain(s.id).getCell(cell)).find((v) => v !== EMPTY);
+    if (terrain !== undefined) this.set({ terrain });
+  }
+
   // ---- gestos
   pointerDown(p: Point, mods: PointerMods = {}) {
     const { tool } = this.state;
@@ -985,6 +1008,7 @@ export class Editor {
       this.paste.pressed = true;
       return this.movePaste(p);
     }
+    if (mods.alt && this.eyedropper) return this.pick(p);
     if (!this.toolLayerEditable) return;
     if (tool === 'select') return this.selectAt(p, !!mods.shift);
     if (tool === 'ruler') {
@@ -1200,7 +1224,8 @@ export class Editor {
     this.commit(this.doc.objects, 'Escalar objeto', [[o.id, { ...o, scale }]]);
   }
 
-  setTokenTemplate(tokenTemplate: string | null) { this.set({ tokenTemplate, tool: 'token' }); }
+  setTokenTemplate(tokenTemplate: string | null) { this.set({ tokenTemplate, customToken: null, tool: 'token' }); }
+  setCustomToken(customToken: CustomToken) { this.set({ customToken, tokenTemplate: null, tool: 'token' }); }
 
   /** Muda a ficha do token selecionado (cria uma ficha vazia se ele não tiver). */
   updateTokenSheet(patch: Partial<TokenSheet>) {
@@ -2585,6 +2610,19 @@ export class Editor {
     const id = newId('t');
     const used = this.doc.tokens.all().map((t) => t.name);
     const tpl = tokenTemplate(this.state.tokenTemplate ?? undefined);
+    const own = this.state.customToken;
+    if (own) {
+      const token: Token = {
+        id, ...pos, name: nextTemplateName(own.name, used), size: own.size, color: own.color,
+        ...(own.template ? { template: own.template } : {}),
+        ...(own.art ? { art: this.tokenImage(own.name, own.art) } : {}),
+        sheet: structuredClone(own.sheet),
+        ...(own.kind === 'pc' ? { pc: true, vision: own.vision ?? DEFAULT_VISION, ...(own.darkvision ? { darkvision: own.darkvision } : {}) } : {}),
+      };
+      this.commit(this.doc.tokens, `Token: ${own.name}`, [[id, token]]);
+      this.set({ selection: { layer: 'tokens', id } });
+      return;
+    }
     const token: Token = tpl
       ? {
         id, ...pos, name: nextTemplateName(tpl.name, used), size: tpl.size, color: tpl.color,
@@ -2594,6 +2632,16 @@ export class Editor {
       : { id, name: nextTokenName(used), ...pos, size: 1, color: this.state.tokenColor };
     this.commit(this.doc.tokens, tpl ? `Token: ${tpl.name}` : 'Token', [[id, token]]);
     this.set({ selection: { layer: 'tokens', id } });
+  }
+
+  /** Id da imagem de token no mapa, guardando-a só na primeira vez. */
+  private tokenImage(name: string, data: string) {
+    const found = this.doc.assets.all().find((a) => a.token && a.data === data);
+    if (found) return found.key;
+    const key = newId(CUSTOM_ASSET_PREFIX);
+    this.doc.assets.put(key, { id: key, key, name: name.slice(0, 40), w: 1, h: 1, data, token: true });
+    this.doc.assets.emit();
+    return key;
   }
 
   private snapHalf(p: Point): Point {
