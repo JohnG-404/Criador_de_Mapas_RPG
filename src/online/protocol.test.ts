@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MapDocument, FOG_HIDDEN } from '../core/doc/MapDocument';
+import { parseMap } from '../core/doc/serialize';
 import { ChunkAssembler, forPlayers, newRoomCode, toChunks, validRoomCode } from './protocol';
 
 describe('sala online', () => {
@@ -56,6 +57,24 @@ describe('sala online', () => {
     // No mapa escuro, sem luz nenhuma, some também o que não está na névoa.
     doc.ambient.set('escuro');
     expect(forPlayers(doc).labels).toEqual([]);
+  });
+
+  it('jogadores não recebem a ficha dos inimigos, só as condições e se estão caídos', () => {
+    const doc = new MapDocument({ name: 't', gridKind: 'square', cols: 10, rows: 10, fill: 1, cellMeters: 1.5 });
+    const sheet = { hp: 7, hpMax: 59, def: 15, move: 12, cr: '2', sys: 'dnd' as const, attrs: [19, 8, 16, 5, 7, 7], attacks: [{ name: 'Clava', roll: '1d20+6', dmg: '2d8+4' }], conds: ['Cego'], notes: 'traidor' };
+    const at = (x: number) => ({ x, y: 16, size: 1, color: '#b8322c' });
+    doc.tokens.put('ogro', { id: 'ogro', name: 'Ogro', ...at(16), sheet });
+    doc.tokens.put('morto', { id: 'morto', name: 'Orc', ...at(48), sheet: { hp: -2, hpMax: 15, def: 13, move: 9 } });
+    doc.tokens.put('ana', { id: 'ana', name: 'Ana', ...at(80), pc: true, vision: 6, sheet });
+    const sent = Object.fromEntries(parseMap(structuredClone(forPlayers(doc))).tokens.all().map((t) => [t.id, t.sheet]));
+    expect(sent.ogro).toEqual({ hp: 1, hpMax: 1, def: 0, move: 0, sys: 'dnd', conds: ['Cego'] });
+    expect(sent.morto).toEqual({ hp: 0, hpMax: 1, def: 0, move: 0 });
+    // O personagem vai com a ficha dele, menos as notas, que podem ter segredos do mestre.
+    const { notes, ...open } = sheet;
+    expect(sent.ana).toEqual(open);
+    expect(JSON.stringify(forPlayers(doc))).not.toContain(notes);
+    // O documento do mestre não muda.
+    expect(doc.tokens.get('ogro')?.sheet).toEqual(sheet);
   });
 
   it('jogadores não recebem a imagem própria de um inimigo escondido', () => {

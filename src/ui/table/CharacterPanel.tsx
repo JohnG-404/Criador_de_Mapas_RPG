@@ -5,11 +5,12 @@ import type { Token } from '../../core/doc/objects';
 import { TokenThumb } from './InitiativePanel';
 
 /** Sala online, tela do jogador: diz quem é, escolhe o personagem e aprende a movê-lo. */
-export function CharacterPanel({ seat, dice, onFocus, onChosen }: {
+export function CharacterPanel({ seat, dice, onFocus, onChosen, onSheet }: {
   seat: PlayerSeat;
   dice: DiceTable;
   onFocus?: (t: Token) => void;
   onChosen?: (t: Token) => void;
+  onSheet?: () => void;
 }) {
   useSyncExternalStore(seat.subscribe, seat.getVersion);
   const [name, setName] = useState(dice.name);
@@ -37,6 +38,7 @@ export function CharacterPanel({ seat, dice, onFocus, onChosen }: {
             <strong>{mine.name}</strong>
             <button onClick={() => onFocus?.(mine)}>Ver no mapa</button>
           </div>
+          {mine.sheet && <button className="primary" onClick={onSheet}>Minha ficha</button>}
           <p className="help">
             {seat.mode === 'travado'
               ? 'O mestre bloqueou o movimento por enquanto.'
