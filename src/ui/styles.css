@@ -357,6 +357,7 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 .cond-chip { font-size: 10.5px; padding: 1px 6px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--panel-border); color: var(--muted); }
 .cond-chip.on { background: #4a2a2e; border-color: #a5484d; color: #ffd5d6; }
 .cond-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.cond-icon { width: 1.15em; height: 1.15em; margin-right: 4px; vertical-align: -0.2em; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .sheet-dialog .cond-list .cond-chip { font-size: 12px; padding: 3px 9px; border-radius: 99px; }
 .panel .open-sheet { background: var(--sel-bot); border: 1px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 6px; font-size: 13px; cursor: pointer; }
 
