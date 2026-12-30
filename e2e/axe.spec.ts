@@ -13,6 +13,7 @@ type Win = {
       pointerMove(p: { x: number; y: number }): void;
       pointerUp(): void;
       selectToken(id: string): void;
+      updateTokenSheet(p: { conds?: string[]; attacks?: { name: string; roll: string; dmg: string }[] }): void;
       copySelection(): void;
       startPaste(): void;
       doc: { tokens: { all(): { id: string }[] } };
@@ -129,6 +130,49 @@ test('axe: painéis do lado, seleção e ficha', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Ver em 3D' })).toHaveAttribute('aria-pressed', 'true');
   await page.waitForTimeout(1500);
   await checkA11y(page, 'vista 3D');
+});
+
+test('axe: combate, ataque e condições', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const { editor } = (window as unknown as Win).atlas;
+    for (const [tpl, x] of [['guerreiro', 464], ['goblin', 400]] as const) {
+      editor.setTokenTemplate(tpl);
+      editor.setTool('token');
+      editor.pointerDown({ x, y: 300 });
+      editor.pointerUp();
+    }
+    editor.selectToken(editor.doc.tokens.all()[1].id);
+    // Sem teste de acerto: o dano acontece sempre.
+    editor.updateTokenSheet({ conds: ['Envenenado'], attacks: [{ name: 'Sopro', roll: '', dmg: '1d2' }] });
+  });
+  await page.getByRole('button', { name: /Ficha completa/ }).click();
+  const sheet = page.getByTestId('sheet-dialog');
+  await expect(sheet.getByTestId('active-effects')).toBeVisible();
+  await checkA11y(page, 'ficha com condição');
+  await sheet.getByRole('button', { name: '+ Efeito próprio' }).click();
+  await expect(sheet.getByRole('form', { name: 'Novo efeito' })).toBeVisible();
+  await checkA11y(page, 'novo efeito');
+  await page.getByRole('button', { name: 'Fechar ficha' }).click();
+
+  await sideTab(page, 'Iniciativa');
+  await page.getByRole('button', { name: /Rolar iniciativa/ }).click();
+  await page.getByRole('checkbox', { name: /Confirmar cada dano/ }).check();
+  const active = page.locator('.ini-row.active');
+  while (!(await active.innerText()).includes('Goblin')) await page.getByRole('button', { name: /Próxima/ }).click();
+  await page.getByRole('button', { name: '⚔ Sopro' }).click();
+  const picker = page.getByTestId('attack-picker');
+  await picker.getByRole('checkbox', { name: /Guerreiro/ }).check();
+  await checkA11y(page, 'escolher o alvo');
+  await picker.getByRole('button', { name: 'Atacar', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Aplicar em Guerreiro' })).toBeVisible();
+  await checkA11y(page, 'dano à espera do mestre');
+  await page.getByRole('button', { name: 'Aplicar em Guerreiro' }).click();
+  await expect(page.getByTestId('combat-result')).toHaveCount(1);
+  await checkA11y(page, 'resultado do ataque');
+  await page.getByText(/Registro do combate/).click();
+  await expect(page.locator('.combat-log')).toBeVisible();
+  await checkA11y(page, 'registro do combate');
 });
 
 test('axe: diálogos', async ({ page }) => {
