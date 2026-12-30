@@ -61,6 +61,7 @@ const ALWAYS: Shortcut[] = [
   [['Enter'], 'No mapa, usar a ferramenta na célula. Segure para pintar andando; em formas, paredes, estradas e régua, Enter de novo termina'],
   [['Shift+Setas'], 'No mapa, selecionar uma área'],
   [['Ctrl+Setas'], 'No mapa, mover o mapa'],
+  [['Alt+clique'], 'Conta-gotas: com o Pincel pega o terreno da célula; com Objeto, o objeto'],
   [['Alt+Enter'], 'No mapa, o mesmo que Alt+clique (com Porta, apaga a parede ou porta do lado marcado)'],
   [['Espaço'], 'Segure e arraste para mover o mapa'],
   [['Ctrl+C', 'Ctrl+V'], 'Copiar a seleção e colar, também em outro mapa'],
