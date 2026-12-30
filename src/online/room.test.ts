@@ -4,6 +4,8 @@ import { parseMap, serializeDoc } from '../core/doc/serialize';
 import type { Token } from '../core/doc/objects';
 import { ItemsCommand } from '../core/doc/ItemLayer';
 import { Editor } from '../editor/Editor';
+import { CombatDesk } from '../editor/combat';
+import { DiceTable } from '../table/DiceTable';
 import type { ViewRect } from '../editor/playerSync';
 import { GuestDoor, HostDoor, type Wire } from './door';
 import { forPlayers, type RoomMessage } from './protocol';
@@ -236,5 +238,44 @@ describe('sala online com envio de diferenças', () => {
     expect(size).toBeLessThan(1000);
     expect(JSON.stringify(forPlayers(big)).length).toBeGreaterThan(100_000);
     expect(shown(ana)).toBe(expected());
+  });
+
+  it('o jogador ataca: o mestre rola em nome dele, as rolagens chegam antes da resposta e o PV muda', async () => {
+    room.stop();
+    const dice = new DiceTable('mestre');
+    dice.setMode('desligado');
+    const desk = new CombatDesk(gm, dice);
+    room = await hostRoom(gm, {}, dice, undefined, undefined, desk);
+    const sheet = { hp: 50, hpMax: 50, def: 10, move: 9, attacks: [{ name: 'Sopro', roll: '', dmg: '1d2+4' }] };
+    put(token('ana', 48, { sheet }));
+    put(token('orc', 176, { pc: false, name: 'Orc', sheet }));
+    const ana = await enter('Ana'), bia = await enter('Bia');
+    ana.j.seat.claim('ana');
+    await wait();
+    out = [];
+    ana.j.seat.attack(0, ['orc']);
+    await wait();
+    expect(out.filter((m) => m.type === 'roll' || m.type === 'attacked').map((m) => m.type)).toEqual(['roll', 'attacked']);
+    const roll = dice.log.all().at(-1)!;
+    expect(roll).toMatchObject({ autor: 'Jogador', papel: 'jogador', oculta: false });
+    const hp = gm.doc.tokens.get('orc')!.sheet!.hp;
+    expect(hp).toBe(50 - roll.total);
+    expect(ana.j.seat.strike).toMatchObject({ status: 'done', rolls: [roll.id], wait: false });
+    expect(bia.j.seat.strike).toBeNull();
+    // O PV do inimigo continua só com o mestre.
+    expect(ana.ed.doc.tokens.get('orc')!.sheet).toMatchObject({ hp: 1, hpMax: 1 });
+
+    // Modo "confirmar": o dano espera o mestre, e o jogador fica sabendo.
+    desk.setMode('confirm');
+    ana.j.seat.attack(0, ['orc']);
+    await wait();
+    expect(ana.j.seat.strike).toMatchObject({ status: 'done', wait: true });
+    expect(gm.doc.tokens.get('orc')!.sheet!.hp).toBe(hp);
+    // Ninguém ataca no lugar de outro: a porta confere quem mandou.
+    out = [];
+    bia.j.door!.message({ type: 'attack', id: ana.j.seat.id, n: 1, token: 'ana', map: gm.doc.id, attack: 0, targets: ['orc'] });
+    await wait();
+    expect(out.filter((m) => m.type === 'attacked')).toEqual([]);
+    expect(desk.pending).toHaveLength(1);
   });
 });

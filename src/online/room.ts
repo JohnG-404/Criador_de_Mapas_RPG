@@ -7,9 +7,10 @@ import { MapInbox, MapOutbox } from './mapSync';
 import { forPlayers, isOldRoomCode, newRoomCode, type RoomMessage } from './protocol';
 import { openRoomChannel, type RoomChannel } from './transport';
 import type { DiceTable } from '../table/DiceTable';
+import type { CombatDesk } from '../editor/combat';
 import { GuestDoor, HostDoor, type Wire } from './door';
 import { keyFromBase32, newKeys, toBase32, topicOf, type Keys } from './seal';
-import { PlayerSeat, SeatTable } from './seats';
+import { PlayerSeat, SeatTable, type Fight } from './seats';
 import { isMarkMessage, MarkBoard, PlayerMarker } from './marks';
 
 /** Intervalo entre dois envios do mapa. */
@@ -35,6 +36,7 @@ export async function hostRoom(
   dice?: DiceTable,
   marks?: MarkBoard,
   reveal?: RevealStage,
+  combat?: CombatDesk,
 ): Promise<HostedRoom> {
   const keys = newKeys();
   const ch: RoomChannel<Wire> = await openRoomChannel<Wire>(topicOf(keys.pub), 'gm');
@@ -62,7 +64,7 @@ export async function hostRoom(
         dice?.receive(m.roll);
         // Os jogadores só falam com o mestre; ele repassa a rolagem para os outros.
         if (m.roll && typeof m.roll === 'object') door.broadcast({ type: 'roll', roll: { ...m.roll, papel: 'jogador' } });
-      } else if ((m.type === 'join' || m.type === 'claim' || m.type === 'move') && m.id === id) seats.receive(m);
+      } else if ((m.type === 'join' || m.type === 'claim' || m.type === 'move' || m.type === 'attack') && m.id === id) seats.receive(m);
       else if (isMarkMessage(m) && m.id === id) {
         const seat = seats.seats.find((s) => s.id === id);
         if (seat) marks?.pass(m, seat.name);
@@ -71,7 +73,16 @@ export async function hostRoom(
     removed: (id) => { outdated.delete(id); seats.remove(id); },
   });
   const images = new ImageSender((m) => door.broadcast(m));
-  const seats = new SeatTable(editor, (m) => door.broadcast(m));
+  /** Ataque de um jogador. As rolagens à vista vão para a sala antes da resposta. */
+  const fight: Fight | undefined = combat && ((r) => {
+    const rolls: string[] = [];
+    const off = dice?.addSender((x) => rolls.push(x.id));
+    const waiting = combat.pending.length;
+    try {
+      return { error: combat.attack(r), rolls, wait: combat.pending.length > waiting };
+    } finally { off?.(); }
+  });
+  const seats = new SeatTable(editor, (m) => door.broadcast(m), fight);
   const cards = reveal && new CardSender(reveal, (m) => door.broadcast(m));
   const outbox = new MapOutbox((m) => door.broadcast(m));
   const send = () => {

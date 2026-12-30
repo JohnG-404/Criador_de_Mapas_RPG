@@ -3,10 +3,10 @@ import { FOG_HIDDEN } from '../core/doc/MapDocument';
 import { parseMap } from '../core/doc/serialize';
 import { Editor } from '../editor/Editor';
 import { forPlayers, type RoomMessage } from './protocol';
-import { PlayerSeat, SeatTable } from './seats';
+import { PlayerSeat, SeatTable, type Fight } from './seats';
 
 /** Mestre e jogadores ligados por um canal em memória; `flush` entrega as mensagens. */
-function room() {
+function room(fight?: Fight) {
   const gm = new Editor({ name: 'm', gridKind: 'square', cols: 10, rows: 10, fill: 1, cellMeters: 1.5 });
   const at = (col: number, row: number) => gm.doc.grid.cellToWorld({ col, row });
   gm.doc.tokens.put('ana', { id: 'ana', name: 'Thorin', ...at(1, 1), size: 1, color: '#fff', pc: true, vision: 12 });
@@ -16,7 +16,7 @@ function room() {
   const editors: Editor[] = [];
   let toPlayers: RoomMessage[] = [];
   let toGm: RoomMessage[] = [];
-  const table = new SeatTable(gm, (m) => toPlayers.push(structuredClone(m)));
+  const table = new SeatTable(gm, (m) => toPlayers.push(structuredClone(m)), fight);
   const flush = () => {
     while (toGm.length || toPlayers.length) {
       const g = toGm, p = toPlayers;
@@ -196,5 +196,84 @@ describe('movimento do jogador', () => {
     r.flush();
     expect(r.pos(r.gm)).toEqual({ col: 4, row: 1 });
     expect(r.pos(r.editors[0])).toEqual({ col: 4, row: 1 });
+  });
+});
+
+describe('ataque do jogador', () => {
+  /** Mesa com fichas: Ana está com o Thorin, e o ataque 1 da ficha não tem teste (vários alvos). */
+  function table(answer: Partial<ReturnType<Fight>> = {}) {
+    const fight = vi.fn<Fight>(() => ({ error: null, rolls: ['r1', 'r2'], wait: false, ...answer }));
+    const r = room(fight);
+    const sheet = { hp: 20, hpMax: 20, def: 15, move: 9, attacks: [{ name: 'Machado', roll: '1d20+5', dmg: '1d8' }, { name: 'Sopro', roll: '', dmg: '2d6' }] };
+    for (const id of ['ana', 'bia', 'orc']) r.gm.doc.tokens.put(id, { ...r.gm.doc.tokens.get(id)!, sheet });
+    r.gm.doc.tokens.put('lobo', { ...r.gm.doc.tokens.get('orc')!, id: 'lobo', name: 'Lobo', ...r.at(6, 6) });
+    const a = r.enter('Ana');
+    a.claim('ana'); r.flush();
+    const ask = (more: Record<string, unknown> = {}) => {
+      fight.mockClear();
+      let answer: RoomMessage | undefined;
+      const receive = a.receive.bind(a);
+      a.receive = (m) => { if (m.type === 'attacked') answer = m; receive(m); };
+      r.raw({ type: 'attack', id: a.id, n: 1, token: 'ana', map: r.gm.playerDoc.id, attack: 0, targets: ['orc'], ...more } as RoomMessage);
+      a.receive = receive;
+      return answer;
+    };
+    return { r, a, fight, ask };
+  }
+
+  it('vai para o mestre com o nome do jogador, e a resposta volta para a ficha', () => {
+    const { r, a, fight } = table({ wait: true });
+    a.attack(1, ['orc', 'lobo'], ['lobo']);
+    expect(a.strike).toMatchObject({ what: 'Sopro', status: 'sent' });
+    // Um de cada vez: o segundo toque não ataca de novo.
+    a.attack(1, ['orc']);
+    r.flush();
+    expect(fight).toHaveBeenCalledTimes(1);
+    expect(fight).toHaveBeenCalledWith({ attackerId: 'ana', attack: 1, targetIds: ['orc', 'lobo'], halfIds: ['lobo'], by: 'Ana' });
+    expect(a.strike).toMatchObject({ status: 'done', rolls: ['r1', 'r2'], wait: true });
+  });
+
+  it('o mestre recusa personagem alheio, outro mapa, ataque que não existe e alvo a mais', () => {
+    const { r, fight, ask } = table();
+    expect(ask()).toMatchObject({ rolls: ['r1', 'r2'] });
+    for (const bad of [{ token: 'bia' }, { token: 'orc' }, { map: 'outro' }, { attack: 9 }, { attack: 0.5 }, { attack: '__proto__' }, { targets: [] }, { targets: 'orc' },
+      { targets: ['ana'] }, { targets: ['ninguém'] }, { targets: ['orc', 'lobo'] }]) {
+      expect(ask(bad), JSON.stringify(bad)).toMatchObject({ rolls: [], error: expect.any(String) });
+      expect(fight).not.toHaveBeenCalled();
+    }
+    // Largou o personagem: não ataca mais com ele.
+    r.table.assign(r.table.seats[0].id, null);
+    expect(ask()).toMatchObject({ error: 'Esse personagem não é mais seu.' });
+  });
+
+  it('alvo na névoa dá a mesma resposta de alvo que não existe', () => {
+    const { r, fight, ask } = table();
+    r.gm.doc.fog.set(8, 8, FOG_HIDDEN);
+    const hidden = ask();
+    expect(hidden).toMatchObject({ error: 'Esse alvo não está mais à vista.' });
+    expect(ask({ targets: ['ninguém'] })).toEqual(hidden);
+    expect(fight).not.toHaveBeenCalled();
+  });
+
+  it('sem resposta, avisa e não repete sozinho; com um app do mestre antigo, não oferece', () => {
+    const { r, a } = table();
+    expect(a.canAttack).toBe(true);
+    a.attack(0, ['orc']);
+    r.lose();
+    vi.advanceTimersByTime(9000);
+    expect(a.strike).toMatchObject({ status: 'error', error: expect.stringContaining('não respondeu') });
+    a.receive({ type: 'seats', mode: 'livre', list: r.table.seats.map((s) => ({ ...s })), marks: true });
+    expect(a.canAttack).toBe(false);
+    a.attack(0, ['orc']);
+    expect(a.strike?.status).toBe('error');
+  });
+
+  it('os alvos marcados ganham um traço no mapa do jogador', () => {
+    const { a, r } = table();
+    a.aim(['orc']);
+    const orc = r.gm.doc.tokens.get('orc')!;
+    expect(r.editors[0].guides).toMatchObject([{ token: 'orc', to: { x: orc.x, y: orc.y } }]);
+    a.aim([]);
+    expect(r.editors[0].guides).toEqual([]);
   });
 });

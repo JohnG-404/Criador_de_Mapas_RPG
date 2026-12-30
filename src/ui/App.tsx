@@ -205,7 +205,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     try {
       const { hostRoom } = await import('../online/room');
       let status: 'connecting' | 'online' | 'error' = 'connecting';
-      const h = await hostRoom(editor, { onStatus: (s) => { status = s; setRoom((r) => (r ? { ...r, status: s } : r)); } }, dice, marks, reveal);
+      const h = await hostRoom(editor, { onStatus: (s) => { status = s; setRoom((r) => (r ? { ...r, status: s } : r)); } }, dice, marks, reveal, combat);
       roomRef.current = h;
       // Conta só quem entrou, não quem espera na porta.
       h.seats.subscribe(() => {

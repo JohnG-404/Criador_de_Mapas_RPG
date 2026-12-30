@@ -77,6 +77,14 @@ describe('sala online', () => {
     expect(doc.tokens.get('ogro')?.sheet).toEqual(sheet);
   });
 
+  it('o efeito que o mestre criou só vai para o jogador depois de aplicado', () => {
+    const doc = new MapDocument({ name: 't', gridKind: 'square', cols: 10, rows: 10, fill: 1, cellMeters: 1.5 });
+    const customConds = [{ name: 'Bênção', text: 'Protegida.' }, { name: 'Licantropia', text: 'Vira lobo.' }];
+    doc.tokens.put('ana', { id: 'ana', name: 'Ana', x: 80, y: 16, size: 1, color: '#fff', pc: true, vision: 6, sheet: { hp: 7, hpMax: 9, def: 15, move: 9, conds: ['Bênção'], customConds } });
+    expect(forPlayers(doc).tokens[0].sheet?.customConds).toEqual([customConds[0]]);
+    expect(doc.tokens.get('ana')?.sheet?.customConds).toEqual(customConds);
+  });
+
   it('jogadores não recebem a imagem própria de um inimigo escondido', () => {
     const png = 'data:image/png;base64,iVBORw0KGgo=';
     const doc = new MapDocument({ name: 't', gridKind: 'square', cols: 10, rows: 10, fill: 1, cellMeters: 1.5 });
