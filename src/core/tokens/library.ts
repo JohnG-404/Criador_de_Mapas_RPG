@@ -52,6 +52,16 @@ export function newTokenId(): string {
   return `tk-${Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('')}`;
 }
 
+export const byName = (a: CustomToken, b: CustomToken) => a.name.localeCompare(b.name, 'pt-BR') || a.id.localeCompare(b.id);
+
+/** O mesmo conteúdo, sem ligar para a ordem dos campos. */
+export function sameToken(a: CustomToken | null, b: CustomToken | null): boolean {
+  const flat = (v: unknown): unknown => (v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.entries(v).filter(([, x]) => x !== undefined).sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, x]) => [k, flat(x)])
+    : Array.isArray(v) ? v.map(flat) : v);
+  return !!a && !!b && JSON.stringify(flat(a)) === JSON.stringify(flat(b));
+}
+
 /** A imagem é mesmo PNG, WebP ou JPEG e de um tamanho razoável? */
 function validArt(v: unknown): v is string {
   if (typeof v !== 'string' || v.length > MAX_ART_CHARS || !DATA_URL.test(v)) return false;

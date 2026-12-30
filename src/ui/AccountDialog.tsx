@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { authStore, sendMagicLink, signIn, signOut, signUp, startAuth } from '../online/auth';
 import { isEmail } from '../online/access';
 import { forgetAccountMaps } from '../online/cloud';
+import { myTokens } from '../online/myTokens';
 
 interface Props {
   onClose: () => void;
@@ -68,6 +69,15 @@ export function AccountDialog({ onClose, notify, reason, returnSearch = '' }: Pr
     setSent(`Enviamos um link de acesso para ${email.trim()}. Abra o e-mail neste navegador e clique no link.`);
   });
 
+  const leave = async () => {
+    const waiting = await myTokens.leave(signOut);
+    forgetAccountMaps();
+    notify(waiting
+      ? `Você saiu da conta. ${waiting === 1 ? '1 mudança' : `${waiting} mudanças`} em Meus tokens não ${waiting === 1 ? 'subiu' : 'subiram'} e ${waiting === 1 ? 'espera' : 'esperam'} aqui até você entrar de novo.`
+      : 'Você saiu da conta');
+    onClose();
+  };
+
   const account = auth.account;
 
   return (
@@ -80,7 +90,7 @@ export function AccountDialog({ onClose, notify, reason, returnSearch = '' }: Pr
             <p className="help">Os mapas que você salva na nuvem ficam na sua conta. Veja a lista e escolha quem pode abrir cada um no botão Nuvem.</p>
             <div className="actions">
               <button type="button" className="danger-text" disabled={busy}
-                onClick={() => void run(async () => { await signOut(); forgetAccountMaps(); notify('Você saiu da conta'); onClose(); })}>Sair da conta</button>
+                onClick={() => void run(leave)}>Sair da conta</button>
               <button type="button" className="primary" onClick={onClose}>Fechar</button>
             </div>
           </>

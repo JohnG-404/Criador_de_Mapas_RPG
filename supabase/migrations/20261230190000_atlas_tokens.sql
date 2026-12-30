@@ -43,7 +43,8 @@ begin
 end;
 $$;
 
--- Lista leve, sem o conteúdo: o app baixa só o que mudou.
+-- Lista leve, sem o conteúdo: o app baixa só o que mudou. No máximo 700 linhas
+-- (200 tokens e 500 avisos de "apagado"): a API corta respostas acima de 1000.
 create function public.atlas_list_tokens(p_user uuid)
 returns table (id text, rev uuid, deleted boolean)
 language plpgsql
@@ -156,14 +157,14 @@ begin
     return not exists (
       select 1 from public.atlas_tokens t where t.owner_id = v_uid and t.id = p_id and t.data is not null);
   end if;
-  -- Guarda só os 1000 avisos de "apagado" mais novos.
+  -- Guarda só os 500 avisos de "apagado" mais novos.
   delete from public.atlas_tokens t
    where t.owner_id = v_uid and t.data is null
      and t.id in (
        select o.id from public.atlas_tokens o
         where o.owner_id = v_uid and o.data is null
         order by o.updated_at desc, o.id
-        offset 1000);
+        offset 500);
   return true;
 end;
 $$;

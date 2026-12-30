@@ -146,6 +146,15 @@ export function shouldStartAuth(): boolean {
   }
 }
 
+/** Há uma sessão guardada neste navegador, mesmo que agora não dê para renovar (sem internet)? */
+export function hasStoredSession(): boolean {
+  try {
+    return !!localStorage.getItem(isFakeCloud() ? FAKE_SESSION : AUTH_STORAGE_KEY);
+  } catch {
+    return false;
+  }
+}
+
 /** Erro que veio no endereço ao voltar de um link de e-mail (ex.: link vencido). */
 export function authErrorFromUrl(): string | null {
   const h = new URLSearchParams(location.hash.slice(1));
