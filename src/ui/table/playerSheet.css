@@ -1,0 +1,57 @@
+/* Ficha do próprio personagem, no painel do jogador da sala online. */
+/* Com a aba Ficha são quatro, e o × precisa caber nos 320 px do painel. */
+.dock-tabs.four button:not(.dock-close) { padding: 10px 2px; font-size: 11.5px; letter-spacing: 0; }
+.player-sheet { display: flex; flex-direction: column; gap: 8px; }
+.player-sheet header { display: flex; align-items: center; gap: 12px; }
+.player-sheet header .token-thumb { width: 56px; height: 56px; font-size: 22px; }
+.player-sheet header div { min-width: 0; }
+.player-sheet h2 { margin: 0; font-family: var(--font-display); font-size: 18px; color: var(--accent-strong); overflow-wrap: anywhere; }
+.player-sheet header span:not(.token-thumb) { font-size: 12px; color: var(--muted); }
+.player-sheet h3 { margin: 10px 0 0; }
+.player-sheet ul, .player-sheet dl { list-style: none; margin: 0; padding: 0; }
+
+.sheet-bar { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; font-size: 13px; }
+.sheet-bar em { margin-left: 8px; font-style: normal; font-weight: 700; color: #f0a093; }
+.sheet-bar b { font-variant-numeric: tabular-nums; }
+.sheet-bar div { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: var(--input-bg); border: 1px solid var(--panel-border); overflow: hidden; }
+.sheet-bar i { display: block; height: 100%; background: #4f86c6; }
+.sheet-bar.life i { background: #4c9a55; }
+.sheet-bar.life.low i { background: #c8503f; }
+
+.sheet-facts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; text-align: center; }
+.sheet-facts div { padding: 6px 4px; background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 8px; }
+.sheet-facts dt { font-size: 11px; color: var(--muted); }
+.sheet-facts dd { margin: 0; font-size: 16px; font-weight: 700; }
+
+.dock-body .player-sheet button { min-height: 36px; font-variant-numeric: tabular-nums; }
+.player-sheet .cond-chip { font-size: 12px; padding: 3px 9px; }
+.sheet-attacks { display: flex; flex-direction: column; gap: 6px; }
+.sheet-attacks li { padding: 8px; background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 8px; overflow-wrap: anywhere; }
+.sheet-attacks li div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 6px; }
+.sheet-attrs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sheet-attrs li { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 6px; text-align: center; background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 8px; }
+.sheet-attrs b { font-size: 16px; }
+.dock-body .sheet-attrs button { padding: 4px 2px; font-weight: 700; }
+.sheet-lines { display: grid; gap: 4px; }
+.sheet-lines.two { grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.sheet-lines li { display: grid; grid-template-columns: 1fr minmax(84px, auto); gap: 8px; align-items: center; color: var(--muted); }
+.sheet-lines.two li { grid-template-columns: 1fr minmax(72px, auto); }
+.sheet-lines li.trained { color: var(--text); font-weight: 600; }
+.sheet-lines small { font-size: 10px; }
+
+/* O último resultado fica à vista enquanto a ficha rola. */
+.sheet-last { position: sticky; bottom: -12px; margin: 0; padding: 8px 10px; background: var(--sel-bot); border: 1px solid var(--accent); border-radius: 8px; overflow-wrap: anywhere; }
+.sheet-last:empty { visibility: hidden; }
+.sheet-last b { font-size: 16px; }
+
+/* Celular: alvo de toque maior. */
+[data-layout='phone'] .dock-body .player-sheet button { min-height: 44px; }
+
+.dock-open.sheet-open { top: 60px; }
+[data-layout='phone'] .dock-open { min-height: 44px; }
+
+[data-contrast='alto'] :is(.sheet-facts div, .sheet-attacks li, .sheet-attrs li, .sheet-bar div) { background: #000; border-color: #fff; }
+[data-contrast='alto'] :is(.sheet-lines li, .sheet-facts dt) { color: #fff; }
+[data-contrast='alto'] .sheet-bar em { color: #ffd400; }
+[data-contrast='alto'] .player-sheet .cond-chip.on { background: #ffd400; color: #000; }
+[data-contrast='alto'] .sheet-last { background: #000; border: 2px solid #ffd400; color: #fff; }

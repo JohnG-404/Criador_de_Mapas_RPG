@@ -2,6 +2,7 @@ import type { MapFile } from '../core/doc/serialize';
 import { serializeDoc } from '../core/doc/serialize';
 import { labelsForPlayers } from '../core/doc/labels';
 import { shownToPlayers } from '../core/doc/playerSight';
+import type { TokenSheet } from '../core/doc/tokenTemplates';
 import type { AreaShape } from '../core/tools/effectArea';
 import type { Point } from '../core/grid/GridSystem';
 import type { MapDocument } from '../core/doc/MapDocument';
@@ -106,12 +107,25 @@ export function validRoomCode(code: string | null): code is string {
 export const isOldRoomCode = (code: string | null): code is string => !!code && /^[a-z0-9]{8,32}$/.test(code);
 
 /**
- * O que os jogadores recebem: sem as notas do mestre, sem as passagens e sem os rótulos e os
- * tokens que não são de jogador escondidos pela névoa ou pela escuridão.
+ * A ficha que vai para os jogadores. A de um personagem vai sem as notas, que podem ter segredos
+ * do mestre; a dos outros tokens leva só o que aparece no mapa: as condições e se está caído.
+ */
+function publicSheet(s: TokenSheet, pc: boolean): TokenSheet {
+  if (pc) {
+    const out = { ...s };
+    delete out.notes;
+    return out;
+  }
+  return { hp: s.hp > 0 ? 1 : 0, hpMax: 1, def: 0, move: 0, ...(s.sys ? { sys: s.sys } : {}), ...(s.conds ? { conds: s.conds } : {}) };
+}
+
+/**
+ * O que os jogadores recebem: sem as notas do mestre, sem as passagens, sem a ficha dos inimigos
+ * e sem os rótulos e os tokens que não são de jogador escondidos pela névoa ou pela escuridão.
  */
 export function forPlayers(doc: MapDocument): MapFile {
   const map = serializeDoc(doc);
-  const tokens = map.tokens.filter(shownToPlayers(doc));
+  const tokens = map.tokens.filter(shownToPlayers(doc)).map((t) => (t.sheet ? { ...t, sheet: publicSheet(t.sheet, !!t.pc) } : t));
   // Retratos próprios só dos tokens que continuam visíveis (não revela inimigo escondido pela imagem).
   const used = new Set([...map.objects.map((o) => o.asset), ...tokens.flatMap((t) => (t.art ? [t.art] : [])), ...(map.background ? [map.background] : [])]);
   const assets = map.assets?.filter((a) => used.has(a.key));
