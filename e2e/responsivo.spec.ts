@@ -9,7 +9,7 @@ async function open(page: Page, uiScale = 1) {
 /** Nenhum nome de terreno vaza do botão e nenhum atalho fica em cima do texto. */
 async function terrainLabelsFit(page: Page) {
   return page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('.terrains[aria-label="Terreno"] button')].filter((b) => {
+    [...document.querySelectorAll<HTMLElement>('.terrains[aria-label="Terreno"] button[role="radio"]')].filter((b) => {
       const name = b.querySelector<HTMLElement>('.terrain-name')!;
       const kbd = b.querySelector<HTMLElement>('kbd');
       const nr = name.getBoundingClientRect();

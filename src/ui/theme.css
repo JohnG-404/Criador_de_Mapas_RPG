@@ -552,3 +552,16 @@ kbd, .help-list kbd, .panel .help kbd {
 [data-layout='phone'] .dialog .row { grid-template-columns: 1fr; }
 [data-layout='phone'] .dialog fieldset { flex-wrap: wrap; gap: 8px 14px; }
 [data-layout='phone'] .table-dock { width: 100%; }
+
+/* ---------- favoritos: estrela no canto de cada item do catálogo */
+.fav-cell { position: relative; display: grid; min-width: 0; }
+.panel .fav-cell > button.fav-star {
+  position: absolute; top: 1px; right: 1px; width: 24px; height: 24px; min-height: 0; padding: 0;
+  display: grid; place-items: center; cursor: pointer; color: var(--muted); background: none; border: 0; border-radius: 6px; box-shadow: none;
+}
+.panel .fav-cell > button.fav-star:hover { color: var(--accent-strong); }
+.panel .fav-cell > button.fav-star[aria-pressed='true'] { color: var(--accent); }
+.panel .fav-cell > button.fav-star:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+[data-contrast='alto'] .panel .fav-cell > button.fav-star { color: #fff; }
+[data-contrast='alto'] .panel .fav-cell > button.fav-star[aria-pressed='true'] { color: #ffd400; }
+.panel .terrains .fav-cell > button[role='radio'] { padding-right: 20px; }
