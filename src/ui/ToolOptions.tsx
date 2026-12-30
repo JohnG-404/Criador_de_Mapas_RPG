@@ -22,6 +22,7 @@ import { TOOL_ICONS, ToolIcon as Icon } from './toolIcons';
 import { ActiveSheetPicker, MoveToSheet } from './LayersPanel';
 import { CatalogSearch } from './shell/CatalogSearch';
 import { matches } from './shell/search';
+import { FavCell, ShelfEmpty, ShelfTabs, useShelf } from './shell/Shelf';
 import { TERRAIN_TEXTURE_URLS } from '../render/terrainTextures';
 
 /**
@@ -47,7 +48,9 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
   const info = TOOLS.find((t) => t.id === tool)!;
   const [terrainQuery, setTerrainQuery] = useState('');
   const [objectQuery, setObjectQuery] = useState('');
-  const terrains = TERRAINS.map((t, i) => ({ t, i })).filter(({ t }) => matches(t.name, terrainQuery));
+  const terrainShelf = useShelf('terrain');
+  const objectShelf = useShelf('object');
+  const terrains = terrainShelf.pick(TERRAINS).map((t) => ({ t, i: TERRAINS.indexOf(t) })).filter(({ t }) => matches(t.name, terrainQuery));
   return (
     <div className="options-inner">
       <header className="pane-header">
@@ -98,10 +101,11 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
         <section>
           <h2>Terreno</h2>
           <CatalogSearch label="Buscar terreno" value={terrainQuery} onChange={setTerrainQuery} />
+          <ShelfTabs shelf={terrainShelf} label="Mostrar terrenos" />
           <div className="terrains" role="radiogroup" aria-label="Terreno">
             {terrains.map(({ t, i }) => (
+              <FavCell key={t.id} kind="terrain" itemKey={t.key} name={t.name}>
               <button
-                key={t.id}
                 role="radio"
                 aria-checked={state.terrain === t.id}
                 className={state.terrain === t.id ? 'active' : ''}
@@ -113,9 +117,11 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
                 </span>
                 <span className="terrain-name">{t.name}</span>
               </button>
+              </FavCell>
             ))}
           </div>
-          {!terrains.length && <p className="help">Nenhum terreno com esse nome.</p>}
+          <ShelfEmpty shelf={terrainShelf} items={TERRAINS} />
+          {!terrains.length && terrainQuery && <p className="help">Nenhum terreno com esse nome.</p>}
           {tool === 'brush' && <p className="help"><kbd>Alt</kbd> + clique no mapa pega o terreno de uma célula.</p>}
         </section>
       )}
@@ -262,14 +268,18 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
         <section>
           <h2>{scattering ? 'O que espalhar' : 'Objeto'}</h2>
           <CatalogSearch label="Buscar objeto" value={objectQuery} onChange={setObjectQuery} />
+          <ShelfTabs shelf={objectShelf} label="Mostrar objetos" />
           <div className="objects" role={scattering ? 'group' : 'radiogroup'} aria-label={scattering ? 'Objetos da mistura' : 'Objeto'}>
-            {OBJECT_ASSETS.filter((a) => matches(a.name, objectQuery)).map((a) => (
-              <button key={a.key} title={a.name} {...pickObject(editor, state, a.key)}>
-                <img src={OBJECT_THUMB_URLS[a.key]} alt="" />
-                <span>{a.name}</span>
-              </button>
+            {objectShelf.pick(OBJECT_ASSETS).filter((a) => matches(a.name, objectQuery)).map((a) => (
+              <FavCell key={a.key} kind="object" itemKey={a.key} name={a.name}>
+                <button title={a.name} {...pickObject(editor, state, a.key)}>
+                  <img src={OBJECT_THUMB_URLS[a.key]} alt="" />
+                  <span>{a.name}</span>
+                </button>
+              </FavCell>
             ))}
           </div>
+          <ShelfEmpty shelf={objectShelf} items={OBJECT_ASSETS} />
           <CustomAssets editor={editor} state={state} />
           <p className="help">{scattering ? 'Clique nos objetos para pôr ou tirar da mistura.' : 'Encaixa a cada meia célula. Segure Shift para posição livre. Alt + clique pega um objeto do mapa.'}</p>
         </section>
@@ -443,12 +453,15 @@ function TokenTemplates({ editor, state }: { editor: Editor; state: EditorState 
   const current = tokenTemplate(state.tokenTemplate ?? undefined);
   const [system, setSystem] = useState<TokenSystem>(current?.system ?? 'dnd');
   const [query, setQuery] = useState('');
-  const list = TOKEN_TEMPLATES.filter((t) => t.system === system && matches(t.name, query));
+  const shelf = useShelf('token');
+  // Favoritos e recentes juntam os dois sistemas; "Todos" mostra o sistema escolhido.
+  const scope = shelf.view === 'all' ? TOKEN_TEMPLATES.filter((t) => t.system === system) : shelf.pick(TOKEN_TEMPLATES);
+  const list = scope.filter((t) => matches(t.name, query));
   const group = (kind: 'pc' | 'enemy') => (
     <div className="token-templates" role="radiogroup" aria-label={kind === 'pc' ? 'Personagens' : 'Inimigos'}>
       {list.filter((t) => t.kind === kind).map((t) => (
+        <FavCell key={t.key} kind="token" itemKey={t.key} name={t.name}>
         <button
-          key={t.key}
           role="radio"
           aria-checked={state.tokenTemplate === t.key}
           className={state.tokenTemplate === t.key ? 'active' : ''}
@@ -458,25 +471,30 @@ function TokenTemplates({ editor, state }: { editor: Editor; state: EditorState 
           <img src={TOKEN_ART_URLS[t.key]} alt="" style={{ borderColor: t.color }} />
           <span>{t.name}</span>
         </button>
+        </FavCell>
       ))}
     </div>
   );
   return (
     <section>
       <h2>Modelo do token</h2>
-      <div className="segmented" role="radiogroup" aria-label="Sistema">
-        {(Object.keys(SYSTEMS) as TokenSystem[]).map((k) => (
-          <button key={k} role="radio" aria-checked={system === k} className={system === k ? 'active' : ''} onClick={() => setSystem(k)}>
-            {k === 'dnd' ? 'D&D 5e' : 'Horror'}
-          </button>
-        ))}
-      </div>
+      {shelf.view === 'all' && (
+        <div className="segmented" role="radiogroup" aria-label="Sistema">
+          {(Object.keys(SYSTEMS) as TokenSystem[]).map((k) => (
+            <button key={k} role="radio" aria-checked={system === k} className={system === k ? 'active' : ''} onClick={() => setSystem(k)}>
+              {k === 'dnd' ? 'D&D 5e' : 'Horror'}
+            </button>
+          ))}
+        </div>
+      )}
       <button className={`simple-token${state.tokenTemplate === null ? ' active' : ''}`} onClick={() => editor.setTokenTemplate(null)} aria-pressed={state.tokenTemplate === null}>
         Token simples (letra e cor)
       </button>
       {state.tokenTemplate === null && <ColorPicker value={state.tokenColor} onChange={(c) => editor.setTokenColor(c)} />}
       <CatalogSearch label="Buscar modelo" value={query} onChange={setQuery} />
-      {!list.length && <p className="help">Nenhum modelo com esse nome em {system === 'dnd' ? 'D&D 5e' : 'Horror'}.</p>}
+      <ShelfTabs shelf={shelf} label="Mostrar modelos" />
+      <ShelfEmpty shelf={shelf} items={TOKEN_TEMPLATES} />
+      {!list.length && query && <p className="help">Nenhum modelo com esse nome{shelf.view === 'all' ? ` em ${system === 'dnd' ? 'D&D 5e' : 'Horror'}` : ''}.</p>}
       <h3>Personagens</h3>
       {group('pc')}
       <h3>Inimigos</h3>
