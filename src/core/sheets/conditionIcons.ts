@@ -24,6 +24,8 @@ export const CONDITION_ICONS: Record<string, string> = {
   Paralisado: 'M14 2 L5 13 L11 13 L9 22 L19 10 L13 10 Z', // raio
   Petrificado: 'M3 20 L5 11 L10 5 L16 7 L21 14 L20 20 Z M10 5 L12 12 L21 14', // pedra
   Surdo: 'M7 9 C7 1 18 1 18 9 C18 14 13 14 13 18 C13 22 8 22 8 19 M4 21 L21 3', // orelha riscada
+  Vantagem: 'M5 12 L12 5 L19 12 M5 20 L12 13 L19 20', // duas setas para cima
+  Desvantagem: 'M5 4 L12 11 L19 4 M5 12 L12 19 L19 12', // duas setas para baixo
   // Horror investigativo (as que não repetem o D&D)
   Abalado: 'M3 8 L7 5 L11 8 L15 5 L21 8 M3 17 L7 14 L11 17 L15 14 L21 17', // tremor
   Apavorado: 'M8 3 L8 14 M16 3 L16 14 M8 19 L8 21 M16 19 L16 21', // !!

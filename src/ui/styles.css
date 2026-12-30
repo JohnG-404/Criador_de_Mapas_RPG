@@ -461,7 +461,7 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 .room-players li > span { overflow: hidden; text-overflow: ellipsis; }
 .room-players button { font: inherit; font-size: 12px; cursor: pointer; color: var(--text); background: var(--panel-2); border: 1px solid var(--panel-border); border-radius: 6px; padding: 6px 8px; }
 .room-players select { font: inherit; color: var(--text); background: var(--input-bg); border: 1px solid var(--panel-border); border-radius: 6px; padding: 6px 8px; min-width: 0; }
-.move-requests { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 19; display: flex; flex-direction: column; gap: 6px; max-width: calc(100vw - 24px); zoom: var(--ui-scale); }
+.move-requests { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 19; display: flex; flex-direction: column; gap: 6px; width: max-content; max-width: min(720px, calc(100vw - 24px)); zoom: var(--ui-scale); }
 .move-requests > div, .dialog [aria-label='Pedidos para entrar'] { display: flex; flex-direction: column; gap: 6px; }
 .dialog [aria-label='Pedidos para entrar']:empty { margin-bottom: -12px; }
 .dialog .move-request { box-shadow: none; }

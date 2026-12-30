@@ -99,7 +99,9 @@ export function librarySheet(sheet: TokenSheet): TokenSheet {
   out.hp = out.hpMax;
   if (out.sanMax !== undefined) out.san = out.sanMax;
   if (out.energyMax !== undefined) out.energy = out.energyMax;
+  // As regras criadas pelo mestre (customConds) ficam: os ataques podem usá-las.
   delete out.conds;
+  delete out.condInfo;
   return out;
 }
 

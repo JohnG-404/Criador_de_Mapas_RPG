@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Editor } from '../../editor/Editor';
 import { campaignToJson, parseCampaign } from '../doc/serialize';
 import {
-  blankSheet, cleanCustomToken, fromMapToken, parseTokenFile, tokenToFile, type CustomToken,
+  blankSheet, cleanCustomToken, fromMapToken, librarySheet, parseTokenFile, tokenToFile, type CustomToken,
 } from './library';
 import { TokenLibrary } from './store';
 
@@ -83,6 +83,14 @@ describe('no mapa', () => {
     );
     expect(saved).toMatchObject({ name: 'Goblin', kind: 'enemy', system: 'dnd', template: 'goblin', sheet: { hp: 7, hpMax: 7 } });
     expect(saved.sheet.conds).toBeUndefined();
+  });
+
+  it('tira os efeitos ativos, mas guarda as regras criadas pelo mestre', () => {
+    const rule = { name: 'Maldição', text: '', def: -2 };
+    const saved = librarySheet({ hp: 7, hpMax: 7, def: 15, move: 9, conds: ['Maldição'], condInfo: { 'Maldição': { rounds: 3 } }, customConds: [rule] });
+    expect(saved.conds).toBeUndefined();
+    expect(saved.condInfo).toBeUndefined();
+    expect(saved.customConds).toEqual([rule]);
   });
 });
 

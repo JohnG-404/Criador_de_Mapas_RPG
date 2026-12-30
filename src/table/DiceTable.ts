@@ -1,5 +1,5 @@
 import { DiceError, dieText, termLabel } from '../core/dice/dice';
-import { cleanName, cleanRoll, makeRoll, playerColor, RollLog, SKIN_NAMES, type Papel, type Rolagem } from './rolls';
+import { cleanName, cleanRoll, makeRoll, playerColor, RollLog, SKIN_NAMES, type Papel, type Rolagem, type RollOptions } from './rolls';
 
 export type Mode3d = 'todas' | 'minhas' | 'desligado';
 
@@ -70,11 +70,14 @@ export class DiceTable {
   /**
    * Rola e mostra. Devolve a rolagem, ou a mensagem de erro da expressão.
    * anim: false põe direto na crônica (ex.: iniciativa de vários tokens).
+   * jogador: o mestre rola em nome dele (ataque pedido pela sala online).
    */
-  roll(expr: string, opts: { rotulo?: string; oculta?: boolean; anim?: boolean } = {}): Rolagem | string {
+  roll(expr: string, opts: RollOptions & { anim?: boolean; jogador?: string } = {}): Rolagem | string {
     let r: Rolagem;
     try {
-      r = makeRoll(expr, { autor: this.name, papel: this.papel, skin: this.effectiveSkin }, opts);
+      r = makeRoll(expr, opts.jogador
+        ? { autor: opts.jogador, papel: 'jogador', skin: null }
+        : { autor: this.name, papel: this.papel, skin: this.effectiveSkin }, opts);
     } catch (e) {
       if (e instanceof DiceError) return e.message;
       throw e;

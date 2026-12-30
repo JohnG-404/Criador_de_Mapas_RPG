@@ -38,7 +38,7 @@ test('condições aparecem no token; jogadores só veem as dos personagens', asy
   });
   // A ficha mostra o mesmo desenho ao lado do nome de cada condição.
   await page.getByRole('button', { name: /Ficha completa/ }).click();
-  await expect(page.getByRole('dialog').locator('.cond-chip svg')).toHaveCount(15);
+  await expect(page.getByRole('dialog').locator('.cond-chip svg')).toHaveCount(18);
   await page.screenshot({ path: info.outputPath('ficha.png') });
   await page.getByRole('button', { name: 'Fechar ficha' }).click();
 

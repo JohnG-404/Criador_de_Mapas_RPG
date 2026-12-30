@@ -1,8 +1,10 @@
-import { ConditionIcon } from '../ConditionIcon';
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useState, useSyncExternalStore } from 'react';
 import type { Editor } from '../../editor/Editor';
 import type { Token } from '../../core/doc/objects';
 import { initiativeExpr } from '../../core/sheets/systems';
+import { usableAttacks, type CombatDesk } from '../../editor/combat';
+import { CondChips } from '../combat/CondChips';
+import { CombatLog } from '../combat/CombatFeed';
 import { tokenArtUrl } from '../../render/tokenArt';
 import type { DiceTable } from '../../table/DiceTable';
 
@@ -30,12 +32,15 @@ export function TokenThumb({ t }: { t: Token }) {
  * Ordem de iniciativa. Mestre: rola, edita, passa a vez. Jogadores (gm = false):
  * só veem a ordem, sem os inimigos escondidos pela névoa.
  */
-export function InitiativePanel({ editor, docVersion, dice, gm, onFocus }: {
+export function InitiativePanel({ editor, docVersion, dice, gm, onFocus, combat, onAttack }: {
   editor: Editor;
   docVersion: number;
   dice: DiceTable;
   gm: boolean;
   onFocus?: (t: Token) => void;
+  /** Só na tela do mestre. */
+  combat?: CombatDesk;
+  onAttack?: (tokenId: string, attack: number) => void;
 }) {
   const ini = useInitiative(editor, docVersion);
   const doc = editor.doc;
@@ -50,7 +55,8 @@ export function InitiativePanel({ editor, docVersion, dice, gm, onFocus }: {
     return typeof r === 'string' ? 0 : r.total;
   };
   const go = (dir: 1 | -1) => {
-    if (dir > 0) editor.nextTurn(); else editor.prevTurn();
+    const turns = combat ?? editor;
+    if (dir > 0) turns.nextTurn(); else turns.prevTurn();
     const s = editor.doc.initiative.get();
     const t = editor.doc.tokens.get(s.entries[s.turn]?.id ?? '');
     if (t) onFocus?.(t);
@@ -69,6 +75,13 @@ export function InitiativePanel({ editor, docVersion, dice, gm, onFocus }: {
         <div className="row-buttons ini-turns">
           <button onClick={() => go(-1)} title="Voltar a vez">◀ Anterior</button>
           <button className="primary" onClick={() => go(1)} title="Passar a vez">Próxima ▶</button>
+        </div>
+      )}
+      {gm && onAttack && current && usableAttacks(current.sheet).length > 0 && (
+        <div className="ini-attacks" role="group" aria-label={`Ataques de ${current.name}`}>
+          {usableAttacks(current.sheet).map(({ attack, index }) => (
+            <button key={index} onClick={() => onAttack(current.id, index)}>⚔ {attack.name || 'Ataque'}</button>
+          ))}
         </div>
       )}
       {rows.length === 0 ? (
@@ -95,10 +108,22 @@ export function InitiativePanel({ editor, docVersion, dice, gm, onFocus }: {
           {selected && !inList.has(selected.id) && (
             <button onClick={() => editor.rollInitiative([selected.id], roller)}>Pôr {selected.name} na ordem ({initiativeExpr(selected.sheet)})</button>
           )}
-          {rows.length > 0 && <button className="danger-text" onClick={() => editor.clearInitiative()}>Encerrar combate</button>}
+          {combat && <ConfirmToggle combat={combat} />}
+          {combat && <CombatLog desk={combat} />}
+          {rows.length > 0 && <button className="danger-text" onClick={() => { editor.clearInitiative(); combat?.clear(); }}>Encerrar combate</button>}
         </div>
       )}
     </div>
+  );
+}
+
+function ConfirmToggle({ combat }: { combat: CombatDesk }) {
+  useSyncExternalStore(combat.subscribe, combat.getVersion);
+  return (
+    <label className="fx-check">
+      <input type="checkbox" checked={combat.mode === 'confirm'} onChange={(e) => combat.setMode(e.target.checked ? 'confirm' : 'auto')} />
+      Confirmar cada dano antes de aplicar
+    </label>
   );
 }
 
@@ -116,7 +141,7 @@ function IniRow({ t, value, active, gm, editor, onFocus, onReroll }: {
         <button className="ini-name" onClick={onFocus} title="Mostrar no mapa">{t.name}</button>
         <span className="ini-meta">
           {showHp && <span>PV {t.sheet!.hp}/{t.sheet!.hpMax}</span>}
-          {t.sheet?.conds?.map((c) => <span key={c} className="cond-chip"><ConditionIcon name={c} />{c}</span>)}
+          <CondChips token={t} editor={gm ? editor : undefined} />
         </span>
       </div>
       {gm ? (

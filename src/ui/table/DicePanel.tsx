@@ -183,6 +183,7 @@ function RollItem({ r, dice }: { r: Rolagem; dice: DiceTable }) {
             )}
           </span>
         ))}
+        {!rolling && r.nota && <span className="roll-note"> · {r.nota}</span>}
       </div>
       {r.oculta && dice.papel === 'mestre' && (
         <div className="roll-actions"><button onClick={() => dice.reveal(r.id)}>Revelar para a mesa</button></div>

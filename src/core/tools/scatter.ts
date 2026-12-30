@@ -74,7 +74,9 @@ export function scatterIn(doc: MapDocument, cells: readonly Cell[], s: ScatterSe
     const scale = s.varySize ? Math.round((0.75 + rng.next() * 0.5) * 100) / 100 : 1;
     const rot = s.spin ? rng.int(0, 359) : 0;
     const at = grid.cellToWorld(c);
-    const p: Point = { x: Math.round((at.x + (rng.next() - 0.5) * cell) * 10) / 10, y: Math.round((at.y + (rng.next() - 0.5) * cell) * 10) / 10 };
+    // Arredonda para baixo: para cima, o objeto podia cair na célula vizinha, fora do traço que o apaga.
+    const spot = (center: number) => Math.floor((center + (rng.next() - 0.5) * cell) * 10) / 10;
+    const p: Point = { x: spot(at.x), y: spot(at.y) };
     const on = grid.worldToCell(p);
     if (!on) return;
     const r = objectRadius(asset, scale, cell);

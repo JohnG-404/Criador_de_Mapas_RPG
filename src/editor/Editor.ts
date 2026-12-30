@@ -30,9 +30,11 @@ import { transformClip, transformItem, transformWall, turnObject } from './trans
 import { snapAreaOrigin, type AreaShape } from '../core/tools/effectArea';
 import { cleanSheet, tokenTemplate, type TokenSheet } from '../core/doc/tokenTemplates';
 import type { CustomToken } from '../core/tokens/library';
-import { InitiativeCommand, nextTurn, prevTurn, pruneEntries, removeEntry, upsertEntries, EMPTY_INITIATIVE, type Initiative } from '../core/doc/initiative';
+import { InitiativeCommand, prevTurn, pruneEntries, removeEntry, upsertEntries, EMPTY_INITIATIVE, type Initiative } from '../core/doc/initiative';
 import { rollExpression } from '../core/dice/dice';
 import { initiativeExpr, initiativeTiebreak } from '../core/sheets/systems';
+import { syncHpConds } from '../core/sheets/effects';
+import { advanceTurn, type TurnEvent, type TurnOptions } from '../core/sheets/turns';
 import type { TerrainLayer } from '../core/doc/TerrainLayer';
 import { brushAmount, clampLevel, distanceToStroke, ELEV_ZERO, smoothedLevel, type ElevMode } from '../core/doc/elevation';
 
@@ -261,6 +263,8 @@ const BUCKET_LIMIT = 250_000;
 export class Editor {
   doc: MapDocument;
   readonly history = new History();
+  /** Último "Próxima vez" (ver prevTurn). */
+  private turnCommand: Command | null = null;
   private state: EditorState;
   private listeners = new Set<() => void>();
   private replaceListeners = new Set<(old: Campaign) => void>();
@@ -1234,7 +1238,9 @@ export class Editor {
     const t = this.doc.tokens.get(sel.id);
     if (!t) return;
     const base: TokenSheet = t.sheet ?? { hp: 10, hpMax: 10, def: 10, move: 9 };
-    const sheet = cleanSheet({ ...base, ...patch });
+    // O PV digitado também derruba, machuca ou levanta o token (ver syncHpConds).
+    const next = { ...base, ...patch };
+    const sheet = cleanSheet(patch.hp !== undefined || patch.hpMax !== undefined ? syncHpConds(base, next) : next);
     if (sheet) this.commit(this.doc.tokens, 'Ficha', [[t.id, { ...t, sheet }]]);
   }
 
@@ -1243,6 +1249,30 @@ export class Editor {
     const t = this.selectedToken();
     if (!t?.sheet) return;
     this.updateTokenSheet({ hp: Math.min(t.sheet.hpMax, t.sheet.hp + delta) });
+  }
+
+  /**
+   * Muda várias fichas num passo só do histórico (dano de um ataque, efeitos da vez).
+   * Num mapa que não está aberto não há histórico: muda direto e avisa quem salva e quem mostra.
+   */
+  updateSheets(label: string, sheets: ReadonlyMap<string, TokenSheet>, doc: MapDocument = this.doc, initiative?: Initiative): Command | null {
+    const cmd = new ItemsCommand(doc.tokens, label);
+    for (const [id, raw] of sheets) {
+      const t = doc.tokens.get(id);
+      const sheet = t && cleanSheet(raw);
+      if (t && sheet) cmd.set(id, { ...t, sheet });
+    }
+    const parts: Command[] = cmd.isEmpty() ? [] : [cmd];
+    if (parts.length) doc.tokens.emit();
+    if (initiative) {
+      const c = new InitiativeCommand(label, doc.initiative, doc.initiative.get(), initiative);
+      if (!c.isEmpty()) { c.apply(); parts.push(c); }
+    }
+    if (!parts.length) return null;
+    const step = parts.length > 1 ? new CompositeCommand(label, parts) : parts[0];
+    if (doc === this.doc) this.history.push(step);
+    else this.set({ campaignVersion: this.state.campaignVersion + 1 });
+    return step;
   }
 
   removeTokenSheet() {
@@ -1288,8 +1318,22 @@ export class Editor {
   }
 
   removeFromInitiative(id: string) { this.setInitiative('Sair da iniciativa', removeEntry(this.doc.initiative.get(), id)); }
-  nextTurn() { this.setInitiative('Próxima vez', nextTurn(this.doc.initiative.get())); }
-  prevTurn() { this.setInitiative('Vez anterior', prevTurn(this.doc.initiative.get())); }
+
+  /**
+   * Passa a vez: encerra as condições de quem saiu, aplica o dano por rodada de quem entra e
+   * pula quem perde a vez. Devolve o que aconteceu, para mostrar na tela.
+   */
+  nextTurn(opts: TurnOptions = {}): TurnEvent[] {
+    const { initiative, sheets, events } = advanceTurn(this.doc.initiative.get(), (id) => this.doc.tokens.get(id), opts);
+    this.turnCommand = this.updateSheets('Próxima vez', sheets, this.doc, initiative);
+    return events;
+  }
+
+  /** Volta a vez. Se nada mudou desde que ela passou, desfaz também os efeitos daquela passagem. */
+  prevTurn() {
+    if (this.turnCommand && this.history.last === this.turnCommand) return this.undo();
+    this.setInitiative('Vez anterior', prevTurn(this.doc.initiative.get()));
+  }
   clearInitiative() { this.setInitiative('Encerrar combate', EMPTY_INITIATIVE); }
 
   /** Seleciona o token (ferramenta Selecionar), por exemplo ao clicar na lista de iniciativa. */
