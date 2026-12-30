@@ -133,8 +133,8 @@ export class MyTokens extends Store {
 
   /** Sai da conta por `signOut`. Devolve quantas mudanças ficaram esperando a pessoa voltar. */
   async leave(signOut: () => Promise<void>): Promise<number> {
-    await this.load();
-    if (this.pending) {
+    // Só espera se há algo para mandar: quem clica em sair e fecha a aba tem que sair mesmo.
+    if (this.signedIn && this.pending) {
       await Promise.race([this.sync(), new Promise((r) => setTimeout(r, LEAVE_MS))]);
     }
     this.leaving = true;
@@ -147,12 +147,15 @@ export class MyTokens extends Store {
       this.leaving = false;
       if (this.deps.auth.get().account) this.remember(user);
     }
-    const account = this.account;
-    if (!account || this.deps.auth.get().account) return 0;
+    if (this.deps.auth.get().account) return 0;
+    this.seen = null;
+    // A paleta pode nem ter sido aberta: a cópia da conta sai do mesmo jeito.
+    const account = this.account ?? (user ? new AccountTokens(user, this.deps.remote(), this.deps.idb) : null);
+    if (!account) return 0;
     // Se não der para limpar, sai do mesmo jeito.
     await account.forgetSynced().catch(() => undefined);
     const waiting = account.pending;
-    this.seen = null;
+    account.close();
     this.use(null);
     return waiting;
   }

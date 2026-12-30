@@ -2,6 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { blankSheet, type CustomToken } from '../core/tokens/library';
 import { TokenLibrary } from '../core/tokens/store';
+import { AccountTokens } from './accountTokens';
 import type { Account } from './auth';
 import { MyTokens } from './myTokens';
 import { testDb, type TestDb } from './testDb';
@@ -208,6 +209,24 @@ describe('cada pessoa com os seus', () => {
     pc.online = true;
     await pc.enter(ANA);
     expect(pc.names()).toEqual(['Lyra']);
+    expect(await inDb(ANA)).toEqual(['Lyra']);
+  });
+});
+
+describe('sair da conta', () => {
+  it('sai na hora, sem esperar o banco do navegador, e tira a cópia mesmo sem abrir a paleta', async () => {
+    const pc = new Device();
+    await pc.enter(ANA);
+    await pc.app.put(token('Lyra'));
+    await pc.app.sync();
+    const app = pc.open();
+    let out = false;
+    const leaving = app.leave(async () => { out = true; pc.set(null); });
+    expect(out).toBe(true);
+    expect(await leaving).toBe(0);
+    const left = new AccountTokens(ANA.id, null as never, pc.idb);
+    await left.load();
+    expect(left.tokens).toEqual([]);
     expect(await inDb(ANA)).toEqual(['Lyra']);
   });
 });
