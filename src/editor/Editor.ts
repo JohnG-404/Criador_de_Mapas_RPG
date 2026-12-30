@@ -465,9 +465,10 @@ export class Editor {
   private get terrainUsable() { return this.layerUsable(this.state.activeSheets.terrain); }
 
   /** Objetos das camadas visíveis e destravadas, do que está por cima para o que está por baixo. */
-  private usableObjects(): MapObject[] {
+  private usableObjects() { return this.topFirst((o) => this.objectUsable(o)); }
+  private topFirst(keep: (o: MapObject) => boolean): MapObject[] {
     const order = new Map(this.doc.sheets.all().map((s, i) => [s.id, i]));
-    return this.doc.objects.all().filter((o) => this.objectUsable(o)).reverse()
+    return this.doc.objects.all().filter(keep).reverse()
       .sort((a, b) => order.get(this.sheetIdOf(b))! - order.get(this.sheetIdOf(a))!);
   }
 
@@ -981,6 +982,24 @@ export class Editor {
     return this.doc.grid.cellsInRadius(cell, this.brushRadius);
   }
 
+  /** Com Alt, a ferramenta atual é um conta-gotas: o Pincel pega o terreno e o Objeto, o objeto. */
+  get eyedropper() { return this.state.tool === 'brush' || (this.state.tool === 'object' && !this.state.scatter.on); }
+
+  /** Escolhe o que aparece no ponto, contando as camadas travadas. No vazio, nada muda. */
+  private pick(p: Point) {
+    const cell = this.doc.grid.worldToCell(p);
+    if (!cell) return;
+    if (this.state.tool === 'object') {
+      const size = this.doc.grid.cellSize;
+      const o = this.topFirst((o) => this.objectVisible(o)).find((o) => hitObject(o, size, p));
+      if (o) this.set({ objectAsset: o.asset });
+      return;
+    }
+    const terrain = this.doc.sheets.all().filter((s) => s.kind === 'terrain' && s.opacity > 0 && this.layerState(s.id).visible)
+      .reverse().map((s) => this.doc.sheets.terrain(s.id).getCell(cell)).find((v) => v !== EMPTY);
+    if (terrain !== undefined) this.set({ terrain });
+  }
+
   // ---- gestos
   pointerDown(p: Point, mods: PointerMods = {}) {
     const { tool } = this.state;
@@ -989,6 +1008,7 @@ export class Editor {
       this.paste.pressed = true;
       return this.movePaste(p);
     }
+    if (mods.alt && this.eyedropper) return this.pick(p);
     if (!this.toolLayerEditable) return;
     if (tool === 'select') return this.selectAt(p, !!mods.shift);
     if (tool === 'ruler') {

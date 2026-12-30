@@ -140,7 +140,8 @@ export class KeyCursor {
       return;
     }
     this.anchor = null;
-    if (!editor.toolLayerEditable) {
+    // O conta-gotas só lê o mapa: vale com a camada travada.
+    if (!editor.toolLayerEditable && !(mods.alt && editor.eyedropper)) {
       this.say(`A camada da ferramenta ${this.toolName} está oculta ou travada`);
       return;
     }
