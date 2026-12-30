@@ -115,6 +115,7 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
             ))}
           </div>
           {!terrains.length && <p className="help">Nenhum terreno com esse nome.</p>}
+          {tool === 'brush' && <p className="help"><kbd>Alt</kbd> + clique no mapa pega o terreno de uma célula.</p>}
         </section>
       )}
 
@@ -269,7 +270,7 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
             ))}
           </div>
           <CustomAssets editor={editor} state={state} />
-          <p className="help">{scattering ? 'Clique nos objetos para pôr ou tirar da mistura.' : 'Encaixa a cada meia célula. Segure Shift para posição livre.'}</p>
+          <p className="help">{scattering ? 'Clique nos objetos para pôr ou tirar da mistura.' : 'Encaixa a cada meia célula. Segure Shift para posição livre. Alt + clique pega um objeto do mapa.'}</p>
         </section>
       )}
 
