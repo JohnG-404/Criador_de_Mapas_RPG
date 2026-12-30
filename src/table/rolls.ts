@@ -14,6 +14,15 @@ export interface Rolagem extends RollResult {
   hora: number;
   revelada?: boolean;
   horaRevelada?: number;
+  /** O que a rolagem causou, ex.: "acertou". Versões antigas do app ignoram. */
+  nota?: string;
+}
+
+export interface RollOptions {
+  rotulo?: string;
+  oculta?: boolean;
+  /** Nota calculada a partir do resultado (ver Rolagem.nota). */
+  nota?: (r: RollResult) => string;
 }
 
 export const SKINS = ['classico', 'obsidiana', 'runica', 'osso', 'dragao', 'brasa', 'cristal', 'elfica', 'gelo', 'vampiro'] as const;
@@ -28,12 +37,16 @@ export function cleanName(nome: unknown): string {
   return typeof nome === 'string' ? nome.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 24) : '';
 }
 
+const cleanNote = (v: unknown) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60) : '');
+
 function newRollId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** Rola e monta a entrada da crônica. Lança DiceError se a expressão não servir. */
-export function makeRoll(expr: string, who: { autor: string; papel: Papel; skin: string | null }, opts: { rotulo?: string; oculta?: boolean } = {}): Rolagem {
+export function makeRoll(expr: string, who: { autor: string; papel: Papel; skin: string | null }, opts: RollOptions = {}): Rolagem {
+  const result = rollExpression(expr);
+  const nota = cleanNote(opts.nota?.(result));
   return {
     id: newRollId(),
     autor: cleanName(who.autor) || (who.papel === 'mestre' ? 'Mestre' : 'Jogador'),
@@ -42,7 +55,8 @@ export function makeRoll(expr: string, who: { autor: string; papel: Papel; skin:
     rotulo: (opts.rotulo ?? '').trim().slice(0, 40),
     skin: skinOk(who.skin),
     hora: Date.now(),
-    ...rollExpression(expr),
+    ...result,
+    ...(nota ? { nota } : {}),
   };
 }
 
@@ -89,6 +103,7 @@ export function cleanRoll(raw: unknown): Rolagem | null {
   }
   if (!termos.some((t) => t.tipo === 'dado')) return null;
   const papel: Papel = o.papel === 'mestre' ? 'mestre' : 'jogador';
+  const nota = cleanNote(o.nota);
   return {
     id: o.id,
     autor: cleanName(o.autor) || 'Jogador',
@@ -101,6 +116,7 @@ export function cleanRoll(raw: unknown): Rolagem | null {
     termos,
     total,
     destaque: highlight(termos),
+    ...(nota ? { nota } : {}),
     ...(o.revelada === true ? { revelada: true, horaRevelada: int(o.horaRevelada, 0, 8.64e15) ? (o.horaRevelada as number) : Date.now() } : {}),
   };
 }

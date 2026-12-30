@@ -62,8 +62,8 @@ export const DND: SystemRules = {
     { value: 2, label: 'Especialista' },
   ],
   conditions: [
-    'Agarrado', 'Amedrontado', 'Atordoado', 'Caído', 'Cego', 'Contido', 'Enfeitiçado', 'Envenenado',
-    'Exausto', 'Incapacitado', 'Inconsciente', 'Invisível', 'Paralisado', 'Petrificado', 'Surdo',
+    'Agarrado', 'Amedrontado', 'Atordoado', 'Caído', 'Cego', 'Contido', 'Desvantagem', 'Enfeitiçado', 'Envenenado',
+    'Exausto', 'Incapacitado', 'Inconsciente', 'Invisível', 'Paralisado', 'Petrificado', 'Sangrando', 'Surdo', 'Vantagem',
   ],
 };
 
@@ -104,7 +104,7 @@ export const HORROR: SystemRules = {
     { value: 15, label: '+15' },
   ],
   conditions: [
-    'Abalado', 'Apavorado', 'Atordoado', 'Caído', 'Cego', 'Enlouquecendo', 'Fraco', 'Inconsciente',
+    'Abalado', 'Apavorado', 'Atordoado', 'Caído', 'Cego', 'Enlouquecendo', 'Envenenado', 'Fraco', 'Inconsciente',
     'Lento', 'Machucado', 'Morrendo', 'Paralisado', 'Sangrando', 'Surdo',
   ],
 };

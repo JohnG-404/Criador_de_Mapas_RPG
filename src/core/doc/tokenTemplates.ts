@@ -7,6 +7,8 @@
  * Horror investigativo: arquétipos genéricos e originais, com ficha de PV,
  * Defesa e Sanidade, no estilo dos RPGs de investigação paranormal.
  */
+import { isValidExpression } from '../dice/dice';
+
 export type TokenSystem = 'dnd' | 'horror';
 
 export interface TokenSheet {
@@ -39,13 +41,57 @@ export interface TokenSheet {
   energy?: number;
   energyMax?: number;
   attacks?: Attack[];
-  /** Condições ativas (Caído, Cego...). */
+  /** Condições ativas (Caído, Cego...). O que cada uma faz está em core/sheets/effects.ts. */
   conds?: string[];
+  /** Por condição ativa: rodadas que faltam (ausente = até o mestre tirar) e nível (Exausto). */
+  condInfo?: Record<string, { rounds?: number; level?: number }>;
+  /** Condições criadas pelo mestre para este token. */
+  customConds?: CustomCond[];
   notes?: string;
 }
 
 /** Ataque da ficha: teste e dano em notação de dados (1d20+5, 1d8+3). */
-export interface Attack { name: string; roll: string; dmg: string }
+export interface Attack {
+  name: string;
+  roll: string;
+  dmg: string;
+  /** Onde o dano entra. Ausente = PV (ou Sanidade, se o nome disser). */
+  target?: 'hp' | 'san';
+  /** Condição que o alvo ganha ao ser atingido. */
+  onHit?: { cond: string; rounds?: number };
+}
+
+/**
+ * O que uma condição faz. Em `checks`, `attacks`, `saves` e `foes`, positivo é vantagem e
+ * negativo é desvantagem; no horror, é quantos d20 entram ou saem.
+ */
+export interface CondRule {
+  text: string;
+  checks?: number;
+  /** Só nos testes destes atributos (índices do sistema). Ausente = todos. */
+  checkAttrs?: number[];
+  attacks?: number;
+  saves?: number;
+  saveAttrs?: number[];
+  /** Bônus ou penalidade fixa em testes, ataques e salvaguardas. */
+  bonus?: number;
+  def?: number;
+  /** Fator do deslocamento (0 = parado, 0,5 = metade). */
+  move?: number;
+  /** Para quem ataca este token; `foesFar` vale de longe, se for diferente. */
+  foes?: number;
+  foesFar?: number;
+  /** De perto, todo acerto é crítico. */
+  critNear?: boolean;
+  /** Dano no PV pela metade. */
+  resist?: boolean;
+  /** Dano no começo de cada vez, em PV ou (dotSan) em Sanidade. */
+  dot?: string;
+  dotSan?: boolean;
+  /** Perde a vez. */
+  skip?: boolean;
+}
+export interface CustomCond extends CondRule { name: string }
 
 export interface TokenTemplate {
   key: string;
@@ -195,13 +241,57 @@ export function cleanSheet(s: unknown): TokenSheet | undefined {
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
   if (Array.isArray(o.attacks)) {
     const attacks = o.attacks.slice(0, 12).filter((a) => a && typeof a === 'object')
-      .map((a) => ({ name: str(a.name, 40), roll: str(a.roll, 40), dmg: str(a.dmg, 40) }));
+      .map((a): Attack => {
+        const cond = a.onHit && typeof a.onHit === 'object' ? str(a.onHit.cond, 24) : '';
+        const rounds = cond ? int(a.onHit.rounds, 1, 99) : undefined;
+        return {
+          name: str(a.name, 40), roll: str(a.roll, 40), dmg: str(a.dmg, 40),
+          ...(a.target === 'hp' || a.target === 'san' ? { target: a.target } : {}),
+          ...(cond ? { onHit: { cond, ...(rounds ? { rounds } : {}) } } : {}),
+        };
+      });
     if (attacks.length) out.attacks = attacks;
   }
   if (Array.isArray(o.conds)) {
     const conds = [...new Set(o.conds.filter((c): c is string => typeof c === 'string' && c.length > 0).map((c) => c.slice(0, 24)))].slice(0, 20);
     if (conds.length) out.conds = conds;
   }
+  if (Array.isArray(o.customConds)) {
+    const seen = new Set<string>();
+    const custom = o.customConds.slice(0, 12).map(cleanCustomCond)
+      .filter((c): c is CustomCond => !!c && !seen.has(c.name) && !!seen.add(c.name));
+    if (custom.length) out.customConds = custom;
+  }
+  if (o.condInfo && typeof o.condInfo === 'object' && out.conds) {
+    const info: NonNullable<TokenSheet['condInfo']> = {};
+    for (const name of out.conds) {
+      const raw = Object.hasOwn(o.condInfo, name) ? (o.condInfo as Record<string, { rounds?: unknown; level?: unknown } | null>)[name] : null;
+      const rounds = int(raw?.rounds, 1, 99), lvl = int(raw?.level, 1, 6);
+      if (rounds || lvl) info[name] = { ...(rounds ? { rounds } : {}), ...(lvl ? { level: lvl } : {}) };
+    }
+    if (Object.keys(info).length) out.condInfo = info;
+  }
   if (typeof o.notes === 'string' && o.notes) out.notes = o.notes.slice(0, 4000);
+  return out;
+}
+
+/** Condição do mestre vinda de um arquivo ou do formulário: só os campos que ele pode escolher. */
+export function cleanCustomCond(raw: unknown): CustomCond | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const name = typeof o.name === 'string' ? o.name.trim().slice(0, 24) : '';
+  if (!name) return null;
+  const out: CustomCond = { name, text: typeof o.text === 'string' ? o.text.slice(0, 200) : '' };
+  const int = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-max, Math.min(max, Math.round(v))) : 0);
+  for (const k of ['checks', 'attacks', 'saves', 'foes'] as const) { const n = int(o[k], 5); if (n) out[k] = n; }
+  const bonus = int(o.bonus, 20), def = int(o.def, 20);
+  if (bonus) out.bonus = bonus;
+  if (def) out.def = def;
+  if (o.move === 0 || o.move === 0.5) out.move = o.move;
+  if (typeof o.dot === 'string' && o.dot.length <= 40 && isValidExpression(o.dot)) {
+    out.dot = o.dot;
+    if (o.dotSan === true) out.dotSan = true;
+  }
+  if (o.skip === true) out.skip = true;
   return out;
 }

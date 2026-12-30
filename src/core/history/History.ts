@@ -56,6 +56,12 @@ export class History {
 
   get canUndo() { return this.undoStack.length > 0; }
   get canRedo() { return this.redoStack.length > 0; }
+  /** O último passo feito, que o próximo "desfazer" reverte. */
+  get last() { return this.undoStack.at(-1); }
+  /** Onde um passo está: feito, desfeito (dá para refazer) ou já esquecido (null). */
+  stateOf(cmd: Command): 'done' | 'undone' | null {
+    return this.redoStack.includes(cmd) ? 'undone' : this.undoStack.includes(cmd) ? 'done' : null;
+  }
   get undoLabel() { return this.undoStack.at(-1)?.label; }
   get redoLabel() { return this.redoStack.at(-1)?.label; }
 
