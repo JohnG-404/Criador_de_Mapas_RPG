@@ -1,3 +1,4 @@
+import { ConditionIcon } from './ConditionIcon';
 import { useEffect, useRef, useState } from 'react';
 import { OBJECT_ASSETS, TOKEN_COLORS, objectAsset, type Token } from '../core/doc/objects';
 import { readImageAsset, readTokenImage } from './importImage';
@@ -121,6 +122,7 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
           </div>
           <ShelfEmpty shelf={terrainShelf} items={TERRAINS} />
           {!terrains.length && terrainQuery && <p className="help">Nenhum terreno com esse nome.</p>}
+          {tool === 'brush' && <p className="help"><kbd>Alt</kbd> + clique no mapa pega o terreno de uma célula.</p>}
         </section>
       )}
 
@@ -279,7 +281,7 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse }
           </div>
           <ShelfEmpty shelf={objectShelf} items={OBJECT_ASSETS} />
           <CustomAssets editor={editor} state={state} />
-          <p className="help">{scattering ? 'Clique nos objetos para pôr ou tirar da mistura.' : 'Encaixa a cada meia célula. Segure Shift para posição livre.'}</p>
+          <p className="help">{scattering ? 'Clique nos objetos para pôr ou tirar da mistura.' : 'Encaixa a cada meia célula. Segure Shift para posição livre. Alt + clique pega um objeto do mapa.'}</p>
         </section>
       )}
 
@@ -543,7 +545,7 @@ function SheetPanel({ editor, onOpenSheet }: { editor: Editor; onOpenSheet?: () 
         <button onClick={() => editor.changeHp(amount)} aria-label="Cura">+ Cura</button>
       </div>
       {sheet.hp <= 0 && <p className="help sheet-down">Caído (0 PV)</p>}
-      {!!sheet.conds?.length && <div className="cond-list small">{sheet.conds.map((c) => <span key={c} className="cond-chip on">{c}</span>)}</div>}
+      {!!sheet.conds?.length && <div className="cond-list small">{sheet.conds.map((c) => <span key={c} className="cond-chip on"><ConditionIcon name={c} />{c}</span>)}</div>}
       {onOpenSheet && <button className="open-sheet" onClick={onOpenSheet}>Ficha completa (atributos, perícias, ataques)</button>}
     </div>
   );

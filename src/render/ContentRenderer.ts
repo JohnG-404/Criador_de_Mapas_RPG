@@ -1,4 +1,4 @@
-import { Assets, Container, FillPattern, Graphics, Matrix, Sprite, Text, Texture } from 'pixi.js';
+import { Assets, Container, FillPattern, Graphics, GraphicsPath, Matrix, Sprite, Text, Texture } from 'pixi.js';
 import type { MapDocument } from '../core/doc/MapDocument';
 import { objectAsset, type MapObject, type Token } from '../core/doc/objects';
 import { sheetOf } from '../core/doc/layers';
@@ -10,6 +10,7 @@ import { LABEL_FILL, LABEL_STROKE, LABEL_WEIGHT, labelFont } from './labelStyle'
 import { IMAGE_WALL_STYLE, wallStyleOf, type WallSegment } from '../core/doc/walls';
 import { FLAT_OBJECTS, OBJECT_TEXTURE_URLS, WALL_TEXTURE_URLS } from './objectTextures';
 import { TOKEN_ART_URLS, tokenArtKey } from './tokenArt';
+import { conditionBadges, conditionIcon, shownConditions, type ConditionBadge } from '../core/sheets/conditionIcons';
 
 const SHADOW = { x: 3, y: 4, alpha: 0.38 };
 
@@ -563,8 +564,17 @@ export class ContentRenderer {
       root.addChild(g);
     }
     if (t.sheet && (!this.playerView || t.pc)) root.addChild(hpBar(t.sheet.hp, t.sheet.hpMax, r));
+    const badges = conditionBadges(shownConditions(t, this.playerView), r, cell);
+    // Os selos passam um pouco da borda de baixo: o nome desce junto.
+    const under = badges[0]?.r ?? 0;
+    const addBadges = () => { for (const b of badges) root.addChild(conditionBadge(b)); };
     if (art) {
-      if (t.name.length) root.addChild(nameLabel(t.name, cell, r));
+      addBadges();
+      if (t.name.length) {
+        const name = nameLabel(t.name, cell, r);
+        name.y += under;
+        root.addChild(name);
+      }
       return root;
     }
     const label = new Text({
@@ -580,6 +590,7 @@ export class ContentRenderer {
     });
     label.anchor.set(0.5);
     root.addChild(label);
+    addBadges();
     if (t.name.length > 2) {
       const name = new Text({
         text: t.name,
@@ -587,7 +598,7 @@ export class ContentRenderer {
         style: { fontFamily: 'system-ui, sans-serif', fontWeight: '600', fontSize: Math.max(7, cell * 0.28), fill: 0xffffff, stroke: { color: 0x000000, width: 3, join: 'round' } },
       });
       name.anchor.set(0.5, 0);
-      name.position.set(0, r + 2);
+      name.position.set(0, r + 2 + under);
       root.addChild(name);
     }
     return root;
@@ -623,6 +634,25 @@ function buildLabel(l: MapLabel, cell: number, fontFamily: string) {
   text.rotation = (l.rot * Math.PI) / 180;
   if (!l.text) text.alpha = 0.55;
   return text;
+}
+
+/** Selo redondo escuro com o desenho da condição em branco (ou "+N"). */
+function conditionBadge(b: ConditionBadge) {
+  const root = new Container();
+  root.position.set(b.x, b.y);
+  root.addChild(new Graphics().circle(0, 0, b.r).fill(0x14110e).stroke({ color: 0xf1e8d0, width: b.r * 0.14 }));
+  if (b.name === undefined) {
+    const more = new Text({ text: `+${b.more}`, resolution: 8, style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: b.r * 1.15, fill: 0xffffff } });
+    more.anchor.set(0.5);
+    root.addChild(more);
+    return root;
+  }
+  // O caminho é desenhado numa caixa de 24×24 centrada no selo.
+  const icon = new Graphics().path(new GraphicsPath(conditionIcon(b.name))).stroke({ color: 0xffffff, width: 2.6, cap: 'round', join: 'round' });
+  icon.pivot.set(12, 12);
+  icon.scale.set((b.r * 1.4) / 24);
+  root.addChild(icon);
+  return root;
 }
 
 /** Barra de PV logo acima do token: verde, amarela e vermelha conforme cai. */

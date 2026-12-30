@@ -1,3 +1,4 @@
+import { ConditionIcon } from './ConditionIcon';
 import { useEffect, useState } from 'react';
 import type { Editor } from '../editor/Editor';
 import { bonus, isValidExpression } from '../core/dice/dice';
@@ -119,7 +120,9 @@ export function SheetDialog({ editor, dice, onClose, notify }: { editor: Editor;
                 const on = !!s.conds?.includes(c);
                 return (
                   <button key={c} className={`cond-chip${on ? ' on' : ''}`} aria-pressed={on}
-                    onClick={() => set({ conds: on ? (s.conds ?? []).filter((x) => x !== c) : [...(s.conds ?? []), c] })}>{c}</button>
+                    onClick={() => set({ conds: on ? (s.conds ?? []).filter((x) => x !== c) : [...(s.conds ?? []), c] })}>
+                    <ConditionIcon name={c} />{c}
+                  </button>
                 );
               })}
             </div>

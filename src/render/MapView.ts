@@ -101,6 +101,10 @@ interface RegionOptions {
   players?: PlayerLook;
 }
 
+/** Pipeta (ponta no canto de baixo à esquerda), com contorno claro para aparecer em qualquer terreno. */
+const EYEDROPPER_PATH = 'M2 22l1-4L13 8l3 3L6 21zM12 5l7 7M15 8l3-4a2 2 0 0 1 3 3l-4 3';
+const EYEDROPPER_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${EYEDROPPER_PATH}" stroke="#fff" stroke-width="4"/><path d="${EYEDROPPER_PATH}" stroke="#111" stroke-width="1.8"/></svg>`)}") 2 22, crosshair`;
+
 type Drag =
   | { kind: 'pan'; pointerId: number; last: Point }
   /** `since`: hora do toque ou clique (timeStamp), não de quando o app o atendeu. */
@@ -1450,6 +1454,7 @@ export class MapView {
     else if (this.spaceDown || !this.toolEdits) canvas.style.cursor = 'grab';
     else if (this.editor.getState().placing) canvas.style.cursor = 'copy';
     else if (this.editor.getState().tool === 'select') canvas.style.cursor = 'default';
+    else if (this.altDown && this.editor.eyedropper) canvas.style.cursor = EYEDROPPER_CURSOR;
     else if (!this.editor.toolLayerEditable) canvas.style.cursor = 'not-allowed';
     else canvas.style.cursor = 'crosshair';
   }
@@ -1657,6 +1662,7 @@ export class MapView {
       const alt = e.type === 'keydown';
       if (alt === this.altDown) return;
       this.altDown = alt;
+      this.updateCursor();
       if (this.keyCursor.visible) this.keyCursor.setAlt(alt);
       else if (!this.drag) this.editor.hover(this.lastPointer, { alt });
     };
