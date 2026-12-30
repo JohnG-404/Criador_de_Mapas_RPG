@@ -38,6 +38,18 @@ describe('espalhar objetos', () => {
     expect(e.doc.objects.size).toBe(list.length);
   });
 
+  it('o objeto fica na célula sorteada mesmo no limite dela, e o mesmo traço com Alt o tira', () => {
+    const e = forest();
+    e.setBrushSize(1); e.setScatter({ assets: ['pedra'] });
+    // Sorteio quase 1: arredondar para cima jogaria o objeto na célula de baixo.
+    e.scatterRng = { ...createRng(7), next: () => 0.9995 };
+    e.pointerDown(at(e, 5, 5)); e.pointerUp();
+    const [o] = e.doc.objects.all();
+    expect(e.doc.grid.worldToCell(o)).toEqual({ col: 5, row: 5 });
+    e.pointerDown(at(e, 5, 5), { alt: true }); e.pointerUp({ alt: true });
+    expect(e.doc.objects.size).toBe(0);
+  });
+
   it('mais quantidade põe mais objetos', () => {
     const count = (density: number) => { const e = forest(); e.setScatter({ density, assets: ['pedra'] }); stroke(e, [5, 10], [24, 10]); return e.doc.objects.size; };
     const n = [1, 2, 3, 4, 5].map(count);
