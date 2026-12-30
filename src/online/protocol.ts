@@ -24,6 +24,12 @@ export type RoomMessage =
   | { type: 'view'; rect: ViewRect }
   /** Pedaço de uma imagem grande do mapa, mandada à parte (ver images.ts). */
   | { type: 'image'; id: string; i: number; n: number; data: string }
+  /** Pedaço do cartão de revelação que o mestre está mostrando (ver cards.ts). */
+  | { type: 'card'; v: number; i: number; n: number; data: string }
+  /** Mestre: se há um cartão na mesa, e de que versão. */
+  | { type: 'card-state'; v: number; on: boolean }
+  /** Jogador pede o cartão que ainda não tem. */
+  | { type: 'card-need' }
   /** Jogador pede as imagens que faltam para mostrar o mapa. */
   | { type: 'need'; ids: unknown }
   /** Rolagem de dados pública (as ocultas do mestre nunca são enviadas). */

@@ -4,6 +4,8 @@ import { Editor } from '../editor/Editor';
 import { listenToGm, ROOM_QUERY } from '../editor/playerSync';
 import { joinRoom, type JoinedRoom } from '../online/room';
 import { validRoomCode } from '../online/protocol';
+import { CardInbox } from '../online/cards';
+import { RevealScreen } from './cards/RevealScreen';
 import { MapView } from '../render/MapView';
 import { DiceTable } from '../table/DiceTable';
 import type { PlayerSeat } from '../online/seats';
@@ -30,6 +32,7 @@ export function PlayerApp() {
   const [room] = useState(() => new URLSearchParams(location.search).get(ROOM_QUERY));
   const [status, setStatus] = useState<'connecting' | 'online' | 'error'>('connecting');
   const [dice] = useState(() => new DiceTable('jogador'));
+  const [cards] = useState(() => new CardInbox());
   const state = useSyncExternalStore(editor.subscribe, editor.getState);
   const viewRef = useRef<MapView | null>(null);
   // Sala online: o painel começa aberto (cada jogador rola do próprio aparelho).
@@ -46,7 +49,8 @@ export function PlayerApp() {
     if (!outside) return;
     setConnected(false);
     editor.loadDocument(new Editor().doc);
-  }, [outside, editor]);
+    cards.reset();
+  }, [outside, editor, cards]);
 
   useEffect(() => {
     document.title = 'Atlas Board · Jogadores';
@@ -69,11 +73,11 @@ export function PlayerApp() {
     let stop = () => {};
     if (room === null) {
       const board = new MarkBoard(editor);
-      const off = listenToGm(onMap, onView, dice, board);
+      const off = listenToGm(onMap, onView, dice, board, cards);
       stop = () => { off(); board.stop(); };
     }
     else if (validRoomCode(room)) {
-      joined = joinRoom(editor, room, onMap, onView, setStatus, dice);
+      joined = joinRoom(editor, room, onMap, onView, setStatus, dice, cards);
       stop = joined.stop;
       view.mover = joined.seat;
       view.marker = joined.marker;
@@ -86,7 +90,7 @@ export function PlayerApp() {
       view.destroy();
       viewRef.current = null;
     };
-  }, [editor, room, dice]);
+  }, [editor, room, dice, cards]);
 
   return (
     <div className="player-app">
@@ -102,6 +106,7 @@ export function PlayerApp() {
       {seat && marker && connected && !outside && <MarkTools seat={seat} marker={marker} view={viewRef} />}
       {connected && !outside && <PlayerSound ambience={ambience} />}
       <DiceFlash dice={dice} />
+      {!outside && <RevealScreen inbox={cards} />}
       {seat && connected && <SeatNotice seat={seat} />}
       {outside && <JoinCard door={door} dice={dice} offline={status === 'error'} />}
       {!connected && !outside && (
