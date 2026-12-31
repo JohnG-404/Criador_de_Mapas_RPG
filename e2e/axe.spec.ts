@@ -118,6 +118,9 @@ test('axe: painéis do lado, seleção e ficha', async ({ page }) => {
   await checkA11y(page, 'nota selecionada');
   await stroke(page, 'select', [50, 50], [700, 600]);
   await checkA11y(page, 'área selecionada');
+  await page.getByRole('button', { name: 'Gerar nesta área…' }).click();
+  await checkA11y(page, 'gerar na área');
+  await close(page, 'Gerar na área');
   await page.evaluate(() => {
     const { editor } = (window as unknown as Win).atlas;
     editor.copySelection();

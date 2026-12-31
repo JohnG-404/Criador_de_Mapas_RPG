@@ -9,11 +9,15 @@ interface Props {
   onCancel: () => void;
   /** Há um mapa que vai ser trocado (falso na tela de início). */
   replaces?: boolean;
+  /** Gerar só dentro da seleção em área: os tipos que ela aceita. */
+  area?: GeneratorKind[];
 }
 
 /** Escolha do gerador e da semente. O resultado substitui o mapa atual (com desfazer). */
-export function GenerateDialog({ hex, initial, onGenerate, onCancel, replaces = true }: Props) {
-  const available = GENERATORS.filter((g) => !(hex && g.squareOnly));
+export function GenerateDialog({ hex, initial, onGenerate, onCancel, replaces = true, area }: Props) {
+  const listed = area ? GENERATORS.filter((g) => g.kind === 'dungeon' || g.kind === 'cave') : GENERATORS;
+  const blocked = (g: (typeof GENERATORS)[number]) => (area ? !area.includes(g.kind) : hex && g.squareOnly);
+  const available = listed.filter((g) => !blocked(g));
   const [kind, setKind] = useState<GeneratorKind>(
     initial && available.some((g) => g.kind === initial.kind) ? initial.kind : available[0].kind,
   );
@@ -38,16 +42,17 @@ export function GenerateDialog({ hex, initial, onGenerate, onCancel, replaces = 
           onGenerate(kind, text, seedFromText(text));
         }}
       >
-        <h2 id="gen-title">Gerar mapa</h2>
-        {replaces && <p className="warn">Substitui o terreno, as estradas, os rios, as paredes e os objetos do mapa atual. Os tokens ficam. Dá para desfazer com Ctrl+Z.</p>}
+        <h2 id="gen-title">{area ? 'Gerar na área' : 'Gerar mapa'}</h2>
+        {area && <p className="warn">Substitui só o que está selecionado dentro da área. O resto do mapa, os tokens e a névoa ficam. Dá para desfazer com Ctrl+Z.</p>}
+        {!area && replaces && <p className="warn">Substitui o terreno, as estradas, os rios, as paredes e os objetos do mapa atual. Os tokens ficam. Dá para desfazer com Ctrl+Z.</p>}
         <div className="gen-kinds" role="radiogroup" aria-label="Tipo de mapa">
-          {GENERATORS.map((g) => {
-            const disabled = hex && g.squareOnly;
+          {listed.map((g) => {
+            const disabled = blocked(g);
             return (
               <label key={g.kind} className={`gen-kind${kind === g.kind ? ' active' : ''}${disabled ? ' disabled' : ''}`}>
                 <input type="radio" name="gen-kind" checked={kind === g.kind} disabled={disabled} onChange={() => setKind(g.kind)} />
                 <strong>{g.name}</strong>
-                <span>{disabled ? 'Precisa de grid quadrado.' : g.description}</span>
+                <span>{!disabled ? g.description : hex ? 'Precisa de grid quadrado.' : 'Precisa de uma área retangular.'}</span>
               </label>
             );
           })}

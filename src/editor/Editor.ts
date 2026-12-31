@@ -243,6 +243,20 @@ export interface EditorState {
 /** Tamanho (em células) da área enquadrada ao chegar por uma passagem. */
 const ARRIVAL_VIEW_CELLS = 24;
 
+/** Geradores que sabem trabalhar dentro de uma parte do mapa. */
+export type AreaGenerator = Extract<GeneratorKind, 'dungeon' | 'cave'>;
+const MIN_GEN_CELLS = 8;
+
+/** Caixa de células em volta de uma lista. */
+function cellBox(cells: Cell[]) {
+  let col = Infinity, row = Infinity, maxCol = 0, maxRow = 0;
+  for (const c of cells) {
+    col = Math.min(col, c.col); maxCol = Math.max(maxCol, c.col);
+    row = Math.min(row, c.row); maxRow = Math.max(maxRow, c.row);
+  }
+  return { col, row, cols: maxCol - col + 1, rows: maxRow - row + 1 };
+}
+
 export const DEFAULT_MAP: NewMapOptions = {
   name: 'Mapa sem título',
   gridKind: 'square',
@@ -701,6 +715,80 @@ export class Editor {
     doc.objects.emit();
     this.set({ selection: null });
     this.history.push(new CompositeCommand('Gerar mapa', [terrain, ...covers, paths, fog, walls, objects]));
+  }
+
+  /** O que dá para gerar só dentro da seleção em área, ou por que não dá. */
+  areaGenerators(): { kinds: AreaGenerator[]; reason?: string } {
+    const { area, areaFilter } = this.state;
+    if (!area) return { kinds: [], reason: 'Selecione uma área.' };
+    const off = !areaFilter.terrain || !area.cells.length || !['terrain', 'walls', 'objects'].every((l) => this.layerUsable(l));
+    if (off) return { kinds: [], reason: 'Para gerar, marque Terreno e deixe visíveis e destravadas as camadas Terreno, Paredes e Objetos.' };
+    const box = cellBox(area.cells);
+    if (box.cols < MIN_GEN_CELLS || box.rows < MIN_GEN_CELLS) return { kinds: [], reason: `Para gerar, a área precisa ter pelo menos ${MIN_GEN_CELLS} × ${MIN_GEN_CELLS} células.` };
+    // A masmorra põe paredes nas bordas das células e não sabe desviar de um buraco no meio da caixa.
+    const rectangle = this.doc.grid.kind === 'square' && area.cells.length === box.cols * box.rows;
+    return { kinds: rectangle ? ['dungeon', 'cave'] : ['cave'] };
+  }
+
+  /**
+   * Gera uma masmorra ou caverna só dentro da seleção em área, num passo do
+   * histórico. Sai o que estava selecionado (terreno, objetos, estradas e as
+   * paredes de dentro); tokens, névoa, relevo e o resto do mapa ficam.
+   */
+  generateArea(kind: AreaGenerator, seed: number): boolean {
+    this.endGestures();
+    const { area } = this.state;
+    if (!area || !this.areaGenerators().kinds.includes(kind)) return false;
+    const { doc } = this;
+    const grid = doc.grid;
+    const box = cellBox(area.cells);
+    const selected = new Set(area.cells.map((c) => c.row * grid.cols + c.col));
+    const has = (col: number, row: number) => col >= 0 && row >= 0 && col < box.cols && row < box.rows && selected.has((row + box.row) * grid.cols + col + box.col);
+    const result = generate(kind, {
+      cols: box.cols, rows: box.rows, cellSize: grid.cellSize, seed, hex: grid.kind === 'hex', mask: has,
+      center: (col, row) => grid.cellToWorld({ col: col + box.col, row: row + box.row }),
+    });
+    if (result.terrain.every((v) => v === EMPTY)) return false;
+
+    const terrain = new PaintCommand(doc.terrain, 'Terreno gerado');
+    for (const c of area.cells) terrain.paint(c.col, c.row, result.terrain[(c.row - box.row) * box.cols + c.col - box.col]);
+    terrain.flush();
+    const covers = doc.sheets.ofKind('terrain').filter((s) => !isBaseSheet(s.id) && this.layerUsable(s.id)).map((s) => {
+      const cmd = new PaintCommand(doc.sheets.terrain(s.id), 'Terreno gerado');
+      for (const c of area.cells) cmd.paint(c.col, c.row, EMPTY);
+      cmd.flush();
+      return cmd;
+    });
+
+    // Parede com o mapa de fora de um dos lados é da vizinhança.
+    const chosen = (p: Point) => { const c = grid.worldToCell(p); return !!c && selected.has(c.row * grid.cols + c.col); };
+    const within = (w: WallSegment) => {
+      const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+      const k = (grid.cellSize * 0.05) / (Math.hypot(dx, dy) || 1);
+      return [-k, k].every((s) => chosen({ x: w.a.x + dx / 2 - dy * s, y: w.a.y + dy / 2 + dx * s }));
+    };
+    // A masmorra devolve posições a partir do canto da caixa; a caverna já usa o centro real das células.
+    const shift = (p: Point) => (kind === 'dungeon' ? { x: p.x + box.col * grid.cellSize, y: p.y + box.row * grid.cellSize } : p);
+
+    const walls: [string, WallSegment | null][] = this.activeWalls(area)
+      .filter((id) => { const w = doc.walls.get(id); return !!w && within(w); })
+      .map((id) => [id, null]);
+    for (const w of result.walls) {
+      const id = newId(w.kind === 'door' ? 'd' : 'w');
+      walls.push([id, { id, ...w, a: shift(w.a), b: shift(w.b) }]);
+    }
+    const objects: [string, AreaItem | null][] = this.activeIds(area, 'objects').map((id) => [id, null]);
+    for (const o of result.objects) {
+      const id = newId('o');
+      objects.push([id, { id, ...o, ...shift(o) }]);
+    }
+    this.commitGroup('Gerar área', [
+      { layer: this.layerOf('paths'), changes: this.activeIds(area, 'paths').map((id) => [id, null]) },
+      { layer: this.layerOf('objects'), changes: objects },
+    ], [terrain, ...covers], walls);
+    this.set({ area: null });
+    this.refreshOverlay();
+    return true;
   }
 
   /** Troca o documento (mapa novo, arquivo aberto, salvamento automático): vira uma campanha de um mapa só. */

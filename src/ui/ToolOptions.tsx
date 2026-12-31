@@ -31,10 +31,11 @@ import { TERRAIN_TEXTURE_URLS } from '../render/terrainTextures';
  * Opções da ferramenta escolhida (e da seleção). Fica à esquerda, ao lado do
  * trilho de ferramentas; no tablet vira gaveta e no celular, folha.
  */
-export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse, onTokenDialog }: {
+export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse, onTokenDialog, onGenerateArea }: {
   editor: Editor;
   state: EditorState;
   ambience: Ambience;
+  onGenerateArea: () => void;
   onOpenSheet?: () => void;
   /** Abre o assistente de token novo (ou de edição de um de "Meus tokens"). */
   onTokenDialog: (edit: CustomToken | null) => void;
@@ -298,7 +299,7 @@ export function ToolOptions({ editor, state, ambience, onOpenSheet, onCollapse, 
       )}
       {tool === 'token' && <TokenTemplates editor={editor} state={state} onTokenDialog={onTokenDialog} />}
 
-      {tool === 'select' && state.area && <AreaSelectionPanel editor={editor} state={state} />}
+      {tool === 'select' && state.area && <AreaSelectionPanel editor={editor} state={state} onGenerate={onGenerateArea} />}
       {tool === 'select' && !state.area && !editor.selectedNote() && !editor.selectedLabel() && !editor.selectedLink() && !editor.selectedPath() && <SelectionPanel editor={editor} state={state} onOpenSheet={onOpenSheet} />}
       {(tool === 'select' || editor.hasSelection) && <ClipboardButtons editor={editor} state={state} />}
 

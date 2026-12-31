@@ -19,13 +19,15 @@ export function generateCave(p: GenParams): GenResult {
     const border = x === 0 || y === 0 || x === cols - 1 || y === rows - 1;
     rock[y * cols + x] = border || rng.chance(0.45) ? 1 : 0;
   }
+  const outside = (x: number, y: number) => !!p.mask && !p.mask(x, y);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (outside(x, y)) rock[y * cols + x] = 1;
   const rockAt = (g: Uint8Array, x: number, y: number) => (x < 0 || y < 0 || x >= cols || y >= rows ? 1 : g[y * cols + x]);
   for (let step = 0; step < 5; step++) {
     const next = new Uint8Array(cols * rows);
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
       let n = 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) n += rockAt(rock, x + dx, y + dy);
-      next[y * cols + x] = n >= 5 || (step < 2 && n <= 1) ? 1 : 0;
+      next[y * cols + x] = outside(x, y) || n >= 5 || (step < 2 && n <= 1) ? 1 : 0;
     }
     rock = next;
   }
