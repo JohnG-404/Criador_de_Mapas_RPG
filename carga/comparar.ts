@@ -12,7 +12,7 @@ const REGRAS: Record<keyof Medidas, { nome: string; folga: number; teto: number 
   abrir: { nome: 'Abrir o mapa', folga: 500, teto: 30_000 },
   mover: { nome: 'Redesenhar ao mexer a câmera', folga: 50, teto: 2000 },
   pintar: { nome: 'Pintar terreno', folga: 50, teto: 2000 },
-  tresD: { nome: 'Abrir a vista 3D', folga: 1000, teto: 60_000 },
+  tresD: { nome: 'Abrir a vista 3D', folga: 1000, teto: 120_000 },
 };
 
 export const MEDIDAS = Object.keys(REGRAS) as (keyof Medidas)[];

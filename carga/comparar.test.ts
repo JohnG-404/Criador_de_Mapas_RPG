@@ -25,7 +25,7 @@ describe('teste de carga: decidir se ficou lento', () => {
 
   it('sem base, só acusa o que passar do teto', () => {
     expect(avaliar({ ...normal, abrir: 12000 })).toEqual([]);
-    const falhas = avaliar({ ...normal, tresD: 90_000 });
+    const falhas = avaliar({ ...normal, tresD: 150_000 });
     expect(falhas).toHaveLength(1);
     expect(falhas[0]).toContain('3D');
   });
