@@ -5,6 +5,8 @@ import { browserAutosave } from './editor/autosave';
 import { isPlayerWindow } from './editor/playerSync';
 import { startOffline } from './offline/offline';
 import { App } from './ui/App';
+import { buildReport, installErrorCapture } from './core/errorReport';
+import { CrashScreen } from './ui/ErrorReport';
 import { PlayerApp } from './ui/PlayerApp';
 import './ui/styles.css';
 import '@fontsource/cinzel/latin-600.css';
@@ -16,6 +18,7 @@ import './ui/shell.css';
 import { applyA11y, syncA11yAcrossWindows } from './ui/a11y/settings';
 import { installResponsiveLayout } from './ui/layout';
 
+installErrorCapture();
 applyA11y();
 syncA11yAcrossWindows();
 installResponsiveLayout();
@@ -24,11 +27,11 @@ installFullscreenKey();
 
 const root = createRoot(document.getElementById('root')!);
 if (isPlayerWindow()) {
-  root.render(<StrictMode><PlayerApp /></StrictMode>);
+  root.render(<StrictMode><CrashScreen report={buildReport}><PlayerApp /></CrashScreen></StrictMode>);
 } else {
   startOffline();
   const autosave = browserAutosave();
   void autosave.load().then((saved) => {
-    root.render(<StrictMode><App autosave={autosave} saved={saved} /></StrictMode>);
+    root.render(<StrictMode><CrashScreen report={buildReport}><App autosave={autosave} saved={saved} /></CrashScreen></StrictMode>);
   });
 }
