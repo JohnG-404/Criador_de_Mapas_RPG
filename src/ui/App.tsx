@@ -33,6 +33,8 @@ import { VersionsDialog } from './VersionsDialog';
 import { UpdateBanner } from './UpdateBanner';
 import { useAppUpdate } from './useAppUpdate';
 import { OfflineDialog } from './OfflineDialog';
+import { ErrorReportDialog } from './ErrorReport';
+import { buildReport, recordError, setPrivateWords } from '../core/errorReport';
 import { megabytes, offlineStore, type OfflineState } from '../offline/offline';
 import { ToolOptions } from './ToolOptions';
 import { useRecentPicks } from './shell/Shelf';
@@ -190,6 +192,9 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const closeOffline = useCallback(() => setOfflineOpen(false), []);
   const offline = useSyncExternalStore(offlineStore.subscribe, offlineStore.get);
   const closeA11y = useCallback(() => setA11yOpen(false), []);
+  /** Texto do relatório de erro aberto na janela. */
+  const [report, setReport] = useState<string | null>(null);
+  const closeReport = useCallback(() => setReport(null), []);
   const closeCloud = useCallback(() => setCloudOpen(false), []);
   const auth = useSyncExternalStore(authStore.subscribe, authStore.get);
   const [accountOpen, setAccountOpen] = useState<{ reason?: string; returnSearch?: string } | null>(null);
@@ -216,7 +221,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       });
       setRoom({ code: h.code, peers: 0, status });
       setHosted(h);
-    } catch {
+    } catch (e) {
+      recordError('sala online', e);
       setNotice({ text: 'Não foi possível abrir a sala. Confira a internet e tente de novo.', error: true });
       setOnlineOpen(false);
     } finally {
@@ -234,7 +240,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const [lastGen, setLastGen] = useState<{ kind: GeneratorKind; seed: string } | null>(null);
   /** Um dos caminhos da tela de início está aberto por cima dela; ao cancelar, ela volta. */
   const coveringStart = newMapOpen || exampleOpen || genOpen || cloudOpen || !!accountOpen;
-  const dialogOpen = start !== null || newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || !!accountOpen || paletteOpen || addMapOpen || cardOpen || tokenDialog !== null;
+  const dialogOpen = start !== null || newMapOpen || exampleOpen || versionsOpen || genOpen || exportOpen || onlineOpen || cloudOpen || offlineOpen || a11yOpen || report !== null || !!accountOpen || paletteOpen || addMapOpen || cardOpen || tokenDialog !== null;
   const [notice, setNotice] = useState<{ text: string; error?: boolean; busy?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -244,6 +250,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   useEffect(() => {
     // "Importando…" fica até o resultado tomar o lugar dele.
     if (!notice || notice.busy) return;
+    // O que apareceu como erro na tela também vai para o relatório.
+    if (notice.error) recordError('aviso', notice.text);
     const t = window.setTimeout(() => setNotice(null), notice.error ? 6000 : 2500);
     return () => window.clearTimeout(t);
   }, [notice]);
@@ -295,7 +303,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const save = useCallback(async () => {
     try {
       if (await saveMapFile(editor.campaign())) notify(editor.maps.length > 1 ? `Campanha salva (${editor.maps.length} mapas)` : 'Mapa salvo');
-    } catch {
+    } catch (e) {
+      recordError('salvar arquivo', e);
       notify('Não foi possível salvar o arquivo.', true);
     }
   }, [editor, notify]);
@@ -317,6 +326,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       if (editor.importMap(map) === 'replaced') setCurrentCloudMap(null);
       notify(`Importado: ${map.options.name} (${plural(counts.walls, 'parede', 'paredes')}, ${plural(counts.doors, 'porta', 'portas')} e ${plural(counts.lights, 'luz', 'luzes')})`);
     } catch (err) {
+      recordError('abrir arquivo', err);
       notify((err as Error).message || 'Não foi possível abrir o arquivo.', true);
     }
   };
@@ -382,7 +392,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       editor.loadCampaign(exampleCampaign());
       setCurrentCloudMap(null);
       notify(`Aberto: ${editor.doc.options.name}`);
-    } catch {
+    } catch (e) {
+      recordError('mapa de exemplo', e);
       notify('Não foi possível abrir o mapa de exemplo.', true);
     }
   };
@@ -400,7 +411,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const openPlayerWindow = () => {
     if (isDesktop()) {
       openDesktopPlayerWindow(`${location.origin}${location.pathname}?${PLAYER_QUERY}`)
-        .catch(() => notify('Não foi possível abrir a janela dos jogadores.', true));
+        .catch((e) => { recordError('janela dos jogadores', e); notify('Não foi possível abrir a janela dos jogadores.', true); });
       return;
     }
     window.open(`${location.pathname}?${PLAYER_QUERY}`, 'atlas-board-jogadores', 'popup,width=1280,height=800');
@@ -543,6 +554,24 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   const focusPoint = useCallback((p: { x: number; y: number }) => viewRef.current?.centerOn(p), []);
   const openCloud = useCallback(() => { void startAuth(); setCloudOpen(true); }, []);
 
+  // Nomes que a pessoa escreveu ficam fora do relatório de erro.
+  setPrivateWords(() => [
+    ...editor.maps.flatMap((m) => [m.options.name, ...m.tokens.all().map((t) => t.name)]),
+    ...(roomRef.current?.seats.seats.map((s) => s.name) ?? []),
+    ...(auth.account ? [auth.account.email, auth.account.email.split('@')[0]] : []),
+  ]);
+  const openReport = () => setReport(buildReport([
+    ['Ferramenta', state.tool],
+    ['Mapa', `${doc.grid.kind}, ${doc.grid.cols}×${doc.grid.rows}`],
+    ['Mapas na campanha', editor.maps.length],
+    ['Tokens neste mapa', doc.tokens.all().length],
+    ['Vista 3D', show3d ? 'aberta' : 'fechada'],
+    ['Modo tablet', tablet ? 'ligado' : 'desligado'],
+    ['Sala online', room ? `${room.status}, ${room.peers} na sala` : 'fechada'],
+    ['Conta', auth.account ? 'com login' : 'sem login'],
+    ['Salvamento no navegador', saveState.failed ? 'falhando' : 'normal'],
+  ]));
+
   const fileItems: MenuItem[] = [
     { id: 'new', label: 'Novo mapa', icon: 'scroll', title: 'Começa uma campanha nova (substitui a atual)', onSelect: () => setNewMapOpen(true) },
     { id: 'gen', label: 'Gerar', icon: 'dice', title: 'Gerar masmorra, caverna ou região a partir de uma semente', onSelect: () => setGenOpen(true) },
@@ -556,6 +585,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
     { id: 'export', label: 'Exportar', icon: 'export', separatorBefore: true, title: 'Imagem, arquivo para mesa virtual ou PDF para imprimir', onSelect: () => setExportOpen(true) },
     ...(offline.phase !== 'unsupported' ? [{ id: 'offline', label: 'Usar sem internet', icon: 'download' as const, hint: offlineHint(offline), title: 'Guardar o app neste navegador para abrir sem internet, e instalar', onSelect: () => setOfflineOpen(true) }] : []),
     ...(isDesktop() ? [{ id: 'update', label: 'Procurar atualizações', icon: 'portal' as const, hint: version ? `v${version}` : undefined, separatorBefore: true, title: 'Ver se há uma versão nova do app e instalar', onSelect: () => void update.look(true) }] : []),
+    { id: 'report', label: 'Copiar relatório de erro', icon: 'quill', separatorBefore: true, title: 'Um texto com a versão e os erros, sem dados pessoais, para colar numa conversa', onSelect: openReport },
   ];
   const liveItems: MenuItem[] = [
     { id: 'window', label: 'Janela dos jogadores', icon: 'players', title: 'Abre uma janela só com o mapa e a névoa opaca, para mostrar aos jogadores', onSelect: openPlayerWindow },
@@ -967,6 +997,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
         />
       )}
       {a11yOpen && <AccessibilityDialog onClose={closeA11y} />}
+      {report !== null && <ErrorReportDialog text={report} onClose={closeReport} />}
       {genOpen && (
         <GenerateDialog
           hex={doc.grid.kind === 'hex'}

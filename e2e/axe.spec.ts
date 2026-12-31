@@ -199,7 +199,7 @@ test('axe: levar Meus tokens para a conta', async ({ page }) => {
 
 test('axe: diálogos', async ({ page }) => {
   await open(page);
-  for (const item of ['Novo mapa', 'Gerar', 'Abrir mapa de exemplo', 'Primeiros passos', 'Versões anteriores', 'Exportar', 'Usar sem internet']) {
+  for (const item of ['Novo mapa', 'Gerar', 'Abrir mapa de exemplo', 'Primeiros passos', 'Versões anteriores', 'Exportar', 'Usar sem internet', 'Copiar relatório de erro']) {
     await fileAction(page, item);
     await expect(page.locator('dialog[open]')).toBeVisible();
     await checkA11y(page, item);
