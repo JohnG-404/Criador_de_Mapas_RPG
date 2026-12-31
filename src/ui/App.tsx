@@ -4,7 +4,7 @@ import { parseCampaign } from '../core/doc/serialize';
 import { ELEV_ZERO } from '../core/doc/elevation';
 import type { Cell } from '../core/grid/GridSystem';
 import { beforeDesktopClose, desktopVersion, finishDesktopUpdate, initialDesktopMap, isDesktop, openDesktopPlayerWindow } from '../desktop';
-import { Editor } from '../editor/Editor';
+import { Editor, type AreaGenerator } from '../editor/Editor';
 import { startAutosave, type Autosave, type LoadedAutosave } from '../editor/autosave';
 import { isUvttName, UVTT_EXTENSIONS } from '../core/import/uvtt';
 import { readMapFile, saveMapFile } from '../editor/persistence';
@@ -177,6 +177,8 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
   /** Aviso de falha ao salvar fechado pela pessoa (volta se falhar de novo depois de dar certo). */
   const [failHidden, setFailHidden] = useState(false);
   const [genOpen, setGenOpen] = useState(false);
+  /** Tipos aceitos quando o gerador foi aberto pela seleção em área. */
+  const [genArea, setGenArea] = useState<GeneratorKind[] | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [show3d, setShow3d] = useState(false);
   // Com o 3D na frente, o mapa 2D não gasta a placa de vídeo com efeitos.
@@ -746,7 +748,7 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
       </nav>
 
       <aside className="options" aria-labelledby="options-title" data-region="options" hidden={!optionsVisible}>
-        <ToolOptions editor={editor} ambience={ambience} state={state} onOpenSheet={() => setSheetOpen(true)} onTokenDialog={(edit) => setTokenDialog({ edit })} onCollapse={() => setOptionsVisible(false)} />
+        <ToolOptions editor={editor} ambience={ambience} state={state} onOpenSheet={() => setSheetOpen(true)} onTokenDialog={(edit) => setTokenDialog({ edit })} onCollapse={() => setOptionsVisible(false)} onGenerateArea={() => { setGenArea(editor.areaGenerators().kinds); setGenOpen(true); }} />
       </aside>
 
       <div className="stage-area">
@@ -970,13 +972,18 @@ export function App({ autosave, saved }: { autosave: Autosave; saved: LoadedAuto
           hex={doc.grid.kind === 'hex'}
           initial={lastGen}
           replaces={start !== 'first'}
-          onCancel={() => setGenOpen(false)}
+          area={genArea ?? undefined}
+          onCancel={() => { setGenOpen(false); setGenArea(null); }}
           onGenerate={(kind, seedText, seed) => {
-            editor.generate(kind, seed);
+            const inArea = genArea !== null;
+            let done = true;
+            if (inArea) done = editor.generateArea(kind as AreaGenerator, seed);
+            else editor.generate(kind, seed);
             setLastGen({ kind, seed: seedText });
             setGenOpen(false);
+            setGenArea(null);
             if (start) closeStart();
-            notify(`Mapa gerado (semente ${seedText})`);
+            notify(!done ? 'Essa semente não abriu espaço na área. Tente outra.' : `${inArea ? 'Área gerada' : 'Mapa gerado'} (semente ${seedText})`);
           }}
         />
       )}

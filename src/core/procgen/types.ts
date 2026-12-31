@@ -24,4 +24,6 @@ export interface GenParams {
   hex: boolean;
   /** Centro da célula no mundo (o grid hexagonal desloca as linhas). */
   center(col: number, row: number): Point;
+  /** Células em que pode haver chão (gerar só uma área com contorno irregular). Só a caverna usa. */
+  mask?(col: number, row: number): boolean;
 }

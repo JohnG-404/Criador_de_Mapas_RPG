@@ -23,7 +23,7 @@ function count(area: AreaSelection, k: AreaKind) {
 }
 
 /** Painel da seleção em área: o que entrou (por tipo, com filtro) e o que dá para fazer com isso. */
-export function AreaSelectionPanel({ editor, state }: { editor: Editor; state: EditorState }) {
+export function AreaSelectionPanel({ editor, state, onGenerate }: { editor: Editor; state: EditorState; onGenerate: () => void }) {
   const area = state.area!;
   const filter = state.areaFilter;
   const kinds = AREA_KINDS.filter((k) => count(area, k) > 0);
@@ -34,6 +34,7 @@ export function AreaSelectionPanel({ editor, state }: { editor: Editor; state: E
   const terrain = TERRAINS.find((t) => t.id === state.terrain);
   const cols = new Set(area.cells.map((c) => c.col)).size;
   const rows = new Set(area.cells.map((c) => c.row)).size;
+  const gen = editor.areaGenerators();
   return (
     <section data-testid="area-panel" className="area-panel">
       <h2>Seleção em área</h2>
@@ -74,6 +75,10 @@ export function AreaSelectionPanel({ editor, state }: { editor: Editor; state: E
             <button disabled={fogOff} title={fogOff ? 'A camada Névoa está oculta ou travada' : undefined} onClick={() => editor.fogArea(true)}>Cobrir com névoa</button>
           </div>
         )}
+        {area.cells.length > 0 && (
+          <button disabled={!gen.kinds.length} title={gen.reason} onClick={onGenerate}>Gerar nesta área…</button>
+        )}
+        {area.cells.length > 0 && gen.reason && <p className="help">{gen.reason}</p>}
         <button className="danger" disabled={!active.length} onClick={() => editor.deleteArea()}>
           Apagar {summary || 'nada'} (Del)
         </button>
