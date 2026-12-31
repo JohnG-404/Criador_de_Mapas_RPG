@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { liveAction } from './ui';
 
 type P = { x: number; y: number };
 type Atlas = { atlas: { view: { camera: { worldToScreen(p: P): P } }; editor: {
@@ -97,6 +98,35 @@ test('apontar: o toque marca o ponto na tela do mestre e na dos jogadores, sem u
   // Escolher outra ferramenta desliga o apontar.
   await bar(page).getByRole('button', { name: 'Selecionar' }).tap();
   await expect(bar(page).getByRole('button', { name: 'Apontar' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('o aviso do cartão não cobre a barra: Régua e Apontar seguem visíveis e tocáveis', async ({ page }, info) => {
+  await open(page);
+  await liveAction(page, 'Cartão de revelação');
+  const dialog = page.getByRole('dialog', { name: 'Cartão de revelação' });
+  await dialog.getByLabel('Texto').fill('Encontrem-me na adega.');
+  await dialog.getByRole('button', { name: 'Mostrar aos jogadores' }).tap();
+  const notice = page.getByTestId('notice');
+  await expect(notice).toContainText('Cartão na tela');
+  const n = (await notice.boundingBox())!;
+  for (const [name, target] of [
+    ['Régua', bar(page).getByRole('button', { name: 'Régua', exact: true })],
+    ['Apontar', bar(page).getByRole('button', { name: 'Apontar', exact: true })],
+    ['ajustes rápidos', quick(page)],
+    ['faixa do cartão', page.getByTestId('card-banner')],
+  ] as const) {
+    const b = (await target.boundingBox())!;
+    const apart = n.x + n.width <= b.x || b.x + b.width <= n.x || n.y + n.height <= b.y || b.y + b.height <= n.y;
+    expect(apart, `aviso por cima de ${name}`).toBe(true);
+  }
+  await page.screenshot({ path: info.outputPath('aviso-cartao.png') });
+  await bar(page).getByRole('button', { name: 'Régua' }).tap();
+  expect((await state(page)).tool).toBe('ruler');
+  await bar(page).getByRole('button', { name: 'Apontar' }).tap({ timeout: 1000 });
+  await bar(page).getByRole('button', { name: 'Régua' }).tap({ timeout: 1000 });
+  await quick(page).getByRole('button', { name: 'Círculo' }).tap({ timeout: 1000 });
+  expect((await state(page)).rulerShape).toBe('circle');
+  await expect(notice).toBeVisible();
 });
 
 test('iniciativa e menu Mais: painéis, todas as ferramentas e sair do modo', async ({ page }, info) => {
