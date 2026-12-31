@@ -7,7 +7,7 @@ import type { GeneratorKind, GenParams, GenResult } from './types';
 export type { GeneratorKind, GenParams, GenResult } from './types';
 
 export const GENERATORS: { kind: GeneratorKind; name: string; description: string; squareOnly: boolean }[] = [
-  { kind: 'dungeon', name: 'Masmorra', description: 'Salas ligadas por corredores, com paredes, portas e mobília.', squareOnly: true },
+  { kind: 'dungeon', name: 'Masmorra', description: 'Salas ligadas por corredores, com paredes, portas e mobília.', squareOnly: false },
   { kind: 'cave', name: 'Caverna', description: 'Túneis irregulares de terra com poças d’água e rochas.', squareOnly: false },
   { kind: 'region', name: 'Região', description: 'Campo aberto com lagos, matas e uma estrada.', squareOnly: false },
   { kind: 'village', name: 'Vila', description: 'Praça com feira, ruas, taverna, capela e casas mobiliadas.', squareOnly: true },
