@@ -40,6 +40,11 @@ html[data-layout] .app.shell[data-tablet] > .rail:not([data-open]) { display: no
 .app.shell[data-tablet] .tool-tip-area { top: 10px; bottom: auto; }
 .app.shell[data-tablet] .pane-close, .app.shell[data-tablet] .side-close { width: 44px; height: 44px; }
 
+/* avisos curtos: no mapa, acima dos ajustes rápidos, para não cobrir a barra (no topo fica a faixa do cartão) */
+.app.shell[data-tablet] > .notice {
+  position: static; grid-area: stage; align-self: end; justify-self: center; transform: none; margin-bottom: 80px;
+}
+
 /* barra */
 .tablet-bar {
   grid-area: bottom; display: flex; justify-content: center; align-items: stretch; gap: 6px; z-index: 13; zoom: var(--ui-scale);
