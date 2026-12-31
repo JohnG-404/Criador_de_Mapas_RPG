@@ -1,103 +1,77 @@
 /**
- * Banco de "Meus tokens" (IndexedDB, só neste navegador). É separado do banco do
- * salvamento automático, para um não depender da versão do outro.
+ * Banco de "Meus tokens" (IndexedDB) deste navegador, para quem usa sem conta. É
+ * separado do banco do salvamento automático, para um não depender da versão do
+ * outro. Os tokens da conta ficam em online/accountTokens.ts; a paleta usa os dois
+ * juntos por online/myTokens.ts.
  */
 import { Store } from '../../online/store';
-import { cleanCustomToken, MAX_LIBRARY_TOKENS, type CustomToken } from './library';
+import { defaultIdb, RowDb } from './db';
+import { byName, cleanCustomToken, MAX_LIBRARY_TOKENS, sameToken, type CustomToken } from './library';
 
-const DB_NAME = 'atlas-board-tokens';
-const STORE = 'tokens';
+export const LIBRARY_FULL = `"Meus tokens" está cheio (máximo de ${MAX_LIBRARY_TOKENS}). Apague algum antes.`;
+export const LIBRARY_BLOCKED = 'Este navegador não deixou abrir "Meus tokens".';
 
 export class TokenLibrary extends Store {
   private list: CustomToken[] = [];
-  private db: Promise<IDBDatabase> | null = null;
+  private readonly db: RowDb<CustomToken>;
   private loading: Promise<void> | null = null;
-  private channel: BroadcastChannel | null = null;
   /** Falha ao abrir ou ler o banco (mostrada na paleta). */
   error = '';
 
-  constructor(private readonly idb: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB) {
+  constructor(idb: IDBFactory | undefined = defaultIdb()) {
     super();
+    this.db = new RowDb('atlas-board-tokens', idb);
   }
 
   /** Em ordem de nome. */
   get tokens(): readonly CustomToken[] { return this.list; }
 
   load(): Promise<void> {
-    if (!this.channel && typeof BroadcastChannel !== 'undefined' && typeof window !== 'undefined') {
-      // Outra aba mudou a lista: lê de novo.
-      this.channel = new BroadcastChannel(DB_NAME);
-      this.channel.onmessage = () => void this.read();
-    }
+    this.db.watch(() => void this.read());
     return (this.loading ??= this.read());
   }
 
   async put(token: CustomToken): Promise<void> {
     await this.load();
-    if (this.list.length >= MAX_LIBRARY_TOKENS && !this.list.some((t) => t.id === token.id)) {
-      throw new Error(`"Meus tokens" está cheio (máximo de ${MAX_LIBRARY_TOKENS}). Apague algum antes.`);
-    }
-    await this.write((s) => s.put(token));
+    if (this.list.length >= MAX_LIBRARY_TOKENS && !this.list.some((t) => t.id === token.id)) throw new Error(LIBRARY_FULL);
+    await this.db.edit(token.id, () => token);
     this.set([...this.list.filter((t) => t.id !== token.id), token]);
   }
 
   async remove(id: string): Promise<void> {
     await this.load();
-    await this.write((s) => s.delete(id));
+    await this.db.edit(id, () => null);
     this.set(this.list.filter((t) => t.id !== id));
   }
 
+  /** Apaga só se ninguém mudou o token desde que ele foi lido. */
+  async removeIfSame(token: CustomToken): Promise<void> {
+    await this.db.edit(token.id, (cur) => (cur && sameToken(cleanCustomToken(cur), token) ? null : undefined));
+    await this.read();
+  }
+
+  /** Troca o id de um token, sem momento em que ele não esteja guardado. */
+  async rename(token: CustomToken, id: string): Promise<CustomToken> {
+    const next = { ...token, id };
+    await this.db.edit(token.id, () => next);
+    this.set([...this.list.filter((t) => t.id !== token.id), next]);
+    return next;
+  }
+
   private set(list: CustomToken[]) {
-    this.list = list.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.id.localeCompare(b.id));
+    this.list = list.sort(byName);
     this.emit();
   }
 
   private async read() {
     try {
-      const db = await this.open();
-      const rows = await new Promise<unknown[]>((resolve, reject) => {
-        const r = db.transaction(STORE).objectStore(STORE).getAll();
-        r.onsuccess = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-      });
+      const rows = await this.db.all();
       this.error = '';
       this.set(rows.map(cleanCustomToken).filter((t): t is CustomToken => !!t));
     } catch {
-      this.error = 'Este navegador não deixou abrir "Meus tokens".';
+      this.error = LIBRARY_BLOCKED;
       this.loading = null;
       this.emit();
     }
   }
-
-  private async write(op: (s: IDBObjectStore) => void) {
-    try {
-      const db = await this.open();
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(STORE, 'readwrite');
-        tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(tx.error);
-        op(tx.objectStore(STORE));
-      });
-    } catch {
-      throw new Error('Não foi possível guardar: o navegador recusou ou está sem espaço.');
-    }
-    this.channel?.postMessage('mudou');
-  }
-
-  private open(): Promise<IDBDatabase> {
-    return (this.db ??= new Promise<IDBDatabase>((resolve, reject) => {
-      if (!this.idb) throw new DOMException('Sem IndexedDB.', 'NotSupportedError');
-      const r = this.idb.open(DB_NAME, 1);
-      r.onupgradeneeded = () => { r.result.createObjectStore(STORE, { keyPath: 'id' }); };
-      r.onsuccess = () => {
-        const db = r.result;
-        db.onclose = () => { this.db = null; };
-        db.onversionchange = () => { db.close(); this.db = null; };
-        resolve(db);
-      };
-      r.onerror = () => reject(r.error);
-    }).catch((e) => { this.db = null; throw e; }));
-  }
 }
-
-export const tokenLibrary = new TokenLibrary();

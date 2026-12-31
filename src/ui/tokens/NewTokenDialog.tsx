@@ -4,7 +4,7 @@ import { cleanSheet, SYSTEMS, TOKEN_TEMPLATES, tokenTemplate, type TokenSheet, t
 import {
   blankSheet, fromMapToken, KIND_LABELS, librarySheet, newTokenId, TOKEN_SIZES, type CustomToken, type TokenKind,
 } from '../../core/tokens/library';
-import { tokenLibrary } from '../../core/tokens/store';
+import { myTokens } from '../../online/myTokens';
 import { attrValue, RULES } from '../../core/sheets/systems';
 import type { Editor } from '../../editor/Editor';
 import type { DiceTable } from '../../table/DiceTable';
@@ -138,7 +138,7 @@ export function NewTokenDialog({ editor, dice, edit, notify, onClose }: {
     setError('');
     try {
       const token = build();
-      await tokenLibrary.put(token);
+      await myTokens.put(token);
       // Escolhido para pôr: a próxima célula clicada recebe o token. Um que já estava escolhido é atualizado.
       if (place || editor.getState().customToken?.id === token.id) editor.setCustomToken(token);
       notify(place ? `Clique no mapa para pôr ${token.name}` : `${token.name} guardado em Meus tokens`);

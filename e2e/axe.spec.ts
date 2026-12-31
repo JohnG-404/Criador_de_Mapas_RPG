@@ -175,6 +175,25 @@ test('axe: combate, ataque e condições', async ({ page }) => {
   await checkA11y(page, 'registro do combate');
 });
 
+test('axe: levar Meus tokens para a conta', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('atlas-board:fake-session', '{"id":"u1","email":"ana@exemplo.com"}'));
+  await open(page);
+  await page.keyboard.press('t');
+  await expect(page.getByTestId('my-tokens')).toContainText('na sua conta');
+  // Como se tivesse sido guardado antes de entrar na conta.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const r = indexedDB.open('atlas-board-tokens');
+    r.onerror = () => reject(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction('tokens', 'readwrite');
+      tx.objectStore('tokens').put({ id: 'tk-a', name: 'Lyra', kind: 'npc', sheet: { hp: 5, hpMax: 5, def: 10 } });
+      tx.oncomplete = () => { new BroadcastChannel('atlas-board-tokens').postMessage('mudou'); resolve(); };
+    };
+  }));
+  await expect(page.getByRole('button', { name: 'Guardar na conta' })).toBeVisible();
+  await checkA11y(page, 'aviso de tokens só neste navegador');
+});
+
 test('axe: diálogos', async ({ page }) => {
   await open(page);
   for (const item of ['Novo mapa', 'Gerar', 'Abrir mapa de exemplo', 'Primeiros passos', 'Versões anteriores', 'Exportar', 'Usar sem internet']) {

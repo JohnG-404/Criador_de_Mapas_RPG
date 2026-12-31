@@ -579,6 +579,8 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 .panel .token-templates .my-token-menu { flex-direction: row; justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; }
 .token-letter { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 18px; color: #fff; flex: none; }
 .my-token-confirm { margin-top: 8px; border: 1px solid #a5484d; border-radius: 8px; padding: 8px; font-size: 12.5px; }
+.my-token-move { margin-top: 8px; border: 1px solid var(--panel-border); border-radius: 8px; padding: 8px; font-size: 12.5px; }
+.my-token-move p { margin: 0 0 6px; }
 .my-token-confirm p { margin: 0 0 6px; }
 .save-to-library { flex-wrap: wrap; }
 .save-to-library .help { flex: 1 0 100%; }
@@ -603,5 +605,5 @@ span.ini-value { font-weight: 700; text-align: center; font-size: 16px; grid-col
 .quick-grid input { width: 100%; box-sizing: border-box; }
 .quick-grid.attrs { grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); }
 [data-layout='phone'] :is(.image-buttons button, .my-tokens .row-buttons button) { min-height: 44px; }
-[data-contrast='alto'] :is(.image-buttons button, .my-token-confirm) { color: #fff; background: #000; border: 2px solid #fff; }
+[data-contrast='alto'] :is(.image-buttons button, .my-token-confirm, .my-token-move) { color: #fff; background: #000; border: 2px solid #fff; }
 .my-tokens .row-buttons button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }

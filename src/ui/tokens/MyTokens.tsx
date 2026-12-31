@@ -3,10 +3,10 @@ import { SYSTEMS } from '../../core/doc/tokenTemplates';
 import {
   fromMapToken, KIND_LABELS, MAX_TOKEN_FILE_BYTES, newTokenId, parseTokenFile, TOKEN_FILE_EXTENSION, tokenToFile, type CustomToken,
 } from '../../core/tokens/library';
-import { tokenLibrary } from '../../core/tokens/store';
 import { mapFileName } from '../../core/doc/serialize';
 import { objectAsset } from '../../core/doc/objects';
 import type { Editor, EditorState } from '../../editor/Editor';
+import { myTokens } from '../../online/myTokens';
 import { saveBlob } from '../../editor/persistence';
 import { MenuButton } from '../shell/Menu';
 import { matches } from '../shell/search';
@@ -14,9 +14,9 @@ import { UiIcon } from '../icons';
 import { TokenPortrait } from './TokenPortrait';
 
 export function useTokenLibrary() {
-  useSyncExternalStore(tokenLibrary.subscribe, tokenLibrary.getVersion);
-  useEffect(() => { void tokenLibrary.load(); }, []);
-  return tokenLibrary.tokens;
+  useSyncExternalStore(myTokens.subscribe, myTokens.getVersion);
+  useEffect(() => { void myTokens.load(); }, []);
+  return myTokens.tokens;
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível concluir.');
@@ -39,27 +39,39 @@ export function MyTokens({ editor, state, query, onTokenDialog }: {
   const tokens = useTokenLibrary();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
+  const [moved, setMoved] = useState('');
+  const [moving, setMoving] = useState(false);
   const [deleting, setDeleting] = useState<CustomToken | null>(null);
   const list = tokens.filter((t) => matches(t.name, query));
   const chosen = state.customToken?.id;
 
   async function run(op: () => Promise<unknown>) {
     setError('');
+    setMoved('');
     try { await op(); } catch (e) { setError(message(e)); }
   }
 
   const importFiles = (files: FileList | null) => run(async () => {
     for (const file of Array.from(files ?? [])) {
       if (file.size > MAX_TOKEN_FILE_BYTES) throw new Error('O arquivo é grande demais para um token.');
-      await tokenLibrary.put(parseTokenFile(await file.text()));
+      await myTokens.put(parseTokenFile(await file.text()));
     }
   }).finally(() => { if (input.current) input.current.value = ''; });
 
   const remove = (t: CustomToken) => run(async () => {
-    await tokenLibrary.remove(t.id);
+    await myTokens.remove(t.id);
     setDeleting(null);
     if (chosen === t.id) editor.setTokenTemplate(null);
   });
+
+  const move = () => {
+    setMoving(true);
+    void run(async () => {
+      const n = await myTokens.moveToAccount();
+      setMoved(n === 1 ? 'O token está na sua conta.' : `${n} tokens estão na sua conta.`);
+    }).finally(() => setMoving(false));
+  };
+  const { onlyHere, pending, refused } = myTokens;
 
   return (
     <div className="my-tokens" data-testid="my-tokens">
@@ -88,7 +100,7 @@ export function MyTokens({ editor, state, query, onTokenDialog }: {
                 align="end"
                 items={[
                   { id: 'edit', label: 'Editar', onSelect: () => onTokenDialog(t) },
-                  { id: 'copy', label: 'Duplicar', onSelect: () => void run(() => tokenLibrary.put({ ...structuredClone(t), id: newTokenId(), name: `${t.name.slice(0, 18)} cópia`, updatedAt: Date.now() })) },
+                  { id: 'copy', label: 'Duplicar', onSelect: () => void run(() => myTokens.put({ ...structuredClone(t), id: newTokenId(), name: `${t.name.slice(0, 18)} cópia`, updatedAt: Date.now() })) },
                   { id: 'export', label: 'Exportar', onSelect: () => void run(() => exportToken(t)) },
                   { id: 'delete', label: 'Apagar…', danger: true, separatorBefore: true, onSelect: () => setDeleting(t) },
                 ]}
@@ -97,6 +109,16 @@ export function MyTokens({ editor, state, query, onTokenDialog }: {
               </MenuButton>
             </div>
           ))}
+        </div>
+      )}
+      {(onlyHere > 0 || moving) && (
+        <div className="my-token-move">
+          <p>{onlyHere === 1
+            ? '1 token está só neste navegador. Na conta, ele aparece em qualquer aparelho em que você entrar e some daqui quando você sair.'
+            : `${onlyHere} tokens estão só neste navegador. Na conta, eles aparecem em qualquer aparelho em que você entrar e somem daqui quando você sair.`}</p>
+          <div className="row-buttons">
+            <button disabled={moving} onClick={move}>{moving ? 'Guardando…' : 'Guardar na conta'}</button>
+          </div>
         </div>
       )}
       {deleting && (
@@ -108,8 +130,13 @@ export function MyTokens({ editor, state, query, onTokenDialog }: {
           </div>
         </div>
       )}
-      {!tokens.length && <p className="help">Crie um token com imagem e ficha para usar em qualquer mapa. Fica guardado só neste navegador.</p>}
-      {(error || tokenLibrary.error) && <p className="help error" role="alert">{error || tokenLibrary.error}</p>}
+      {!tokens.length && <p className="help">Crie um token com imagem e ficha para usar em qualquer mapa. {myTokens.inAccount ? 'Fica guardado na sua conta.' : 'Fica guardado só neste navegador.'}</p>}
+      {moved && <p className="help" role="status">{moved}</p>}
+      {myTokens.inAccount && myTokens.offline && pending > 0 && (
+        <p className="help" role="status">Sem conexão com a sua conta. {pending === 1 ? '1 mudança está guardada aqui e sobe' : `${pending} mudanças estão guardadas aqui e sobem`} quando ela voltar.</p>
+      )}
+      {refused && !error && <p className="help error" role="alert">{refused}</p>}
+      {(error || myTokens.error) && <p className="help error" role="alert">{error || myTokens.error}</p>}
     </div>
   );
 }
@@ -124,7 +151,7 @@ export function SaveToLibrary({ editor }: { editor: Editor }) {
     const art = tok!.art ? (objectAsset(tok!.art) as { data?: string } | undefined)?.data : undefined;
     const token = fromMapToken(tok!, art);
     try {
-      await tokenLibrary.put(token);
+      await myTokens.put(token);
       setStatus({ text: `${token.name} está em Meus tokens.` });
     } catch (e) {
       setStatus({ text: message(e), error: true });
