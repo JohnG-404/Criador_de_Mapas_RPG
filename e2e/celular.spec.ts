@@ -92,15 +92,16 @@ for (const [width, height] of SIZES) {
       await expect(page.locator('.options')).toBeHidden();
 
       // Um dedo pinta a célula do meio da tela.
+      // Espera o mapa voltar ao tamanho cheio antes de mirar.
+      await expect.poll(() => page.evaluate(() => {
+        const a = (window as unknown as Atlas).atlas;
+        return Math.abs(a.view.camera.viewWidth - document.querySelector('canvas[data-testid="map-canvas"]')!.clientWidth);
+      })).toBeLessThanOrEqual(1);
+      const box = (await canvas(page).boundingBox())!;
+      const s = await page.evaluate(() => (window as unknown as Atlas).atlas.view.camera.worldToScreen({ x: 30.5 * 32, y: 20.5 * 32 }));
+      await page.touchscreen.tap(box.x + s.x, box.y + s.y);
       const painted = () => page.evaluate(() => (window as unknown as Atlas).atlas.editor.doc.terrain.get(30, 20));
-      // Fechar as opções muda o tamanho do mapa um instante depois, e a câmera recentraliza.
-      // Um toque mirado antes disso cai em outra célula: mira de novo e repete.
-      await expect(async () => {
-        const box = (await canvas(page).boundingBox())!;
-        const s = await page.evaluate(() => (window as unknown as Atlas).atlas.view.camera.worldToScreen({ x: 30.5 * 32, y: 20.5 * 32 }));
-        await page.touchscreen.tap(box.x + s.x, box.y + s.y);
-        expect(await painted()).toBe(3);
-      }).toPass({ timeout: 5_000 });
+      await expect.poll(painted).toBe(3);
 
       // Sem a janela de salvar do sistema, o arquivo sai como download (como no celular).
       await page.evaluate(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
