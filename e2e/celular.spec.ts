@@ -5,7 +5,7 @@ import { enterRoom } from './ui';
 /* Celular em pé e deitado, com toque: as telas cabem, o dedo acerta os botões e o mapa não some. */
 
 type Atlas = { atlas: {
-  view: { camera: { viewWidth: number; worldToScreen(p: { x: number; y: number }): { x: number; y: number } } };
+  view: { camera: { viewWidth: number; viewHeight: number; worldToScreen(p: { x: number; y: number }): { x: number; y: number } } };
   editor: { doc: { options: { name: string }; terrain: { get(c: number, r: number): number } } };
 } };
 
@@ -92,10 +92,12 @@ for (const [width, height] of SIZES) {
       await expect(page.locator('.options')).toBeHidden();
 
       // Um dedo pinta a célula do meio da tela.
-      // Espera o mapa voltar ao tamanho cheio antes de mirar.
+      // O mapa muda de tamanho um instante depois de o painel fechar: mirar antes disso erra a célula.
+      // A comparação é com o espaço do mapa (.stage): o canvas e a câmera mudam depois dele.
       await expect.poll(() => page.evaluate(() => {
-        const a = (window as unknown as Atlas).atlas;
-        return Math.abs(a.view.camera.viewWidth - document.querySelector('canvas[data-testid="map-canvas"]')!.clientWidth);
+        const { camera } = (window as unknown as Atlas).atlas.view;
+        const stage = document.querySelector('main.stage')!;
+        return Math.max(Math.abs(camera.viewWidth - stage.clientWidth), Math.abs(camera.viewHeight - stage.clientHeight));
       })).toBeLessThanOrEqual(1);
       const box = (await canvas(page).boundingBox())!;
       const s = await page.evaluate(() => (window as unknown as Atlas).atlas.view.camera.worldToScreen({ x: 30.5 * 32, y: 20.5 * 32 }));
