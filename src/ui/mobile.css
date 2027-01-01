@@ -1,0 +1,92 @@
+/*
+ * Celular (e toque em geral). Vem por último em main.tsx para valer sobre as regras
+ * de cada tela. Nada aqui muda o computador com mouse.
+ */
+
+/* Os botões de uma janela quebram de linha em vez de sair dela. */
+.dialog .actions { flex-wrap: wrap; }
+
+/* Celular (deitado ou em pé): numa janela que rola, os botões ficam presos no pé. */
+@media (max-height: 500px), (pointer: coarse) {
+  .dialog form > .actions, .dialog > .actions {
+    position: sticky; bottom: -16px; z-index: 2; margin-bottom: -6px; padding: 8px 0;
+    background: #1e1812; box-shadow: 0 -10px 12px -6px #1e1812;
+  }
+}
+
+/* ---------- dedo: nenhum alvo menor que 44 px */
+@media (pointer: coarse) {
+  button, select, summary, [role='tab'], [role='menuitem'], a.button,
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='hidden'], [type='color'], [type='file']) {
+    min-height: 44px !important;
+  }
+  button, [role='tab'] { min-width: 44px !important; }
+  label:has(> input:is([type='checkbox'], [type='radio'])) { min-height: 44px; align-items: center; }
+  input[type='range'] { min-height: 44px; }
+  .stepper > div { grid-template-columns: 44px 1fr 44px; }
+
+  /* Catálogo em duas colunas: cabem o nome e a estrela, cada um com o seu toque. */
+  .panel .terrains[aria-label] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel .terrains .fav-cell > button[role='radio'] { padding-right: 44px; }
+  .panel .fav-cell > button.fav-star, .panel .terrains .fav-cell > button.fav-star { top: 0; right: 0; width: 44px; height: 44px; }
+}
+
+/* ---------- celular em pé: o painel divide a tela com o mapa, em vez de cobrir */
+[data-layout='phone'] .app.shell {
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: 'top' 'stage' 'sheet' 'bottom';
+}
+[data-layout='phone'] .app.shell[data-overlay] { grid-template-rows: auto minmax(0, 1fr) 46dvh auto; }
+[data-layout='phone'] .app.shell > .rail,
+[data-layout='phone'] .app.shell > .options,
+[data-layout='phone'] .app.shell[data-side] > .side { grid-area: sheet; align-self: stretch; height: auto; max-height: none; box-shadow: none; }
+
+/* celular deitado (tela baixa de toque): barra de um lado, painel do outro, mapa no meio */
+@media (pointer: coarse) and (max-height: 500px) {
+  html[data-layout] .app.shell[data-tablet] {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'top top' 'bottom stage';
+  }
+  html[data-layout] .app.shell[data-tablet][data-overlay] {
+    grid-template-columns: auto minmax(0, 1fr) min(calc(320px * var(--ui-scale)), 42vw);
+    grid-template-areas: 'top top top' 'bottom stage sheet';
+  }
+  html[data-layout] .app.shell[data-tablet] > :is(.rail, .options, .side) {
+    grid-area: sheet; justify-self: stretch; align-self: stretch; width: auto; max-width: none; max-height: none;
+    border-radius: 0; box-shadow: none;
+  }
+  .app.shell[data-tablet] > .tablet-bar {
+    flex-direction: column; min-height: 0; overflow-y: auto; gap: 0; padding: 2px 4px 2px calc(4px + env(safe-area-inset-left));
+    border-top: 0; border-right: 1px solid #000;
+  }
+  .app.shell[data-tablet] > .tablet-bar button { flex: 1 0 44px; width: 72px; min-height: 44px; gap: 1px; font-size: 11px; }
+  .app.shell[data-tablet] > .tablet-bar .tablet-sep { display: none; }
+  .app.shell[data-tablet] .tablet-bar svg { width: 18px; height: 18px; }
+  html[data-layout] .app.shell[data-tablet] > .notice { margin-bottom: 64px; }
+
+  /* o mesmo para telas curtas e estreitas, que usam o layout de celular */
+  [data-layout='phone'] .app.shell {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'top top' 'bottom stage';
+  }
+  [data-layout='phone'] .app.shell[data-overlay] {
+    grid-template-columns: auto minmax(0, 1fr) 45vw;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'top top top' 'bottom stage sheet';
+  }
+  [data-layout='phone'] .app.shell > .bottombar { flex-direction: column; min-height: 0; overflow-y: auto; }
+  [data-layout='phone'] .app.shell > .bottombar button { flex: 1 0 44px; }
+}
+
+/* ---------- jogador na sala: o painel da mesa não cobre o mapa */
+@media (pointer: coarse) and (max-width: 759px) and (orientation: portrait) {
+  .player-app:has(> .table-dock) { grid-template-rows: minmax(0, 1fr) 52dvh; height: 100dvh; }
+  .player-app > .table-dock { position: static; width: auto; min-height: 0; }
+  .player-app:has(> .table-dock) > .mark-dock { bottom: calc(52dvh / var(--ui-scale) + 12px); }
+}
+@media (pointer: coarse) and (max-height: 500px) {
+  .player-app:has(> .table-dock) { grid-template-columns: minmax(0, 1fr) min(calc(320px * var(--ui-scale)), 45vw); height: 100dvh; }
+  .player-app > .table-dock { position: static; width: auto; min-height: 0; }
+}
