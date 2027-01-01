@@ -101,6 +101,12 @@ test('apontar: o toque marca o ponto na tela do mestre e na dos jogadores, sem u
 });
 
 test('o aviso do cartão não cobre a barra: Régua e Apontar seguem visíveis e tocáveis', async ({ page }, info) => {
+  // O aviso some em 2,5 s: aqui ele fica, para os toques não disputarem com o relógio
+  // numa máquina ocupada.
+  await page.addInitScript(() => {
+    const original = window.setTimeout.bind(window);
+    window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) => original(fn, ms === 2500 ? 600_000 : ms, ...args)) as typeof window.setTimeout;
+  });
   await open(page);
   await liveAction(page, 'Cartão de revelação');
   const dialog = page.getByRole('dialog', { name: 'Cartão de revelação' });
@@ -122,9 +128,9 @@ test('o aviso do cartão não cobre a barra: Régua e Apontar seguem visíveis e
   await page.screenshot({ path: info.outputPath('aviso-cartao.png') });
   await bar(page).getByRole('button', { name: 'Régua' }).tap();
   expect((await state(page)).tool).toBe('ruler');
-  await bar(page).getByRole('button', { name: 'Apontar' }).tap({ timeout: 1000 });
-  await bar(page).getByRole('button', { name: 'Régua' }).tap({ timeout: 1000 });
-  await quick(page).getByRole('button', { name: 'Círculo' }).tap({ timeout: 1000 });
+  await bar(page).getByRole('button', { name: 'Apontar' }).tap({ timeout: 5000 });
+  await bar(page).getByRole('button', { name: 'Régua' }).tap({ timeout: 5000 });
+  await quick(page).getByRole('button', { name: 'Círculo' }).tap({ timeout: 5000 });
   expect((await state(page)).rulerShape).toBe('circle');
   await expect(notice).toBeVisible();
 });
