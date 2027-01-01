@@ -1,8 +1,11 @@
 import { EMPTY } from '../doc/terrain';
+import type { Cell, Point } from '../grid/GridSystem';
+import { HexGrid } from '../grid/HexGrid';
 import { createRng, type Rng } from './rng';
 import type { GenObject, GenParams, GenResult } from './types';
 
 const FLOOR = 4; // piso de pedra
+const DOOR_CHANCE = 0.65;
 
 interface Room { x: number; y: number; w: number; h: number }
 
@@ -10,7 +13,8 @@ interface Room { x: number; y: number; w: number; h: number }
  * Masmorra: salas retangulares sem sobreposição ligadas por corredores em L
  * (cada sala à mais próxima já conectada, formando uma árvore, mais alguns
  * atalhos). Paredes contornam todo o piso; onde um corredor entra numa sala,
- * às vezes há uma porta.
+ * às vezes há uma porta. No grid hexagonal as salas são as mesmas (os lados
+ * ficam em zigue-zague) e as paredes seguem as arestas dos hexágonos.
  */
 export function generateDungeon(p: GenParams): GenResult {
   const rng = createRng(p.seed);
@@ -24,6 +28,8 @@ export function generateDungeon(p: GenParams): GenResult {
       roomId[y * cols + x] = id;
     }
   });
+
+  const hex = p.hex ? hexLayout(p) : null;
 
   // Árvore de corredores (tipo Prim) e alguns atalhos para ter ciclos.
   const center = (r: Room) => ({ x: Math.floor(r.x + r.w / 2), y: Math.floor(r.y + r.h / 2) });
@@ -53,15 +59,17 @@ export function generateDungeon(p: GenParams): GenResult {
     const ca = center(rooms[a]), cb = center(rooms[b]);
     const horizontalFirst = rng.chance(0.5);
     const corner = horizontalFirst ? { x: cb.x, y: ca.y } : { x: ca.x, y: cb.y };
-    line(ca, corner, carve);
-    line(corner, cb, carve);
+    const draw = hex ? hex.line : line;
+    draw(ca, corner, carve);
+    draw(corner, cb, carve);
   }
 
   const terrain = new Uint8Array(cols * rows);
   for (let i = 0; i < floor.length; i++) terrain[i] = floor[i] ? FLOOR : EMPTY;
 
-  const walls = buildWalls(floor, roomId, cols, rows, p.cellSize, rng);
-  const objects = furnish(rooms, rng, p.cellSize);
+  const walls = hex ? hex.walls(floor, roomId, rng) : buildWalls(floor, roomId, cols, rows, p.cellSize, rng);
+  const s = p.cellSize;
+  const objects = furnish(rooms, rng, hex ? hex.pos : (x, y) => ({ x: x * s, y: y * s }));
   return { terrain, walls, objects };
 }
 
@@ -95,6 +103,82 @@ function line(a: { x: number; y: number }, b: { x: number; y: number }, fn: (x: 
 }
 
 /**
+ * O que muda no grid hexagonal. As contas de vizinhança usam um grid local
+ * (a caixa pode começar numa linha ímpar, que é deslocada meia célula); as
+ * posições no mundo vêm de `p.center`.
+ */
+function hexLayout(p: GenParams) {
+  const { cols, rows, cellSize: s } = p;
+  const odd = p.center(0, 0).x > p.center(0, 1).x ? 1 : 0;
+  const grid = new HexGrid(cols, rows + odd, s);
+  const local = (x: number, y: number) => grid.cellToWorld({ col: x, row: y + odd });
+  const cellAt = (pt: Point): Cell | null => {
+    const c = grid.worldToCell(pt);
+    return c && c.row >= odd ? { col: c.col, row: c.row - odd } : null;
+  };
+
+  /** Células sob o segmento entre os centros; cada uma é vizinha da anterior. */
+  const hexLine = (a: { x: number; y: number }, b: { x: number; y: number }, fn: (x: number, y: number) => void) => {
+    const from = local(a.x, a.y), to = local(b.x, b.y);
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (s / 8)));
+    for (let i = 0; i <= steps; i++) {
+      // O empurrãozinho desempata quando a linha corre em cima de uma aresta.
+      const c = cellAt({ x: from.x + ((to.x - from.x) * i) / steps + s * 0.01, y: from.y + ((to.y - from.y) * i) / steps });
+      if (c && c.col < cols && c.row < rows) fn(c.col, c.row);
+    }
+  };
+
+  /**
+   * Uma parede em cada aresta entre piso e rocha. Porta: na passagem de uma só
+   * célula (rocha dos dois lados da aresta) onde o corredor encosta numa sala.
+   */
+  const walls = (floor: Uint8Array, roomId: Int32Array, rng: Rng) => {
+    const id = (c: Cell | null) => (c && c.col < cols && c.row < rows && floor[c.row * cols + c.col] ? c.row * cols + c.col : -1);
+    /** Vizinha do outro lado da aresta i (entre os vértices i e i+1), ou -1 se é rocha. */
+    const across = (i: number, c: Point) => id(cellAt({ x: c.x + s * Math.cos((Math.PI / 3) * (i + 1)), y: c.y + s * Math.sin((Math.PI / 3) * (i + 1)) }));
+    const center = (i: number) => local(i % cols, (i / cols) | 0);
+    const inRoom = (i: number) => roomId[i] >= 0;
+    const byRoom = (i: number) => inRoom(i) || [0, 1, 2, 3, 4, 5].some((k) => { const n = across(k, center(i)); return n >= 0 && inRoom(n); });
+    const out: GenResult['walls'] = [];
+    const doors: GenResult['walls'] = [];
+    const hasDoor = new Set<number>();
+    const radius = s / Math.sqrt(3);
+    const round = (v: number) => Math.round(v * 1000) / 1000;
+    for (let i = 0; i < floor.length; i++) {
+      if (!floor[i]) continue;
+      const here = center(i);
+      const world = p.center(i % cols, (i / cols) | 0);
+      const vertex = (k: number) => {
+        const angle = (Math.PI / 180) * (30 + 60 * k);
+        return { x: round(world.x + radius * Math.cos(angle)), y: round(world.y + radius * Math.sin(angle)) };
+      };
+      for (let e = 0; e < 6; e++) {
+        const n = across(e, here);
+        const edge = { a: vertex(e), b: vertex(e + 1) };
+        if (n < 0) out.push({ ...edge, kind: 'wall' });
+        // Cada aresta entre pisos é vista duas vezes; decide na primeira.
+        else if (n > i && across((e + 5) % 6, here) < 0 && across((e + 1) % 6, here) < 0
+          && (inRoom(i) !== inRoom(n) || byRoom(i) !== byRoom(n))
+          && !hasDoor.has(i) && !hasDoor.has(n) && rng.chance(DOOR_CHANCE)) {
+          doors.push({ ...edge, kind: 'door' });
+          hasDoor.add(i).add(n);
+        }
+      }
+    }
+    return [...out, ...doors];
+  };
+
+  /** Posição da mobília: (x, y) em células, como no quadrado, dentro do hexágono da célula. */
+  const pos = (x: number, y: number) => {
+    const col = Math.floor(x), row = Math.floor(y);
+    const c = p.center(col, row);
+    return { x: c.x + (x - col - 0.5) * s, y: c.y + (y - row - 0.5) * grid.rowStep };
+  };
+
+  return { line: hexLine, walls, pos };
+}
+
+/**
  * Uma aresta de parede entre cada célula de piso e uma de rocha (ou a borda);
  * arestas alinhadas viram um segmento só. Entre sala e corredor, porta.
  */
@@ -103,7 +187,6 @@ function buildWalls(floor: Uint8Array, roomId: Int32Array, cols: number, rows: n
   const room = (x: number, y: number) => (x < 0 || y < 0 || x >= cols || y >= rows ? -1 : roomId[y * cols + x]);
   const walls: GenResult['walls'] = [];
   const doorEdges: GenResult['walls'] = [];
-  const doorChance = 0.65;
   // Arestas horizontais: entre (x, y-1) e (x, y), para y = 0..rows
   for (let y = 0; y <= rows; y++) {
     let start = -1;
@@ -116,7 +199,7 @@ function buildWalls(floor: Uint8Array, roomId: Int32Array, cols: number, rows: n
         start = -1;
       }
       // Porta: corredor de largura 1 entrando numa sala por cima/baixo.
-      if (x < cols && up && down && (room(x, y - 1) >= 0) !== (room(x, y) >= 0) && !at(x - 1, room(x, y - 1) >= 0 ? y : y - 1) && !at(x + 1, room(x, y - 1) >= 0 ? y : y - 1) && rng.chance(doorChance)) {
+      if (x < cols && up && down && (room(x, y - 1) >= 0) !== (room(x, y) >= 0) && !at(x - 1, room(x, y - 1) >= 0 ? y : y - 1) && !at(x + 1, room(x, y - 1) >= 0 ? y : y - 1) && rng.chance(DOOR_CHANCE)) {
         doorEdges.push({ a: { x: x * s, y: y * s }, b: { x: (x + 1) * s, y: y * s }, kind: 'door' });
       }
     }
@@ -134,7 +217,7 @@ function buildWalls(floor: Uint8Array, roomId: Int32Array, cols: number, rows: n
       }
       if (y < rows && left && right && (room(x - 1, y) >= 0) !== (room(x, y) >= 0)) {
         const corridorX = room(x - 1, y) >= 0 ? x : x - 1;
-        if (!at(corridorX, y - 1) && !at(corridorX, y + 1) && rng.chance(doorChance)) {
+        if (!at(corridorX, y - 1) && !at(corridorX, y + 1) && rng.chance(DOOR_CHANCE)) {
           doorEdges.push({ a: { x: x * s, y: y * s }, b: { x: x * s, y: (y + 1) * s }, kind: 'door' });
         }
       }
@@ -143,9 +226,9 @@ function buildWalls(floor: Uint8Array, roomId: Int32Array, cols: number, rows: n
   return [...walls, ...doorEdges];
 }
 
-function furnish(rooms: Room[], rng: Rng, s: number): GenObject[] {
+function furnish(rooms: Room[], rng: Rng, pos: (x: number, y: number) => Point): GenObject[] {
   const out: GenObject[] = [];
-  const put = (asset: string, x: number, y: number, rot = 0) => out.push({ asset, x: x * s, y: y * s, rot, scale: 1 });
+  const put = (asset: string, x: number, y: number, rot = 0) => out.push({ asset, ...pos(x, y), rot, scale: 1 });
   rooms.forEach((r, i) => {
     // Tochas nas paredes de cima.
     if (r.w >= 5) { put('tocha', r.x + 0.5, r.y + 0.6); put('tocha', r.x + r.w - 0.5, r.y + 0.6); }

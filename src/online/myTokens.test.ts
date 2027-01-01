@@ -50,7 +50,14 @@ class Device {
   session = false;
 
   set(a: Account | null) { this.account = a; this.session = !!a; this.listeners.forEach((fn) => fn()); }
-  async enter(a: Account) { await this.app.load(); this.set(a); await this.app.sync(); }
+  async enter(a: Account) {
+    await this.app.load();
+    this.set(a);
+    // O login agenda uma sincronização para o próximo instante. Espera ela começar, para o
+    // sync() abaixo a incluir; senão ela pode cair no meio do passo seguinte do teste.
+    await new Promise((r) => setTimeout(r, 0));
+    await this.app.sync();
+  }
   leave() { return this.app.leave(async () => this.set(null)); }
   /** Fecha e abre o app de novo. */
   async reload() { this.listeners.clear(); this.open(); await this.app.load(); await this.app.sync(); }

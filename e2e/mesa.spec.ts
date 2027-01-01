@@ -161,6 +161,11 @@ test('gera vila, taverna e casa mobiliadas, e só em grid quadrado', async ({ pa
   await fileAction(page, 'Gerar');
   await expect(page.getByRole('radio', { name: /^Vila/ })).toBeDisabled();
   await expect(page.getByRole('radio', { name: /^Caverna/ })).toBeEnabled();
+  // A masmorra também funciona no hexagonal.
+  await page.getByRole('radio', { name: /^Masmorra/ }).check();
+  await page.getByLabel('Semente').fill('dragao');
+  await page.getByRole('button', { name: 'Gerar', exact: true }).last().click();
+  await expect(counts).not.toContainText(/^0 paredes| 0 objetos/);
 });
 
 test('exporta para mesa virtual (.dd2vtt) com paredes e imagem', async ({ page }) => {

@@ -20,7 +20,7 @@ export interface GenParams {
   rows: number;
   cellSize: number;
   seed: number;
-  /** Masmorras e construções precisam de grid quadrado (paredes nas bordas das células). */
+  /** Grid hexagonal. A masmorra e a caverna funcionam nele; construções precisam de grid quadrado. */
   hex: boolean;
   /** Centro da célula no mundo (o grid hexagonal desloca as linhas). */
   center(col: number, row: number): Point;

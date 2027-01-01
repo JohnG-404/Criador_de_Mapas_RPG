@@ -79,13 +79,34 @@ describe('gerar só uma área', () => {
     expect([...cells].some((k) => { const [c, r] = k.split(',').map(Number); return e.doc.terrain.get(c, r) !== 1; })).toBe(true);
   });
 
+  it('masmorra no grid hexagonal fica dentro da seleção, mesmo começando em linha ímpar', () => {
+    for (const r0 of [8, 9]) {
+      const e = editor('hex');
+      e.selectCells({ col: A.c0, row: r0 }, { col: A.c1, row: A.r1 });
+      const { grid } = e.doc;
+      const cells = new Set(e.getState().area!.cells.map((c) => `${c.col},${c.row}`));
+      const inside = (p: { x: number; y: number }) => { const c = grid.worldToCell(p); return !!c && cells.has(`${c.col},${c.row}`); };
+      expect(e.generateArea('dungeon', 7)).toBe(true);
+      for (let r = 0; r < 30; r++) for (let c = 0; c < 40; c++) if (!cells.has(`${c},${r}`)) expect(e.doc.terrain.get(c, r)).toBe(1);
+      expect(e.doc.walls.all().length).toBeGreaterThan(10);
+      // Cada parede separa piso de rocha, e o lado do piso está na área.
+      for (const w of e.doc.walls.all()) {
+        const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+        const sides = [-0.05, 0.05].map((k) => ({ x: w.a.x + dx / 2 - dy * k, y: w.a.y + dy / 2 + dx * k }));
+        const floors = sides.map((p) => { const c = grid.worldToCell(p)!; return inside(p) && e.doc.terrain.get(c.col, c.row) !== EMPTY; });
+        expect(floors.filter(Boolean).length).toBe(w.kind === 'door' ? 2 : 1);
+      }
+      for (const o of e.doc.objects.all()) expect(inside(o)).toBe(true);
+    }
+  });
+
   it('diz o que pode gerar, ou por que não pode', () => {
     const e = editor();
     select(e);
     expect(e.areaGenerators()).toEqual({ kinds: ['dungeon', 'cave'] });
     const hex = editor('hex');
     select(hex);
-    expect(hex.areaGenerators().kinds).toEqual(['cave']);
+    expect(hex.areaGenerators().kinds).toEqual(['dungeon', 'cave']);
     e.selectCells({ col: 0, row: 0 }, { col: 5, row: 20 });
     expect(e.areaGenerators()).toMatchObject({ kinds: [], reason: expect.stringContaining('8 × 8') });
     select(e);
