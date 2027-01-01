@@ -257,6 +257,25 @@ function cellBox(cells: Cell[]) {
   return { col, row, cols: maxCol - col + 1, rows: maxRow - row + 1 };
 }
 
+/**
+ * A caixa em que a masmorra cabe inteira, ou null se a seleção não é um
+ * retângulo. No hexágono, um retângulo no mapa pega meia célula a mais ou a
+ * menos nas pontas de linhas alternadas: vale o miolo comum a todas as linhas.
+ */
+function dungeonBox(cells: Cell[], hex: boolean) {
+  const box = cellBox(cells);
+  if (!hex) return cells.length === box.cols * box.rows ? box : null;
+  const rows = Array.from({ length: box.rows }, () => ({ min: Infinity, max: -Infinity, count: 0 }));
+  for (const c of cells) {
+    const r = rows[c.row - box.row];
+    r.min = Math.min(r.min, c.col); r.max = Math.max(r.max, c.col); r.count++;
+  }
+  if (rows.some((r) => r.count !== r.max - r.min + 1)) return null;
+  const col = Math.max(...rows.map((r) => r.min)), last = Math.min(...rows.map((r) => r.max));
+  if (col - box.col > 1 || box.col + box.cols - 1 - last > 1) return null;
+  return { col, row: box.row, cols: last - col + 1, rows: box.rows };
+}
+
 export const DEFAULT_MAP: NewMapOptions = {
   name: 'Mapa sem título',
   gridKind: 'square',
@@ -726,8 +745,9 @@ export class Editor {
     const box = cellBox(area.cells);
     if (box.cols < MIN_GEN_CELLS || box.rows < MIN_GEN_CELLS) return { kinds: [], reason: `Para gerar, a área precisa ter pelo menos ${MIN_GEN_CELLS} × ${MIN_GEN_CELLS} células.` };
     // A masmorra põe paredes nas bordas das células e não sabe desviar de um buraco no meio da caixa.
-    const rectangle = this.doc.grid.kind === 'square' && area.cells.length === box.cols * box.rows;
-    return { kinds: rectangle ? ['dungeon', 'cave'] : ['cave'] };
+    const inner = dungeonBox(area.cells, this.doc.grid.kind === 'hex');
+    const fits = !!inner && inner.cols >= MIN_GEN_CELLS && inner.rows >= MIN_GEN_CELLS;
+    return { kinds: fits ? ['dungeon', 'cave'] : ['cave'] };
   }
 
   /**
@@ -741,7 +761,7 @@ export class Editor {
     if (!area || !this.areaGenerators().kinds.includes(kind)) return false;
     const { doc } = this;
     const grid = doc.grid;
-    const box = cellBox(area.cells);
+    const box = kind === 'dungeon' ? dungeonBox(area.cells, grid.kind === 'hex')! : cellBox(area.cells);
     const selected = new Set(area.cells.map((c) => c.row * grid.cols + c.col));
     const has = (col: number, row: number) => col >= 0 && row >= 0 && col < box.cols && row < box.rows && selected.has((row + box.row) * grid.cols + col + box.col);
     const result = generate(kind, {
@@ -751,7 +771,11 @@ export class Editor {
     if (result.terrain.every((v) => v === EMPTY)) return false;
 
     const terrain = new PaintCommand(doc.terrain, 'Terreno gerado');
-    for (const c of area.cells) terrain.paint(c.col, c.row, result.terrain[(c.row - box.row) * box.cols + c.col - box.col]);
+    // No hexágono, a sobra das linhas fora da caixa da masmorra vira rocha.
+    for (const c of area.cells) {
+      const x = c.col - box.col;
+      terrain.paint(c.col, c.row, x >= 0 && x < box.cols ? result.terrain[(c.row - box.row) * box.cols + x] : EMPTY);
+    }
     terrain.flush();
     const covers = doc.sheets.ofKind('terrain').filter((s) => !isBaseSheet(s.id) && this.layerUsable(s.id)).map((s) => {
       const cmd = new PaintCommand(doc.sheets.terrain(s.id), 'Terreno gerado');
@@ -767,8 +791,8 @@ export class Editor {
       const k = (grid.cellSize * 0.05) / (Math.hypot(dx, dy) || 1);
       return [-k, k].every((s) => chosen({ x: w.a.x + dx / 2 - dy * s, y: w.a.y + dy / 2 + dx * s }));
     };
-    // A masmorra devolve posições a partir do canto da caixa; a caverna já usa o centro real das células.
-    const shift = (p: Point) => (kind === 'dungeon' ? { x: p.x + box.col * grid.cellSize, y: p.y + box.row * grid.cellSize } : p);
+    // A masmorra quadrada devolve posições a partir do canto da caixa; a hexagonal e a caverna já usam o centro real das células.
+    const shift = (p: Point) => (kind === 'dungeon' && grid.kind === 'square' ? { x: p.x + box.col * grid.cellSize, y: p.y + box.row * grid.cellSize } : p);
 
     const walls: [string, WallSegment | null][] = this.activeWalls(area)
       .filter((id) => { const w = doc.walls.get(id); return !!w && within(w); })

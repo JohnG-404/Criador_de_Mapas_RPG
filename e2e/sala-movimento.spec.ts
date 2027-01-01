@@ -123,6 +123,8 @@ test('sala online no celular: escolhe o personagem e move com o dedo', async ({ 
   // O painel sai da frente do mapa.
   await expect(player.getByTestId('table-dock')).toHaveCount(0);
   const [col, row] = await cellOf(gm, 'Guerreiro');
+  // O mapa só ocupa a tela toda um instante depois de o painel sair: mirar antes disso erra o token.
+  await expect.poll(() => player.evaluate(() => (window as unknown as { atlas: { view: { camera: { viewHeight: number } } } }).atlas.view.camera.viewHeight)).toBe(780);
   const [a, b] = await player.evaluate(() => {
     const { editor, view } = (window as unknown as Win).atlas;
     const t = editor.doc.tokens.all()[0];
