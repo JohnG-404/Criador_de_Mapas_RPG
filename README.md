@@ -44,6 +44,7 @@ npm install
 npm run dev        # abre o editor em http://localhost:5173
 npm test           # testes de lógica (Vitest)
 npm run test:e2e   # testes no navegador (Playwright)
+npm run test:carga   # desempenho num mapa 1000×1000 (no CI, compara com a main)
 npm run build      # gera a versão final em dist/
 ```
 

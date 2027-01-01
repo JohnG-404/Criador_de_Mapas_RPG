@@ -13,7 +13,7 @@ export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(commit ? `${pkg.version} (${commit})` : pkg.version) },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'carga/**/*.test.ts'],
     environment: 'node',
   },
 });

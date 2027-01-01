@@ -34,12 +34,14 @@ test('copia o relatório de erro sem dados pessoais nem chaves', async ({ page }
 test('se a tela quebrar, o relatório continua à mão', async ({ page }) => {
   await page.goto('/');
   await ready(page);
-  // Faz a próxima renderização falhar.
+  await expect(page.getByRole('button', { name: 'Ver em 3D' })).toBeVisible();
+  // Faz a próxima renderização falhar e clica no mesmo passo: em dois passos, um
+  // redesenho no meio trocava a tela antes do clique, e o botão sumia.
   await page.evaluate(() => {
     const { editor } = (window as unknown as { atlas: { editor: object } }).atlas;
     Object.defineProperty(editor, 'maps', { get() { throw new Error('tela quebrada de propósito'); } });
+    document.querySelector<HTMLButtonElement>('button[aria-label="Ver em 3D"]')!.click();
   });
-  await page.getByRole('button', { name: 'Ver em 3D' }).click();
   await expect(page.getByRole('heading', { name: 'O app travou' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Texto do relatório' })).toHaveValue(/tela quebrada de propósito/);
   await checkA11y(page, 'tela travada');

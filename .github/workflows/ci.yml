@@ -21,3 +21,30 @@ jobs:
       - run: npm run test:e2e
         env:
           CI: true
+
+  # Máquina própria, para as medições não disputarem com os outros testes.
+  carga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Num PR, HEAD^1 é a main: compila o app de antes para comparar na mesma máquina.
+      - name: Compilar a base
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add "$RUNNER_TEMP/base" HEAD^1
+          cd "$RUNNER_TEMP/base"
+          npm ci
+          npm run build
+          echo "CARGA_BASE_DIR=$RUNNER_TEMP/base" >> "$GITHUB_ENV"
+      - run: npm run test:carga
+        env:
+          CI: true

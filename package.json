@@ -10,6 +10,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:e2e": "playwright test --trace off",
+    "test:carga": "playwright test -c playwright.carga.config.ts --trace off",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "tauri": "tauri"
