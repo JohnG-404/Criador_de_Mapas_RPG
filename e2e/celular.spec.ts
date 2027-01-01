@@ -131,6 +131,10 @@ for (const [width, height] of SIZES) {
       const link = await page.getByTestId('room-link').inputValue();
       for (const name of ['Encerrar sala', 'Copiar link', 'Fechar']) await inScreen(page, name);
       await fits(page);
+      // Com a barra do navegador a tela encolhe: a janela rola e os botões continuam à vista.
+      await page.setViewportSize({ width, height: Math.min(height, 640) });
+      for (const name of ['Encerrar sala', 'Copiar link', 'Fechar']) await inScreen(page, name);
+      await page.setViewportSize({ width, height });
 
       const player = await context.newPage();
       await player.goto(link.replace(/^https?:\/\/[^/]+/, ''));

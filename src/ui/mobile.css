@@ -6,8 +6,8 @@
 /* Os botões de uma janela quebram de linha em vez de sair dela. */
 .dialog .actions { flex-wrap: wrap; }
 
-/* Celular deitado: os botões de confirmar ficam presos no pé da janela. */
-@media (max-height: 500px) {
+/* Celular (deitado ou em pé): numa janela que rola, os botões ficam presos no pé. */
+@media (max-height: 500px), (pointer: coarse) {
   .dialog form > .actions, .dialog > .actions {
     position: sticky; bottom: -16px; z-index: 2; margin-bottom: -6px; padding: 8px 0;
     background: #1e1812; box-shadow: 0 -10px 12px -6px #1e1812;
